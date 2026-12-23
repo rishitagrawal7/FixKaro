@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import '../../../app.dart';
+import '../../../core/widgets/legal_consent.dart';
 import '../data/worker_repository.dart';
 import '../presentation/worker_task_details_screen.dart';
 import '../../../core/services/localization_service.dart';
@@ -49,15 +50,21 @@ class WorkerFcmService {
   Future<void> initialize() async {
     try {
       // 1. Request notification permissions
-      final settings = await _fcm.requestPermission(
-        alert: true,
-        announcement: false,
-        badge: true,
-        carPlay: false,
-        criticalAlert: false,
-        provisional: false,
-        sound: true,
-      );
+      // PV-04: say why before the system prompt; never prompt when the person said "Not now"
+      final current = await _fcm.getNotificationSettings();
+      final mayAsk = current.authorizationStatus != AuthorizationStatus.notDetermined ||
+          await explainPermission(PermissionReason.notifications);
+      final settings = mayAsk
+          ? await _fcm.requestPermission(
+              alert: true,
+              announcement: false,
+              badge: true,
+              carPlay: false,
+              criticalAlert: false,
+              provisional: false,
+              sound: true,
+            )
+          : current;
 
       debugPrint('[FCM] Permission status: ${settings.authorizationStatus}');
 

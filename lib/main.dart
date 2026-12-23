@@ -20,10 +20,10 @@ import 'core/services/feature_flag_service.dart';
 import 'core/services/storage_service.dart';
 import 'features/profile/data/profile_repository.dart';
 import 'features/profile/presentation/customer_auth_gate.dart' show kDevBypassAuth;
-import 'features/profile/services/customer_fcm_service.dart';
 import 'firebase_options.dart';
 import 'worker_main.dart' as worker;
 import 'core/services/pricing_config_service.dart';
+import 'core/services/startup_guard.dart';
 
 /// Restores existing customer authentication session on app launch if tokens are present.
 Future<void> restoreCustomerSession() async {
@@ -35,18 +35,20 @@ Future<void> restoreCustomerSession() async {
     final user = AuthRepository.instance.currentUserNotifier.value;
     if (user != null) {
       if (user.role == 'CUSTOMER' || user.role == 'ADMIN' || user.role == 'STAFF') {
-        await ProfileRepository.instance.onLoginSuccess(user.phone);
+        // Low-end / 2G: never hold the first frame on the profile request; it finishes in the background
+        await ProfileRepository.instance.onLoginSuccess(user.phone).timeout(const Duration(seconds: 3), onTimeout: () {});
       } else {
         // Non-customer roles (e.g. worker) are cleared on customer mobile app
         await AuthRepository.instance.logout();
       }
     } else {
-      await ProfileRepository.instance.onLoginSuccess('');
+      await ProfileRepository.instance.onLoginSuccess('').timeout(const Duration(seconds: 3), onTimeout: () {});
     }
   }
 }
 
 Future<void> main() async {
+  configureReleaseLogging();
   FixKaroLocalization.addStrings(customerStrings);
   FixKaroLocalization.addStrings(customerWebStrings);
   if (appFlavor == 'worker') {
@@ -59,11 +61,16 @@ Future<void> main() async {
   }
 
   WidgetsFlutterBinding.ensureInitialized();
+  // A failed or stuck start-up shows a clear screen with Retry, never a blank one
+  await runGuardedStartup(_startCustomerApp);
+}
 
+Future<void> _startCustomerApp() async {
   try {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    // Missing google-services / Firebase config: the app still starts, without push and crash reports
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform).timeout(const Duration(seconds: 8));
     FirebaseCrashReporting.enable();
-    CustomerFcmService.instance.initialize();
+    // Push is set up after sign-in (ProfileRepository.onLoginSuccess): no notification prompt before login (PV-04)
   } catch (e) {
     debugPrint('Firebase init error: $e');
   }

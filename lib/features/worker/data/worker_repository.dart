@@ -70,8 +70,7 @@ class WorkerRepository {
     isLoggedInNotifier.value = false;
   }
 
-  final ValueNotifier<List<WorkerTask>> tasksNotifier =
-      ValueNotifier<List<WorkerTask>>([]);
+  final ValueNotifier<List<WorkerTask>> tasksNotifier = WorkerTaskListNotifier();
 
   final ValueNotifier<List<WorkerNotification>> notificationsNotifier =
       ValueNotifier<List<WorkerNotification>>([]);
@@ -771,6 +770,56 @@ class WorkerRepository {
   final Map<String, Future<bool>> _acceptsInFlight = {};
 
   /// A second tap while the first is still going gets the first one's answer.
+  /// PJ-16: the server refused a status change made offline. Takes back the earnings that a local
+  /// "completed" credited, drops the local copy and reloads the job as the server has it. The refused
+  /// action stays in the sync queue as failed, so the job shows "needs attention".
+  Future<void> revertRefusedStatus(String taskId, String status) async {
+    try {
+      final task = getTaskById(taskId);
+      if (task == null) return;
+      if (status == 'COMPLETED' && task.status == WorkerTaskStatus.completed) {
+        final p = profileNotifier.value;
+        final earned = task.estimatedEarnings;
+        final updated = p.copyWith(
+          todayEarnings: (p.todayEarnings - earned).clamp(0, double.infinity).toDouble(),
+          weekEarnings: (p.weekEarnings - earned).clamp(0, double.infinity).toDouble(),
+          totalJobsCompleted: p.totalJobsCompleted > 0 ? p.totalJobsCompleted - 1 : 0,
+        );
+        profileNotifier.value = updated;
+        _storage.setJson(_keyProfile, updated.toJson());
+      }
+      tasksNotifier.value = tasksNotifier.value.where((t) => t.id != taskId).toList();
+      await refreshTasksFromBackend();
+    } catch (e) {
+      debugPrint('WorkerRepository: revertRefusedStatus failed: $e');
+    }
+  }
+
+  static const _confirmedIdsKey = 'worker_confirmed_job_ids';
+
+  Set<String> _confirmedJobIds() {
+    try {
+      final raw = FixKaroStorageService.instance.getString(_confirmedIdsKey) ?? '';
+      return raw.split(',').where((s) => s.isNotEmpty).toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _rememberConfirmed(String id) async {
+    try {
+      final all = [..._confirmedJobIds(), id].toSet().toList();
+      final kept = all.length > 200 ? all.sublist(all.length - 200) : all;
+      await FixKaroStorageService.instance.setString(_confirmedIdsKey, kept.join(','));
+    } catch (_) {}
+  }
+
+  /// PJ-05: the server lists an auto-offer as ASSIGNED before the worker accepts it, and takes it back
+  /// after 5 minutes. The server does not say whether it was accepted, so a job this phone has not
+  /// accepted keeps an Accept button. Accepting again is safe: the server answers "already accepted".
+  bool needsAcceptance(WorkerTask task) =>
+      task.status == WorkerTaskStatus.accepted && isLoggedInNotifier.value && !_confirmedJobIds().contains(task.id);
+
   Future<bool> acceptTask(String taskId) =>
       _acceptsInFlight[taskId] ??= _acceptTask(taskId).whenComplete(() {
         _acceptsInFlight.remove(taskId);
@@ -796,6 +845,7 @@ class WorkerRepository {
         }
       }
 
+      if (isLoggedInNotifier.value) await _rememberConfirmed(taskId);
       tasksNotifier.value = tasksNotifier.value.map((task) {
         if (task.id == taskId) {
           final newTimeline = List<TaskTimelineEntry>.from(task.timeline)
@@ -1091,17 +1141,22 @@ class WorkerRepository {
     try {
       final res = await _api.fetchNotifications();
       final data = res['data'] as List<dynamic>? ?? [];
+      final readIds = _readNotificationIds();
       final fetched = data.map((item) {
         final map = item as Map<String, dynamic>;
         final tsStr = map['timestamp'] as String?;
         final ts = tsStr != null ? DateTime.tryParse(tsStr) ?? DateTime.now() : DateTime.now();
+        final id = map['id'] as String? ?? '';
+        // PJ-22: the server sends an event code (e.g. WORKER_ACCEPTED_JOB) and English text; show our own words
+        final (titleKey, messageKey, type) = workerNotificationText(map['action']?.toString());
         return WorkerNotification(
-          id: map['id'] as String? ?? '',
-          title: map['action'] as String? ?? 'Notification',
-          message: map['message'] as String? ?? 'New job event update.',
-          type: WorkerNotificationType.statusUpdate,
+          id: id,
+          title: tr(titleKey),
+          message: tr(messageKey),
+          type: type,
           timestamp: ts,
-          isRead: map['read'] as bool? ?? false,
+          // The server does not keep read marks yet, so the phone remembers them
+          isRead: (map['read'] as bool? ?? false) || readIds.contains(id),
           relatedTaskId: map['jobId'] as String?,
         );
       }).toList();
@@ -1114,11 +1169,33 @@ class WorkerRepository {
     }
   }
 
+  static const _readIdsKey = 'worker_read_notification_ids';
+
+  Set<String> _readNotificationIds() {
+    try {
+      final raw = FixKaroStorageService.instance.getString(_readIdsKey);
+      if (raw == null || raw.isEmpty) return {};
+      return raw.split(',').where((s) => s.isNotEmpty).toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Keeps the newest 300 read marks on the phone, so "mark read" survives a refresh and a restart.
+  Future<void> _rememberRead(Iterable<String> ids) async {
+    try {
+      final all = [..._readNotificationIds(), ...ids.where((s) => s.isNotEmpty && !s.contains(','))].toSet().toList();
+      final kept = all.length > 300 ? all.sublist(all.length - 300) : all;
+      await FixKaroStorageService.instance.setString(_readIdsKey, kept.join(','));
+    } catch (_) {}
+  }
+
   Future<void> markNotificationAsRead(String id) async {
     notificationsNotifier.value = notificationsNotifier.value.map((n) {
       if (n.id == id) return n.copyWith(isRead: true);
       return n;
     }).toList();
+    await _rememberRead([id]);
     if (isLoggedInNotifier.value) {
       try {
         await _api.markNotificationRead(id);
@@ -1132,6 +1209,7 @@ class WorkerRepository {
     notificationsNotifier.value = notificationsNotifier.value
         .map((n) => n.copyWith(isRead: true))
         .toList();
+    await _rememberRead(notificationsNotifier.value.map((n) => n.id));
     if (isLoggedInNotifier.value) {
       try {
         await _api.markAllNotificationsRead();
@@ -2450,6 +2528,55 @@ class WorkerRepository {
 
 }
 
+/// Title key, message key and icon type for a worker feed event code from the server.
+/// Unknown codes get a general "job update", never the raw code (PJ-22).
+(String, String, WorkerNotificationType) workerNotificationText(String? action) {
+  switch (action) {
+    case 'ADMIN_WORKER_ASSIGNED':
+    case 'WORKER_DISPATCH_ASSIGNED':
+    case 'WORKER_REASSIGNED':
+      return ('worker.feed.assigned_title', 'worker.feed.assigned_msg', WorkerNotificationType.newTask);
+    case 'WORKER_ACCEPTED_JOB':
+      return ('worker.feed.accepted_title', 'worker.feed.accepted_msg', WorkerNotificationType.statusUpdate);
+    case 'WORKER_EN_ROUTE':
+      return ('worker.feed.en_route_title', 'worker.feed.en_route_msg', WorkerNotificationType.statusUpdate);
+    case 'WORK_IN_PROGRESS':
+      return ('worker.feed.started_title', 'worker.feed.started_msg', WorkerNotificationType.statusUpdate);
+    case 'COMPLETED':
+      return ('worker.feed.completed_title', 'worker.feed.completed_msg', WorkerNotificationType.statusUpdate);
+    case 'WORKER_CANCELLED_JOB':
+      return ('worker.feed.cancelled_title', 'worker.feed.cancelled_msg', WorkerNotificationType.statusUpdate);
+    case 'WORKER_DECLINED_JOB':
+      return ('worker.feed.declined_title', 'worker.feed.declined_msg', WorkerNotificationType.statusUpdate);
+    default:
+      return ('worker.feed.update_title', 'worker.feed.update_msg', WorkerNotificationType.statusUpdate);
+  }
+}
 
+/// The worker's job list. A refresh (the 25 s poll, a tab change) that brings back the same jobs does
+/// not notify, so the job feed and home screen do not rebuild every few seconds on a low-end phone.
+class WorkerTaskListNotifier extends ValueNotifier<List<WorkerTask>> {
+  WorkerTaskListNotifier() : super(const []);
 
+  @override
+  set value(List<WorkerTask> newValue) {
+    if (identical(newValue, super.value)) return;
+    if (taskListSignature(newValue) == taskListSignature(super.value)) return;
+    super.value = newValue;
+  }
+}
 
+/// Every field a screen shows or acts on, in order; equal signatures mean nothing visible changed.
+/// Sorted, so a refresh that only reorders the same jobs does not rebuild the screens.
+String taskListSignature(List<WorkerTask> tasks) => (tasks
+    .map((t) => [
+          t.id, t.taskNumber, t.title, t.category, t.description, t.clientName, t.clientPhone,
+          t.address, t.city, t.pincode, t.scheduledDate.toIso8601String(), t.timeSlot, t.estimatedEarnings,
+          t.priority.name, t.status.name, t.rejectReason, t.completionNotes, t.photoUrls.join(','),
+          t.timeline.map((e) => '${e.status.name}/${e.title}/${e.description}/${e.timestamp.toIso8601String()}').join(';'),
+          t.acceptanceExpiresAt?.toIso8601String(), t.distanceKm, t.etaMinutes, t.isExpress, t.expressBonusPaise,
+          t.cancellationFeePaise, t.paymentStatus, t.customerNotes,
+        ].join('\u0001'))
+    .toList()
+  ..sort())
+    .join('\u0002');

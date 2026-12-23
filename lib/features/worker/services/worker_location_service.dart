@@ -2,7 +2,9 @@ import 'dart:async';
 import '../../../core/services/localization_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import '../../../app.dart';
 import '../data/worker_repository.dart';
+import '../presentation/widgets/worker_consent.dart';
 import '../domain/worker_task_model.dart';
 import '../../booking/data/tracking_repository.dart';
 
@@ -349,6 +351,15 @@ class WorkerLocationService {
 
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
+        // PJ-43: say why and when location is used before the system prompt (asked once)
+        if (!WorkerConsent.locationDisclosureAccepted) {
+          final ctx = FixKaroApp.navigatorKey.currentContext;
+          final agreed = ctx != null && ctx.mounted && await showWorkerLocationDisclosure(ctx);
+          if (!agreed) {
+            _updateTelemetry(status: WorkerGpsStatus.permissionDenied);
+            return false;
+          }
+        }
         _updateTelemetry(status: WorkerGpsStatus.requestingPermission);
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {

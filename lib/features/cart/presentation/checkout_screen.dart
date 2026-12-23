@@ -451,7 +451,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                               ),
                                                               if (addr.isDefault) ...[ 
                                                                 const SizedBox(width: 6),
-                                                                Container(
+                                                                // Large system font: the badge may shrink, never push past the edge
+                                                                Flexible(
+                                                                child: Container(
                                                                   padding:
                                                                       const EdgeInsets.symmetric(
                                                                     horizontal: 6,
@@ -468,6 +470,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                                   ),
                                                                   child: Text(
                                                                     tr('checkout.default'),
+                                                                    maxLines: 1,
+                                                                    overflow: TextOverflow.ellipsis,
                                                                     style: Theme.of(context)
                                                                         .textTheme
                                                                         .labelSmall
@@ -478,6 +482,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                                               FontWeight.w600,
                                                                         ),
                                                                   ),
+                                                                ),
                                                                 ),
                                                               ],
                                                             ],
@@ -622,7 +627,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                 strokeWidth: 2),
                                           ),
                                           SizedBox(width: 8),
-                                          Text(tr('checkout.checking_service_availability')),
+                                          Expanded(child: Text(tr('checkout.checking_service_availability'))),
                                         ],
                                       )
                                     else if (_serviceabilityMessage != null)

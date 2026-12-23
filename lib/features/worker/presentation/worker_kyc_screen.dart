@@ -8,6 +8,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import 'widgets/worker_consent.dart';
 import '../../../core/services/localization_service.dart';
 
 /// The server sends an overall status and every document; this screen shows the newest one.
@@ -45,6 +46,8 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
   bool _isLoading = false;
   bool _isSubmitting = false;
   bool _isUploading = false;
+  // PJ-23: no ID photo before the worker agrees (remembered once given)
+  bool _consent = WorkerConsent.idConsentGiven;
   String _selectedDocType = 'AADHAAR';
   Map<String, dynamic>? _kycStatusData;
 
@@ -484,7 +487,15 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                               const SizedBox(height: 6),
                             ],
 
+                            WorkerIdConsentTile(
+                              value: _consent,
+                              onChanged: (v) {
+                                setState(() => _consent = v);
+                                v ? WorkerConsent.recordIdConsent() : WorkerConsent.clearIdConsent();
+                              },
+                            ),
                             OutlinedButton.icon(
+                              key: const Key('kyc_add_photo'),
                               icon: Icon(
                                 _uploadedDocUrl != null ? Icons.check_circle_outline : Icons.add_a_photo_outlined,
                                 size: 16,
@@ -496,12 +507,12 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                                         ? tr('worker.kyc.change_document_photo')
                                         : tr('worker.kyc.add_document_photo'),
                               ),
-                              onPressed: _isUploading ? null : _showSourcePicker,
+                              onPressed: (_isUploading || !_consent) ? null : _showSourcePicker,
                             ),
 
                             const SizedBox(height: 18),
                             ElevatedButton(
-                              onPressed: (_isSubmitting || _isUploading) ? null : _handleSubmit,
+                              onPressed: (_isSubmitting || _isUploading || !_consent) ? null : _handleSubmit,
                               child: _isSubmitting
                                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                                   : Text(isRejected ? tr('worker.kyc.resubmit_document') : tr('worker.kyc.submit_for_verification')),

@@ -25,6 +25,9 @@ class WorkerQueuedAction {
   DateTime? nextRetryAt;
   String? errorMessage;
 
+  /// The server answered with a refusal (4xx) in this pass, not a network or server error
+  bool refusedByServer = false;
+
   WorkerQueuedAction({
     required this.id,
     String? idempotencyKey,
@@ -294,16 +297,27 @@ class WorkerOfflineSyncService {
             break; // the others stay queued, untouched, and go out on the next pass
           } else if (e.statusCode == 409 || e.statusCode == 422) {
             action.syncStatus = WorkerSyncState.failed;
+            action.refusedByServer = true;
             action.errorMessage = 'Conflict: server state wins — ${e.message}';
             debugPrint('[WorkerOfflineSync] Conflict for action ${action.id}: ${action.errorMessage}');
           } else {
             action.syncStatus = WorkerSyncState.failed;
+            // 4xx: the server said no. A 5xx may have saved it anyway: no rollback, the next refresh decides
+            action.refusedByServer = e.statusCode >= 400 && e.statusCode < 500;
             action.errorMessage = e.message;
             debugPrint('[WorkerOfflineSync] Fatal rejection for action ${action.id}: ${e.message}');
           }
         } catch (e) {
           action.syncStatus = WorkerSyncState.failed;
           action.errorMessage = e.toString();
+        }
+      }
+
+      // PJ-16: a status change the server refused (e.g. a complete without the right PIN) must not stay
+      // shown as done and credited: put the job back as the server has it
+      for (final a in pending) {
+        if (a.syncStatus == WorkerSyncState.failed && a.actionType == 'UPDATE_JOB_STATUS' && a.refusedByServer) {
+          unawaited(onStatusRefused(a.targetId, a.payload['status']?.toString() ?? ''));
         }
       }
 
@@ -323,6 +337,10 @@ class WorkerOfflineSyncService {
   }
 
   Future<bool> Function(WorkerQueuedAction action)? testActionExecutor;
+
+  /// Runs when the server refused a queued job status change. Tests may replace it.
+  Future<void> Function(String taskId, String status) onStatusRefused =
+      (taskId, status) => WorkerRepository.instance.revertRefusedStatus(taskId, status);
 
   Future<bool> _executeAction(WorkerQueuedAction action) async {
     if (testActionExecutor != null) {

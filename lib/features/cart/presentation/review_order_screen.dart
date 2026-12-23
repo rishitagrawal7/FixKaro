@@ -62,7 +62,14 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
   late PaymentMethodType _selectedPaymentMethod;
   bool _isSubmitting = false;
   String? _submissionError;
-  late final String _idempotencyKey;
+  /// Same checkout (items, address, slot, coupon, payment method) = same key until it succeeds (PJ-17)
+  String get _idempotencyKey => _cartRepository.checkoutKeyFor([
+        for (final ci in widget.cartItems) '${ci.service.id}x${ci.quantity}',
+        widget.address.id,
+        _buildScheduledStart(widget.date, widget.timeSlot).toIso8601String(),
+        widget.couponCode ?? '',
+        _selectedPaymentMethod.name,
+      ].join(';'));
 
   BookingQuote? _serverQuote;
   String? _quoteError;
@@ -73,8 +80,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
     super.initState();
     AnalyticsService.instance.logCheckoutStart();
     _selectedPaymentMethod = widget.paymentMethod;
-    _idempotencyKey =
-        'idemp_cart_${DateTime.now().millisecondsSinceEpoch}_${widget.cartItems.length}';
     if (!widget.initialIsServiceable) {
       _isServiceable = false;
       _quoteError = tr('review_order.pin_not_serviceable', {'pincode': widget.address.pincode});

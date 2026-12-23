@@ -48,6 +48,7 @@ class JobPhotosCard extends StatelessWidget {
                         url,
                         width: 96,
                         height: 96,
+                        cacheWidth: (96 * MediaQuery.devicePixelRatioOf(context)).round(),
                         fit: BoxFit.cover,
                         // The web may show, but not read, another site's image
                         webHtmlElementStrategy: WebHtmlElementStrategy.fallback,

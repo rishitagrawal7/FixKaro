@@ -645,6 +645,8 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                                     child: const Text('Reschedule'),
                                   ),
                                   ElevatedButton(onPressed: () => _showCancelDialog(detail), child: const Text('Cancel')),
+                                  // PJ-09: no "Mark Paid" on a cash booking (no online payment row to mark)
+                                  if ((detail['payments'] as List?)?.isNotEmpty ?? false)
                                   ElevatedButton(
                                     onPressed: () => _showSimpleReasonAction(
                                       detail,

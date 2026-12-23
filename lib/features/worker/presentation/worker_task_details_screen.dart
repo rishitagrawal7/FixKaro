@@ -1008,6 +1008,8 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                       children: [
                         Image.network(
                           url,
+                          // 80 dp tile: decode small, not the full job photo
+                          cacheWidth: (80 * MediaQuery.devicePixelRatioOf(context)).round(),
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => Container(
                             color: FixKaroTheme.softFawn.withValues(alpha: 0.1),
@@ -1312,6 +1314,32 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     );
   }
 
+  Future<void> _acceptJob(BuildContext context, WorkerTask task) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _isActionInProgress = true);
+    try {
+      final success = await _repository.acceptTask(task.id);
+      if (!mounted) return;
+      if (success) {
+        NotificationRepository.instance.emitEvent(
+          WorkerAcceptedEvent(task.id, task.title),
+        );
+        messenger.showSnackBar(
+          SnackBar(content: Text(tr('worker.task_details.job_accepted_you_can'))),
+        );
+      } else {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(_repository.lastAcceptError ?? tr('worker.task_details.could_not_reach_server')),
+            backgroundColor: FixKaroDesignSystem.errorRose,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isActionInProgress = false);
+    }
+  }
+
   Widget _buildWorkflowButtons(BuildContext context, WorkerTask task) {
     switch (task.status) {
       case WorkerTaskStatus.pending:
@@ -1342,38 +1370,53 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Icon(Icons.check_circle_outline_rounded, size: 18),
                 label: Text(WorkerLanguageVoiceService.instance.t('accept_job')),
-                onPressed: _isActionInProgress
-                    ? null
-                    : () async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        setState(() => _isActionInProgress = true);
-                        try {
-                          final success = await _repository.acceptTask(task.id);
-                          if (!mounted) return;
-                          if (success) {
-                            NotificationRepository.instance.emitEvent(
-                              WorkerAcceptedEvent(task.id, task.title),
-                            );
-                            messenger.showSnackBar(
-                              SnackBar(content: Text(tr('worker.task_details.job_accepted_you_can'))),
-                            );
-                          } else {
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(_repository.lastAcceptError ?? tr('worker.task_details.could_not_reach_server')),
-                                backgroundColor: FixKaroDesignSystem.errorRose,
-                              ),
-                            );
-                          }
-                        } finally {
-                          if (mounted) setState(() => _isActionInProgress = false);
-                        }
-                      },
+                onPressed: _isActionInProgress ? null : () => _acceptJob(context, task),
               ),
             ),
           ],
         );
 
+      case WorkerTaskStatus.accepted when _repository.needsAcceptance(task):
+        // PJ-05: an offer this phone has not accepted: Accept on top. The trip buttons stay below, so a job
+        // that is already theirs (admin-assigned, or accepted on another phone) is never blocked by a 403
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr('worker.task_details.offer_accept_note'),
+              key: const Key('task_offer_note'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              key: const Key('task_accept_offer'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: FixKaroDesignSystem.successGreen,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(48),
+              ),
+              icon: _isActionInProgress
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.check_circle_outline_rounded, size: 18),
+              label: Text(WorkerLanguageVoiceService.instance.t('accept_job')),
+              onPressed: _isActionInProgress ? null : () => _acceptJob(context, task),
+            ),
+            const SizedBox(height: 8),
+            _acceptedButtons(context, task),
+          ],
+        );
+
+      case WorkerTaskStatus.accepted:
+        return _acceptedButtons(context, task);
+      default:
+        return _otherWorkflowButtons(context, task);
+    }
+  }
+
+  Widget _acceptedButtons(BuildContext context, WorkerTask task) {
+    switch (task.status) {
       case WorkerTaskStatus.accepted:
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -1423,6 +1466,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         );
 
 
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  Widget _otherWorkflowButtons(BuildContext context, WorkerTask task) {
+    switch (task.status) {
       case WorkerTaskStatus.onTheWay:
         return SizedBox(
           width: double.infinity,
@@ -1525,6 +1575,8 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         );
 
       case WorkerTaskStatus.rejected:
+      case WorkerTaskStatus.pending:
+      case WorkerTaskStatus.accepted:
         return const SizedBox.shrink();
     }
   }

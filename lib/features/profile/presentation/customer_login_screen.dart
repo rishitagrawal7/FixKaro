@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/network/auth_repository.dart';
@@ -14,6 +13,8 @@ import '../../../core/widgets/fixkaro_logo.dart';
 import '../../../core/services/localization_service.dart';
 import '../../auth/truecaller/truecaller_login_section.dart';
 import '../../auth/truecaller/truecaller_wiring.dart';
+import '../../../core/widgets/legal_consent.dart';
+import 'legal_pages.dart';
 
 /// Dedicated full-screen authentication screen for Customer OTP login.
 class CustomerLoginScreen extends StatefulWidget {
@@ -33,6 +34,8 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
 
   bool _otpSent = false;
   bool _isSubmitting = false;
+  // PV-08: "I am 18 or older" before sign-up (remembered once given)
+  bool _age = AgeDeclaration.declared;
   String? _errorMessage;
   int _resendCooldown = 0;
   Timer? _timer;
@@ -84,13 +87,6 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
     _cooldownUntil = DateTime.now().add(const Duration(seconds: 30));
     setState(() => _resendCooldown = 30);
     _startTimer();
-  }
-
-  Future<void> _openUrl(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri != null && await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
   }
 
   Future<void> _handleRequestOtp() async {
@@ -242,11 +238,16 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                   style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13),
                 ),
               ],
+              if (!_otpSent) ...[
+                const SizedBox(height: 12),
+                AgeDeclarationTile(value: _age, onChanged: (v) => setState(() => _age = v)),
+              ],
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: _isSubmitting ? null : (_otpSent ? _handleVerifyOtp : _handleRequestOtp),
+                  key: const Key('customer_login_submit'),
+                  onPressed: (_isSubmitting || (!_otpSent && !_age)) ? null : (_otpSent ? _handleVerifyOtp : _handleRequestOtp),
                   child: _isSubmitting
                       ? const SizedBox(
                           height: 20,
@@ -257,12 +258,19 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                 ),
               ),
               if (!_otpSent) ...[
-                TruecallerLoginSection(
-                  showConsent: true,
-                  flow: customerTruecallerFlow(),
-                  onSignedIn: () {
-                    if (mounted) Navigator.of(context).pop(true);
-                  },
+                // 1-tap sign-up also needs the 18+ declaration
+                AbsorbPointer(
+                  absorbing: !_age,
+                  child: Opacity(
+                    opacity: _age ? 1 : 0.4,
+                    child: TruecallerLoginSection(
+                      showConsent: true,
+                      flow: customerTruecallerFlow(),
+                      onSignedIn: () {
+                        if (mounted) Navigator.of(context).pop(true);
+                      },
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Text.rich(
@@ -274,14 +282,15 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                         text: tr('customer_login.terms_of_service'),
                         style: const TextStyle(decoration: TextDecoration.underline),
                         recognizer: TapGestureRecognizer()
-                          ..onTap = () => _openUrl('https://fixkaro.in/terms'),
+                          // PV-10: the in-app text (the website has no terms page yet)
+                          ..onTap = () => showTerms(context),
                       ),
                       TextSpan(text: tr('customer_login.and')),
                       TextSpan(
                         text: tr('customer_login.privacy_policy'),
                         style: const TextStyle(decoration: TextDecoration.underline),
                         recognizer: TapGestureRecognizer()
-                          ..onTap = () => _openUrl('https://fixkaro.in/privacy'),
+                          ..onTap = () => showPrivacyPolicy(context),
                       ),
                       const TextSpan(text: '.'),
                     ],

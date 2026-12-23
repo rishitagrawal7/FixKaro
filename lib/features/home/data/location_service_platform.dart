@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import '../../profile/data/notification_repository.dart';
 import 'location_state.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/widgets/legal_consent.dart';
 import 'location_service_web_stub.dart'
     if (dart.library.js_interop) 'location_service_web.dart';
 
@@ -34,7 +35,10 @@ class FixKaroLocationServicePlatform {
       // 2. Check and request location permissions
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
+        // PV-04: a short reason first; "Not now" counts as denied, without the system prompt
+        if (await explainPermission(PermissionReason.customerLocation)) {
+          permission = await Geolocator.requestPermission();
+        }
         if (permission == LocationPermission.denied) {
           final message = tr('location_msg.perm_denied');
           NotificationRepository.instance.emitEvent(

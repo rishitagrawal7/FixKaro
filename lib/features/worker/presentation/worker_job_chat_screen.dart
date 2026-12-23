@@ -272,6 +272,7 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                                           attachmentUrl,
                                           width: 180,
                                           height: 120,
+                                          cacheWidth: (180 * MediaQuery.devicePixelRatioOf(context)).round(),
                                           fit: BoxFit.cover,
                                           errorBuilder: (_, _, _) => Container(
                                             width: 180,

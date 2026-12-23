@@ -276,11 +276,12 @@ class _CartScreenState extends State<CartScreen> {
                             // Items List Header
                             Row(
                               children: [
-                                Text(
-                                  tr('cart.cart_items', {'totalItemCount': _cartRepository.totalItemCount}),
-                                  style: Theme.of(context).textTheme.titleLarge,
+                                Expanded(
+                                  child: Text(
+                                    tr('cart.cart_items', {'totalItemCount': _cartRepository.totalItemCount}),
+                                    style: Theme.of(context).textTheme.titleLarge,
+                                  ),
                                 ),
-                                const Spacer(),
                                 Text(
                                   tr(items.length == 1 ? 'cart.unique_service' : 'cart.unique_services', {'items': items.length}),
                                   style: Theme.of(context).textTheme.bodyMedium,
@@ -339,11 +340,12 @@ class _CartScreenState extends State<CartScreen> {
                                   const SizedBox(height: 12),
                                   Row(
                                     children: [
-                                      Text(
-                                        tr('cart.item_subtotal_items', {'totalItemCount': _cartRepository.totalItemCount}),
-                                        style: Theme.of(context).textTheme.bodyMedium,
+                                      Expanded(
+                                        child: Text(
+                                          tr('cart.item_subtotal_items', {'totalItemCount': _cartRepository.totalItemCount}),
+                                          style: Theme.of(context).textTheme.bodyMedium,
+                                        ),
                                       ),
-                                      const Spacer(),
                                       Text(
                                         tr('cart.fmt_amount_baseprice', {'basePrice': pricing.basePrice.toStringAsFixed(2)}),
                                         style: Theme.of(context).textTheme.bodyMedium,
@@ -368,16 +370,17 @@ class _CartScreenState extends State<CartScreen> {
                                   const Divider(height: 24),
                                   Row(
                                     children: [
-                                      Text(
-                                        tr('cart.to_pay'),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.bold,
-                                            ),
+                                      Expanded(
+                                        child: Text(
+                                          tr('cart.to_pay'),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
                                       ),
-                                      const Spacer(),
                                       Text(
                                         tr('cart.fmt_amount_totalamount', {'totalAmount': pricing.totalAmount.toStringAsFixed(2)}),
                                         style: Theme.of(context)
