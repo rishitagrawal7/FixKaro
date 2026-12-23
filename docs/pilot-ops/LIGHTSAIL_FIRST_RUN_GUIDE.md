@@ -84,7 +84,7 @@ Password manager plus two offline copies. Never next to the backups.
 ## 6. Web apps and smoke
 On the laptop (needs the release secrets, checklist step 1):
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours>
+powershell -ExecutionPolicy Bypass -File scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours> -ServerEnvChecked -ServerSshKey $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging -ExpectMode staging
 scp -i <key.pem> -r deploy\staging\web ubuntu@<ip>:~/fixkaro/deploy/staging/
 ssh -i <key.pem> ubuntu@<ip> "bash ~/fixkaro/scripts/staging/smoke.sh --domain <domain>"
 ```
@@ -109,7 +109,7 @@ in `/etc/fixkaro/alert.env`), `SERVER ENV OK`. Off-site encrypted copy: [BACKUPS
 bash ~/fixkaro/deploy/staging/deploy_update.sh            # or --ref <tag>
 ```
 Expect `==== 1/8 Preconditions ====` through `==== 8/8 Result ====`, ending `DEPLOYED <new> (was <old>). Backup: ...`, or
-`ROLLED BACK to <old>: ...` (read the log it names). Exit 2 means act now: [ROLLBACK_AND_RESTORE.md](ROLLBACK_AND_RESTORE.md).
+`ROLLED BACK to <old>: ...` (read the log it names). Exit 3 means `SMOKE IS NOT PASSING`: fix it before use. Exit 2 means act now: [ROLLBACK_AND_RESTORE.md](ROLLBACK_AND_RESTORE.md).
 
 ## Troubleshooting: the 20 likeliest first-run failures
 `C="docker compose --env-file staging.env"` (run in `~/fixkaro/deploy/staging`).

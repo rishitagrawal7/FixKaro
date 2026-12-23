@@ -19,7 +19,8 @@ It refuses a dirty checkout, saves the current image as `fixkaro-backend:rollbac
 upload off the box, builds (a failed build changes nothing), asks before data-changing migrations on a database with
 data, migrates, restarts, then watches `/ready` and the smoke test for 5 minutes (`--watch-minutes N`). If `/ready`
 fails or a smoke check that passed before now fails, it puts the previous image and commit back by itself.
-Result codes: `0` deployed, `1` failed and rolled back (or stopped before changing anything), `2` act now.
+Result codes: `0` deployed, `1` failed and rolled back (or stopped before changing anything), `2` act now, `3` deployed
+(or already deployed) but the smoke test is failing or incomplete: nothing got worse, so no rollback; fix it before use.
 Log: `~/.fixkaro-deploy/deploy-<time>.log`; state: `~/.fixkaro-deploy/last_deploy.env`.
 
 ## Image rollback by hand

@@ -75,7 +75,12 @@ function Show-Flags([hashtable]$before, [hashtable]$after) {
 
 try { $before = Get-PublicFlags $base } catch { Write-Host "FAIL  could not read $base/api/v1/config/flags: $(Get-ApiError $_)" -ForegroundColor Red; exit 1 }
 Write-Host "FixKaro kill switch - $hostName - action: $Action" -ForegroundColor Cyan
-if ($Action -eq 'status') { Show-Flags $before $null; exit 0 }
+$unread = @($watched | Where-Object { -not $before.ContainsKey($_) })
+if ($Action -eq 'status') {
+  Show-Flags $before $null
+  if ($unread.Count) { Write-Host "FAIL  the server did not report: $($unread -join ', '). The state above is NOT reliable." -ForegroundColor Red; exit 1 }
+  exit 0
+}
 
 Write-Host 'Will set:'; foreach ($k in $target.Keys) { Write-Host ("  {0} = {1}" -f $k, $(if ($target[$k]) { 'ON' } else { 'off' })) }
 $typed = if ($ConfirmHost) { $ConfirmHost } else { Read-Host "Type the host name ($hostName) to confirm" }
@@ -104,7 +109,7 @@ try {
 } finally { $bearer = $null }
 
 Show-Flags $before $after
-$wrong = @($target.Keys | Where-Object { $after.ContainsKey($_) -and $after[$_] -ne $target[$_] })
+$wrong = @($target.Keys | Where-Object { -not $after.ContainsKey($_) -or $after[$_] -ne $target[$_] })
 if ($failed -gt 0 -or $wrong.Count -gt 0) { Write-Host "NOT DONE: $failed request(s) failed; not in the wanted state: $($wrong -join ', ')" -ForegroundColor Red; exit 1 }
 Write-Host "DONE: $Action applied. Apps follow within about a minute. Every change is in the admin audit log." -ForegroundColor Green
 exit 0

@@ -32,7 +32,11 @@ function Fail([string]$text) { Write-Host "FAIL  $text" -ForegroundColor Red; $s
 
 if ($Staging) {
   foreach ($route in '/health', '/ready') {
-    try { Invoke-RestMethod -Uri "$BaseUrl$route" -TimeoutSec 15 | Out-Null; Pass "health $route" }
+    try {
+      $body = Invoke-RestMethod -Uri "$BaseUrl$route" -TimeoutSec 15
+      $good = if ($route -eq '/health') { $body.status -eq 'ok' } else { $body.database -eq 'connected' }
+      if ($good) { Pass "health $route" } else { Fail "health $route - answered, but not with the expected body" }
+    }
     catch { Fail "health $route - no 200 from $BaseUrl" }
   }
   try {
@@ -91,6 +95,6 @@ if ($Staging) {
 
 Write-Host ''
 if ($script:failed) { Write-Host 'FAIL' -ForegroundColor Red; exit 1 }
-if ($script:skippedWrites) { Write-Host 'READ-ONLY PASS: health and flags are fine; the booking run was skipped (exit 2 = incomplete)' -ForegroundColor Yellow; exit 2 }
+if ($script:skippedWrites) { Write-Host 'INCOMPLETE (read-only): health and flags are fine; the booking run was SKIPPED (exit 2)' -ForegroundColor Yellow; exit 2 }
 Write-Host 'PASS' -ForegroundColor Green
 exit 0
