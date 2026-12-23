@@ -51,7 +51,7 @@ function Invoke-Native([string]$exe, [string[]]$arguments, [string]$workDir = $r
   finally { Pop-Location; $ErrorActionPreference = $prev }
   return [pscustomobject]@{ Out = $out; Rc = $rc }
 }
-function Git([string[]]$arguments) { return Invoke-Native 'git' (@('-c', 'core.quotepath=off') + $arguments) }
+function Invoke-Git([string[]]$arguments) { return Invoke-Native 'git' (@('-c', 'core.quotepath=off') + $arguments) }
 
 function ConvertTo-GlobRegex([string]$glob) {
   $g = $glob.Replace('\', '/').TrimStart('/')
@@ -61,21 +61,21 @@ function ConvertTo-GlobRegex([string]$glob) {
 
 # ---- 1. git --------------------------------------------------------------------------------------------------
 if (-not $NoFetch) {
-  $f = Git @('fetch', '--quiet', 'origin', 'main')
+  $f = Invoke-Git @('fetch', '--quiet', 'origin', 'main')
   if ($f.Rc -ne 0) { Add-Result 'git fetch origin main' 'INCOMPLETE' 'fetch failed: the comparison below uses a possibly old origin/main' }
 }
-$head = (Git @('rev-parse', 'HEAD')).Out[0]
-$branch = (Git @('rev-parse', '--abbrev-ref', 'HEAD')).Out[0]
-$mainSha = (Git @('rev-parse', 'origin/main')).Out[0]
-if ((Git @('merge-base', '--is-ancestor', 'origin/main', 'HEAD')).Rc -eq 0) { Add-Result 'origin/main merged in' 'PASS' "origin/main $($mainSha.Substring(0,7)) is in HEAD" }
+$head = (Invoke-Git @('rev-parse', 'HEAD')).Out[0]
+$branch = (Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD')).Out[0]
+$mainSha = (Invoke-Git @('rev-parse', 'origin/main')).Out[0]
+if ((Invoke-Git @('merge-base', '--is-ancestor', 'origin/main', 'HEAD')).Rc -eq 0) { Add-Result 'origin/main merged in' 'PASS' "origin/main $($mainSha.Substring(0,7)) is in HEAD" }
 else { Add-Result 'origin/main merged in' 'FAIL' "HEAD does not contain origin/main $($mainSha.Substring(0,7)): merge or rebase first" }
 
-$dirty = @((Git @('status', '--porcelain', '--untracked-files=normal')).Out | Where-Object { $_ })
+$dirty = @((Invoke-Git @('status', '--porcelain', '--untracked-files=normal')).Out | Where-Object { $_ })
 if ($dirty.Count -eq 0) { Add-Result 'clean tree' 'PASS' 'what is tested is exactly the head commit' }
 else { Add-Result 'clean tree' 'FAIL' "$($dirty.Count) uncommitted or untracked file(s): the evidence would not match the head SHA" }
 
-$changed = @((Git @('diff', '--name-only', 'origin/main...HEAD')).Out | Where-Object { $_ })
-$stat = @((Git @('diff', '--stat', 'origin/main...HEAD')).Out)
+$changed = @((Invoke-Git @('diff', '--name-only', 'origin/main...HEAD')).Out | Where-Object { $_ })
+$stat = @((Invoke-Git @('diff', '--stat', 'origin/main...HEAD')).Out)
 $patterns = @($AllowedPaths | ForEach-Object { ConvertTo-GlobRegex $_ })
 $outside = @($changed | Where-Object { $p = $_; -not ($patterns | Where-Object { $p -cmatch $_ }) })
 if ($outside.Count -eq 0) { Add-Result 'scope' 'PASS' "$($changed.Count) changed file(s), all inside: $($AllowedPaths -join ' ')" }
@@ -98,20 +98,20 @@ if ($gitleaks) {
   if ($r.Rc -eq 0) { Add-Result 'secret scan (gitleaks, commits not on main)' 'PASS' 'no leaks found' }
   else { Add-Result 'secret scan (gitleaks, commits not on main)' 'FAIL' "gitleaks exit $($r.Rc): $last" }
 } else {
-  $added = @((Git @('diff', '-U0', 'origin/main...HEAD')).Out | Where-Object { $_ -cmatch '^\+(?!\+\+)' })
+  $added = @((Invoke-Git @('diff', '-U0', 'origin/main...HEAD')).Out | Where-Object { $_ -cmatch '^\+(?!\+\+)' })
   $hits = @($added | ForEach-Object { Find-SecretsInLine $_.Substring(1) })
   if ($hits.Count -eq 0) { Add-Result 'secret scan (FALLBACK: repo pattern rules, gitleaks NOT installed)' 'PASS' "$($added.Count) added lines checked; much weaker than gitleaks" }
   else { Add-Result 'secret scan (FALLBACK: repo pattern rules, gitleaks NOT installed)' 'FAIL' "$($hits.Count) match(es): $(($hits | Sort-Object -Unique) -join ', ')" }
 }
 
 $findings = [System.Collections.Generic.List[string]]::new()
-foreach ($file in @((Git @('ls-files')).Out | Where-Object { $_ -cmatch '\.(ts|js|mjs|cjs|dart|ps1|sh|ya?ml|md|py|json|toml|example)$' -and -not $_.EndsWith('package-lock.json') })) {
+foreach ($file in @((Invoke-Git @('ls-files')).Out | Where-Object { $_ -cmatch '\.(ts|js|mjs|cjs|dart|ps1|sh|ya?ml|md|py|json|toml|example)$' -and -not $_.EndsWith('package-lock.json') })) {
   $full = Join-Path $root $file
   if (-not (Test-Path -LiteralPath $full)) { continue }
   $n = 0
   foreach ($line in [IO.File]::ReadAllLines($full)) { $n++; foreach ($what in @(Find-SecretsInLine $line)) { $findings.Add("${file}:$n $what") } }
 }
-$envTracked = @((Git @('ls-files')).Out | Where-Object { $_ -cmatch '(^|/)\.env(\.|$)' -and -not $_.EndsWith('.example') })
+$envTracked = @((Invoke-Git @('ls-files')).Out | Where-Object { $_ -cmatch '(^|/)\.env(\.|$)' -and -not $_.EndsWith('.example') })
 if ($findings.Count -eq 0 -and $envTracked.Count -eq 0) { Add-Result 'repo secret-test rule' 'PASS' 'no secret pattern in tracked files, no tracked .env' }
 else { Add-Result 'repo secret-test rule' 'FAIL' ((@($findings) + @($envTracked) | Select-Object -First 10) -join '; ') }
 
@@ -148,9 +148,9 @@ elseif ((Get-FlutterVersionOf $flutterHome) -ne $flutterInfo.Version) {
     }
   } finally {
     # The tree was clean before: put generated files back (only these paths, only tracked content)
-    foreach ($p in $restore) { [void](Git @('checkout', '--quiet', '--', $p)) }
+    foreach ($p in $restore) { [void](Invoke-Git @('checkout', '--quiet', '--', $p)) }
   }
-  $after = @((Git @('status', '--porcelain', '--untracked-files=normal')).Out | Where-Object { $_ })
+  $after = @((Invoke-Git @('status', '--porcelain', '--untracked-files=normal')).Out | Where-Object { $_ })
   if ($after.Count -gt 0) { $script:notes.Add("The test run left changes (not removed): $(($after | Select-Object -First 5) -join '; ')") }
 }
 
