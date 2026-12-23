@@ -22,6 +22,7 @@ import '../services/worker_offline_sync_service.dart';
 import '../services/worker_location_service.dart';
 import '../services/worker_language_voice_service.dart';
 import 'package:geolocator/geolocator.dart';
+import 'widgets/worker_emergency_sheet.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/network/api_client.dart';
 
@@ -148,34 +149,8 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               IconButton(
                 tooltip: tr('worker.task_details.emergency_sos_alert'),
                 icon: const Icon(Icons.emergency_rounded, color: FixKaroDesignSystem.errorRose),
-                onPressed: () async {
-                  final confirmed = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: Text(tr('worker.task_details.emergency_sos')),
-                      content: Text(tr('worker.task_details.trigger_high_priority_emergency', {'taskNumber': task.taskNumber})),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('worker.common.cancel'))),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: Text(tr('worker.task_details.trigger_sos')),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (confirmed == true && context.mounted) {
-                    await _repository.triggerSos(bookingId: task.id, reason: 'Job emergency from Task Screen');
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(tr('worker.task_details.emergency_sos_sent_to')),
-                          backgroundColor: FixKaroDesignSystem.errorRose,
-                        ),
-                      );
-                    }
-                  }
-                },
+                // Honest SOS: the same call 112 / support / share sheet as the home screen; nothing is sent
+                onPressed: () => showWorkerEmergencySheet(context, bookingRef: task.taskNumber),
               ),
               IconButton(
                 tooltip: tr('worker.task_details.copy_task_id'),

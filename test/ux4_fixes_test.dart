@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:fixkaro_app/core/l10n/strings_common.dart';
@@ -7,7 +6,6 @@ import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
 import 'package:fixkaro_app/features/booking/presentation/chat_screen.dart';
 import 'package:fixkaro_app/features/booking/presentation/report_issue_sheet.dart';
-import 'package:fixkaro_app/features/booking/presentation/safety_sheet.dart';
 import 'package:fixkaro_app/features/booking/presentation/select_address_screen.dart';
 import 'package:fixkaro_app/features/booking/presentation/warranty_claim_sheet.dart';
 import 'package:fixkaro_app/features/home/data/home_repository.dart';
@@ -54,62 +52,7 @@ void main() {
         paymentStatus: 'Paid in Cash',
       );
 
-  group('SOS', () {
-    Future<void> pump(WidgetTester tester, SafetySheet sheet) async {
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: sheet)));
-    }
-
-    testWidgets('sent: a clear confirmation that names the booking and the alert number', (tester) async {
-      final gate = Completer<String?>();
-      var calls = 0;
-      await pump(tester, SafetySheet(bookingId: 'bk-42', sendAlert: (_) {
-        calls++;
-        return gate.future;
-      }));
-      await tester.tap(find.byKey(const Key('sos_alert')));
-      await tester.pump();
-      expect(find.text(en('sos.sending')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('sos_alert')), warnIfMissed: false);
-      await tester.pump();
-      expect(calls, 1);
-      gate.complete('INC-7');
-      await tester.pump();
-      expect(find.byKey(const Key('sos_sent')), findsOneWidget);
-      expect(find.textContaining('bk-42'), findsOneWidget);
-      expect(find.textContaining('INC-7'), findsOneWidget);
-    });
-
-    testWidgets('not sent: never silent, with Retry and Call 112', (tester) async {
-      var calls = 0;
-      await pump(tester, SafetySheet(bookingId: 'bk-42', sendAlert: (_) async {
-        calls++;
-        throw const SocketException('offline');
-      }));
-      await tester.tap(find.byKey(const Key('sos_alert')));
-      await tester.pump();
-      expect(find.byKey(const Key('sos_not_sent')), findsOneWidget);
-      expect(find.text(en('sos.not_sent')), findsOneWidget);
-      expect(find.text(en('sos.call_112')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('sos_retry')));
-      await tester.pump();
-      expect(calls, 2);
-    });
-
-    testWidgets('a server answer without an alert number is not reported as sent', (tester) async {
-      await pump(tester, SafetySheet(bookingId: 'bk-42', sendAlert: (_) async => null));
-      await tester.tap(find.byKey(const Key('sos_alert')));
-      await tester.pump();
-      expect(find.byKey(const Key('sos_not_sent')), findsOneWidget);
-    });
-
-    testWidgets('the dialer failing to open is said, not silent', (tester) async {
-      await pump(tester, SafetySheet(bookingId: 'bk-42', dial: (_) async => false));
-      await tester.tap(find.text(tr112(commonOr: 'safety.call_112_police_and_ambulance')));
-      await tester.pump();
-      expect(find.textContaining('112'), findsWidgets);
-      expect(find.byType(SnackBar), findsOneWidget);
-    });
-  });
+  // SOS: see test/sos_honest_test.dart (the sheet no longer sends or claims an alert)
 
   group('chat', () {
     test('message time never crashes on odd data', () {
@@ -307,4 +250,3 @@ void main() {
 }
 
 /// The visible "Call 112" tile text (customer strings).
-String tr112({required String commonOr}) => 'Call 112 (police and ambulance)';

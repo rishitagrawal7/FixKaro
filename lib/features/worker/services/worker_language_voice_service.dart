@@ -190,10 +190,6 @@ class WorkerLanguageVoiceService {
       WorkerLanguage.english: 'Emergency SOS',
       WorkerLanguage.hindi: 'आपातकालीन मदद (SOS)',
     },
-    'sos_queued_offline': {
-      WorkerLanguage.english: 'No internet. SOS saved and will send as soon as network returns. Call 112 in emergency.',
-      WorkerLanguage.hindi: 'इंटरनेट नहीं है। SOS सेव हो गया है, नेटवर्क आते ही भेजा जाएगा। तुरंत मदद के लिए 112 पर कॉल करें।',
-    },
     'offline_queued': {
       WorkerLanguage.english: 'Saved offline. Will sync automatically when online.',
       WorkerLanguage.hindi: 'ऑफ़लाइन सेव हुआ। नेटवर्क आने पर अपने-आप अपडेट होगा।',
