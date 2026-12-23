@@ -8,6 +8,7 @@
 #   --yes                      never prompt (stops wherever a confirmation is needed)
 #   --confirm-data-migration   with --yes: allow pending data-changing migrations on a database with data
 #   --no-rollback              leave a failed version running (for debugging; prints how to roll back)
+#   --local-backup-only        allow a backup that stays on this box (no backup.env / bucket down). Not for real data.
 #
 # Order: lock -> refuse a dirty checkout -> record current commit + image -> baseline smoke -> verified DB backup ->
 # fetch + pin the commit -> build (a failed build changes nothing) -> data-migration guard -> migrate.sh
@@ -28,7 +29,7 @@ if [ -z "${FIXKARO_OPS_COPY:-}" ]; then
 fi
 trap 'rm -rf "${FIXKARO_OPS_COPY}"' EXIT
 
-REF="main"; WATCH_MIN=5; ASSUME_YES=false; CONFIRM_DATA=false; ROLLBACK=true
+REF="main"; WATCH_MIN=5; ASSUME_YES=false; CONFIRM_DATA=false; ROLLBACK=true; LOCAL_BACKUP_ONLY=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref|--watch-minutes) [ $# -ge 2 ] || { echo "$1 needs a value"; exit 64; };;&
@@ -37,6 +38,7 @@ while [ $# -gt 0 ]; do
     --yes) ASSUME_YES=true; shift;;
     --confirm-data-migration) CONFIRM_DATA=true; shift;;
     --no-rollback) ROLLBACK=false; shift;;
+    --local-backup-only) LOCAL_BACKUP_ONLY=true; shift;;
     -h|--help) sed -n '2,20p' "$0"; exit 0;;
     *) echo "unknown option: $1"; exit 64;;
   esac
@@ -106,7 +108,17 @@ ok "baseline smoke exit ${BEFORE_RC}, $(wc -l < "${STATE_DIR}/smoke-before.fails
 
 # ---- 4. backup -----------------------------------------------------------------------------------------------
 say "4/8 Database backup"
-DUMP="$(take_backup)"
+# backup.sh uploads off the box and leaves a .uploaded marker; a copy only on this box is not enough (D-04)
+if [ -f backup.env ]; then
+  bash ./backup.sh >> backups/backup.log 2>&1 || die "backup.sh failed (read ${STAGING}/backups/backup.log): nothing changed"
+  DUMP="$(ls -1t backups/fixkaro-staging-*.dump | head -1)"
+  [ -f "${DUMP}.uploaded" ] || die "the newest backup was not uploaded (read backups/backup.log): nothing changed"
+elif [ "${LOCAL_BACKUP_ONLY}" = true ]; then
+  warn "no backup.env: backup stays on this box only (--local-backup-only)"
+  DUMP="$(take_backup)"
+else
+  die "backup.env missing: off-box backups must work before an update (or --local-backup-only on throwaway data)"
+fi
 ok "backup: ${STAGING}/${DUMP} ($(du -h "${DUMP}" | cut -f1))"
 echo "BACKUP=${STAGING}/${DUMP}" >> "${STATE_DIR}/last_deploy.env"
 
@@ -188,6 +200,12 @@ fi
 say "8/8 Result"
 if [ -z "${FAILURE}" ]; then
   echo "RESULT=deployed" >> "${STATE_DIR}/last_deploy.env"
+  # Disk (D-09): dangling images and old build cache go; only the 3 newest rollback images are kept
+  docker image ls --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' fixkaro-backend | grep ':rollback-' | sort -r | tail -n +4 \
+    | cut -d'|' -f2 | xargs -r docker image rm >/dev/null 2>&1 || true
+  docker image prune -f >/dev/null 2>&1 || true
+  docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
+  ok "pruned old images and build cache (disk now $(df -P / | awk 'NR==2{print $5}') used)"
   echo "DEPLOYED ${NEW_COMMIT:0:12} (was ${PREV_COMMIT:0:12}). Backup: ${STAGING}/${DUMP}"
   echo "To undo: bash ${STAGING}/rollback.sh"
   exit 0

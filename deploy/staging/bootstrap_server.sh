@@ -17,19 +17,24 @@
 #   --confirm-data-migration   with --yes: allow migrations on a database that already holds data (a verified
 #                       backup is still taken first)
 #   --skip-smoke        do not run scripts/staging/smoke.sh at the end
+#   --mode staging|pilot   staging = testers only, OTP codes go to the in-box stub; pilot = real users: requires
+#                       SMS_ADAPTER=msg91 with every MSG91 value and an explicit payment decision     [asked if missing]
+#   --payment cash|test  pilot only: cash only, or Razorpay test mode (no real money; live keys never go here)
+#   --dek-backed-up     with --yes: you already saved DATA_ENCRYPTION_KEY offline (otherwise asked, interactive)
+#   --ufw               also enable ufw (22/80/443). Optional: the Lightsail firewall is the real boundary.
 #
-# What it does (each step is skipped when already done):
-#   1. apt packages, Docker Engine + compose plugin, ufw (only 22/80/443 in), unattended security upgrades
+# What it does (each step is skipped when already done). Requirements: docs/pilot-ops/DEPLOY_REVIEW_2.md (end):
+#   1. apt packages, Docker Engine + compose plugin, unattended security upgrades; checks you set the Lightsail firewall
 #   2. clones the repo (prints a read-only deploy key to add on GitHub if the repo is private)
-#   3. deploy/staging/staging.env from staging.env.example, chmod 600: generates POSTGRES_PASSWORD, JWT_SECRET,
+#   3. deploy/staging/staging.env from staging.env.example, chmod 600: generates POSTGRES_PASSWORD (hex), JWT_SECRET,
 #      SMS_API_KEY and DATA_ENCRYPTION_KEY here on the server and never prints them. A value that is already set is
-#      never replaced. NODE_ENV=production and TRUST_PROXY=1 (Caddy is the only proxy in front of the API).
-#   4. starts Postgres, takes a verified backup, then `prisma migrate deploy` through migrate.sh (never migrate dev).
-#      If the database already holds data, it explains the destructive Aadhaar-masking migration and needs an explicit
-#      confirmation.
-#   5. docker compose up (backend, Caddy with automatic HTTPS), waits for /health and /ready
-#   6. nightly backup cron (backup.sh) + weekly restore test (restore-test.sh) once backup.env is filled in
-#   7. scripts/staging/smoke.sh --domain D once DNS points at this server
+#      never replaced. Stops until you confirm an offline copy of DATA_ENCRYPTION_KEY. SMS / payment mode per --mode.
+#   4. backup.env (chmod 600) must work first: up postgres/redis/sms-stub -> backup.sh (must upload) -> migrate.sh
+#      (prisma migrate deploy, never migrate dev) -> migrate.sh --dry-run shows nothing pending. A database with data
+#      needs an explicit confirmation (destructive Aadhaar-masking migration).
+#   5. docker compose up --build (backend, Caddy with automatic HTTPS), waits for /health and /ready
+#   6. daily backup cron, weekly restore test, monitoring timer (health, disk, restarts, cert, backups); restore test once
+#   7. scripts/staging/smoke.sh --domain D once DNS points at this server; server-side go/no-go env checks
 set -Eeuo pipefail
 set +x   # never trace: secrets pass through variables below
 umask 077
@@ -38,11 +43,12 @@ REPO_URL="https://github.com/rishitagrawal7/FixKaro.git"
 BRANCH="main"
 APP_DIR="${HOME}/fixkaro"
 DOMAIN=""; EMAIL=""; UPDATE=false; ASSUME_YES=false; CONFIRM_DATA=false; SKIP_SMOKE=false
+MODE=""; PAYMENT=""; DEK_BACKED_UP=false; USE_UFW=false
 
-usage() { sed -n '2,22p' "$0"; exit 64; }
+usage() { sed -n '2,40p' "$0"; exit 64; }
 while [ $# -gt 0 ]; do
   case "$1" in
-    --domain|--email|--repo|--branch|--dir) [ $# -ge 2 ] || { echo "$1 needs a value"; usage; };;&
+    --domain|--email|--repo|--branch|--dir|--mode|--payment) [ $# -ge 2 ] || { echo "$1 needs a value"; usage; };;&
     --domain) DOMAIN="$2"; shift 2;;
     --email) EMAIL="$2"; shift 2;;
     --repo) REPO_URL="$2"; shift 2;;
@@ -52,6 +58,10 @@ while [ $# -gt 0 ]; do
     --yes) ASSUME_YES=true; shift;;
     --confirm-data-migration) CONFIRM_DATA=true; shift;;
     --skip-smoke) SKIP_SMOKE=true; shift;;
+    --mode) MODE="$2"; shift 2;;
+    --payment) PAYMENT="$2"; shift 2;;
+    --dek-backed-up) DEK_BACKED_UP=true; shift;;
+    --ufw) USE_UFW=true; shift;;
     -h|--help) usage;;
     *) echo "unknown option: $1"; usage;;
   esac
@@ -89,12 +99,17 @@ DOMAIN="${DOMAIN,,}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%/}"
 [[ "${DOMAIN}" != *example.* ]] || die "use your real domain, not ${DOMAIN}"
 if [ -z "${EMAIL}" ]; then ask EMAIL "Email for Let's Encrypt certificate notices"; fi
 [[ "${EMAIL}" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "not an email address: ${EMAIL}"
+STATE_DIR="${HOME}/.fixkaro-deploy"; mkdir -p "${STATE_DIR}"; chmod 700 "${STATE_DIR}"
+[ -n "${MODE}" ] || MODE="$(cat "${STATE_DIR}/mode" 2>/dev/null || true)"
+if [ -z "${MODE}" ]; then ask MODE "Is this 'staging' (testers only) or 'pilot' (real users)?"; fi
+case "${MODE}" in staging|pilot) ;; *) die "--mode must be staging or pilot";; esac
+[ -z "${PAYMENT}" ] || [[ "${PAYMENT}" =~ ^(cash|test)$ ]] || die "--payment must be cash or test"
 
 # ---- 1. packages, Docker, firewall, automatic security updates ----------------------------------------------
 say "1/7 System packages, Docker, firewall, security updates"
 export DEBIAN_FRONTEND=noninteractive
 sudo -E apt-get update -qq
-sudo -E apt-get install -y -qq ca-certificates curl git gnupg openssl ufw unattended-upgrades cron dnsutils >/dev/null
+sudo -E apt-get install -y -qq ca-certificates curl git gnupg openssl ufw unattended-upgrades cron dnsutils util-linux >/dev/null
 ok "base packages"
 
 if ! sudo docker compose version >/dev/null 2>&1; then
@@ -113,11 +128,23 @@ ok "docker $(sudo docker version --format '{{.Server.Version}}') with compose $(
 # This shell may predate the docker group membership: run docker through sg until the next login
 if docker info >/dev/null 2>&1; then DOCKER_RUN() { "$@"; }; else DOCKER_RUN() { sg docker -c "$(printf '%q ' "$@")"; }; fi
 
-sudo ufw default deny incoming >/dev/null
-sudo ufw default allow outgoing >/dev/null
-for p in 22/tcp 80/tcp 443/tcp; do sudo ufw allow "$p" >/dev/null; done
-sudo ufw --force enable >/dev/null
-ok "ufw: only 22, 80, 443 open (also open 80 and 443 in the Lightsail console Networking tab)"
+# The Lightsail firewall is the boundary (Docker's published ports bypass ufw): it cannot be read from inside the box
+echo "Lightsail console > instance > Networking > IPv4 firewall must be exactly:"
+echo "  SSH 22 restricted to YOUR IP,  HTTP 80 any,  HTTPS 443 any   (nothing else)"
+if [ ! -f "${STATE_DIR}/firewall_confirmed" ]; then
+  if interactive; then
+    ask FW "Type FIREWALL-OK once the Lightsail firewall matches"
+    [ "${FW}" = FIREWALL-OK ] || die "set the Lightsail firewall first, then run this again"
+    date -u +%FT%TZ > "${STATE_DIR}/firewall_confirmed"
+  else warn "firewall not confirmed (--yes): check it in the Lightsail console"; fi
+fi
+if [ "${USE_UFW}" = true ]; then
+  sudo ufw default deny incoming >/dev/null
+  sudo ufw default allow outgoing >/dev/null
+  for p in 22/tcp 80/tcp 443/tcp; do sudo ufw allow "$p" >/dev/null; done
+  sudo ufw --force enable >/dev/null
+  ok "ufw also on (22, 80, 443); it is a second layer only"
+fi
 
 sudo tee /etc/apt/apt.conf.d/20auto-upgrades >/dev/null <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
@@ -226,15 +253,82 @@ for k in RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET; do
   else ok "${k} already set: kept"; fi
 done
 grep -q '^YOUPI_' staging.env && die "staging.env contains YOUPI_* settings: staging takes no UPI money, remove them"
+grep -qiE '^AUTO_MIGRATE_ON_BOOT=["'"'"']?true' staging.env && die "AUTO_MIGRATE_ON_BOOT=true in staging.env: remove it (migrations run only through migrate.sh after a backup)"
+grep -qiE '^DEV_SKIP_OTP=["'"'"']?true' staging.env && die "DEV_SKIP_OTP=true in staging.env: remove it"
+grep -qiE '^TRUST_PROXY=["'"'"']?true' staging.env && die "TRUST_PROXY=true in staging.env: use 1"
+
+# SMS: staging = stand-in gateway; pilot = MSG91 with every value (DEPLOY_REVIEW_2 D-01)
+MSG91_KEYS="SMS_TEMPLATE_ID SMS_SENDER_ID SMS_DLT_ENTITY_ID SMS_DLT_TEMPLATE_ID"
+if [ "${MODE}" = staging ]; then
+  if [ -z "$(get_env SMS_ADAPTER)" ]; then NEWVAL=gateway; set_env SMS_ADAPTER; fi
+  [ "$(get_env SMS_ADAPTER)" = gateway ] && ok "SMS: stand-in gateway (testers read codes on the server; no real SMS)" \
+    || ok "SMS: $(get_env SMS_ADAPTER)"
+else
+  if [ "$(get_env SMS_ADAPTER)" != msg91 ]; then
+    echo "Pilot mode needs real OTP SMS through MSG91 (docs/SMS_SETUP.md: DLT entity, sender ID, template)."
+    ask_secret NEWVAL "MSG91 authkey (hidden; replaces the stand-in SMS key)"
+    [ -n "${NEWVAL}" ] || die "pilot mode needs the MSG91 authkey: nothing changed in SMS settings"
+    MSG91_AUTH="${NEWVAL}"; NEWVAL=""
+    for k in ${MSG91_KEYS}; do
+      if is_placeholder "$(get_env "${k}")"; then ask NEWVAL "${k}"; [ -n "${NEWVAL}" ] || die "${k} is required for MSG91"; set_env "${k}"; fi
+    done
+    NEWVAL="${MSG91_AUTH}"; set_env SMS_API_KEY; MSG91_AUTH=""; NEWVAL=""
+    NEWVAL=msg91; set_env SMS_ADAPTER
+  fi
+  for k in SMS_API_KEY ${MSG91_KEYS}; do is_placeholder "$(get_env "${k}")" && die "pilot mode: ${k} is empty in staging.env"; done
+  ok "SMS: MSG91 (all five values present; values not shown)"
+  # Payment decision, recorded once (live Razorpay keys never go on this stack)
+  [ -n "${PAYMENT}" ] || PAYMENT="$(cat "${STATE_DIR}/payment_mode" 2>/dev/null || true)"
+  if [ -z "${PAYMENT}" ]; then
+    echo "Payments for the pilot: 'cash' = cash only (turn online payment off: scripts/ops/kill_switch.ps1 -Action stop-payments),"
+    echo "  'test' = Razorpay TEST mode: the app shows online payment but NO real money moves."
+    ask PAYMENT "Type cash or test"
+  fi
+  [[ "${PAYMENT}" =~ ^(cash|test)$ ]] || die "payment decision must be cash or test"
+  echo "${PAYMENT}" > "${STATE_DIR}/payment_mode"
+  ok "pilot payment decision: ${PAYMENT} (recorded in ${STATE_DIR}/payment_mode)"
+fi
+echo "${MODE}" > "${STATE_DIR}/mode"
 chmod 600 staging.env
 ok "staging.env is mode $(stat -c %a staging.env), owner $(stat -c %U staging.env)"
-echo "BACK UP DATA_ENCRYPTION_KEY NOW: it is the DATA_ENCRYPTION_KEY line of ${STAGING}/staging.env on this server."
-echo "  Copy it (e.g. 'grep ^DATA_ENCRYPTION_KEY= staging.env' in a private terminal) into your password manager"
-echo "  plus 2 offline copies (docs/DATA_ENCRYPTION.md). Without it, stored bank numbers cannot be read."
+
+# DATA_ENCRYPTION_KEY offline copy: confirmed once per key (D-08). Only a short fingerprint is stored, never the key.
+DEK_FP="$(get_env DATA_ENCRYPTION_KEY | sha256sum | cut -c1-12)"
+if [ "$(cat "${STATE_DIR}/dek_confirmed" 2>/dev/null)" != "${DEK_FP}" ]; then
+  echo "BACK UP DATA_ENCRYPTION_KEY NOW: it is the DATA_ENCRYPTION_KEY line of ${STAGING}/staging.env on this server."
+  echo "  In a private terminal: grep ^DATA_ENCRYPTION_KEY= ${STAGING}/staging.env"
+  echo "  Put it in your password manager plus 2 offline copies (docs/DATA_ENCRYPTION.md), NOT next to the backups."
+  echo "  Without it, stored bank numbers can never be read again."
+  if [ "${ASSUME_YES}" = true ]; then
+    [ "${DEK_BACKED_UP}" = true ] || die "confirm the offline copy: re-run with --dek-backed-up (or without --yes)"
+  else
+    ask DEKOK "Type SAVED once the key is stored offline"
+    [ "${DEKOK}" = SAVED ] || die "not confirmed: the backend is not started until the key is saved"
+  fi
+  echo "${DEK_FP}" > "${STATE_DIR}/dek_confirmed"
+fi
+ok "DATA_ENCRYPTION_KEY offline copy confirmed"
 
 # Folders the containers mount must exist, owned by this user, before compose would create them as root
 mkdir -p backups web/customer web/admin
 chmod 750 backups
+
+# backup.env must work before the database is touched (DEPLOY_REVIEW_2 requirement 6)
+if [ ! -f backup.env ]; then
+  interactive || die "backup.env missing: cp backup.env.example backup.env, fill it (chmod 600), re-run"
+  echo "Backups go to a bucket (Lightsail > Storage > Create bucket in Mumbai, then an access key for that bucket)."
+  ask BUCKET "Bucket name"
+  ask_secret AKID "Bucket access key ID (hidden)"
+  ask_secret ASK "Bucket secret access key (hidden)"
+  [ -n "${BUCKET}" ] && [ -n "${AKID}" ] && [ -n "${ASK}" ] || die "bucket name and both keys are needed"
+  ( umask 077; sed -e "s|^BACKUP_BUCKET=.*|BACKUP_BUCKET=${BUCKET}|" backup.env.example \
+      | K1="${AKID}" K2="${ASK}" awk '/^AWS_ACCESS_KEY_ID=/{print "AWS_ACCESS_KEY_ID=" ENVIRON["K1"]; next}
+                                       /^AWS_SECRET_ACCESS_KEY=/{print "AWS_SECRET_ACCESS_KEY=" ENVIRON["K2"]; next} {print}' > backup.env )
+  AKID=""; ASK=""
+  ok "backup.env written (mode 600)"
+fi
+chmod 600 backup.env
+grep -q 'CHANGE_ME' backup.env && die "backup.env still has CHANGE_ME values: fill them, re-run"
 
 # ---- 4. database and migrations -------------------------------------------------------------------------------
 say "4/7 Database and migrations (prisma migrate deploy only)"
@@ -265,9 +359,7 @@ for d in "${APP_DIR}"/backend/prisma/migrations/*/; do
 done
 ok "${PENDING} migration(s) pending"
 
-DUMP="(none: no migration pending)"
-if [ "${PENDING}" -gt 0 ]; then
-if [ "${ROWS}" -gt 0 ]; then
+if [ "${PENDING}" -gt 0 ] && [ "${ROWS}" -gt 0 ]; then
   warn "this database already holds data (${ROWS} users + bookings)."
   if [ "${AADHAAR_DONE}" != t ]; then
     echo "  DATA-DESTRUCTIVE: migration 20261219100000_mask_aadhaar_numbers keeps only the last 4 digits of every"
@@ -280,21 +372,19 @@ if [ "${ROWS}" -gt 0 ]; then
     [ "${ANSWER}" = "MIGRATE ${DOMAIN}" ] || die "not confirmed: nothing was migrated"
   fi
 fi
-
-# Same dump format and checks as backup.sh, kept on this server (migrate.sh refuses to run without a fresh one)
-STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-DUMP="backups/fixkaro-staging-${STAMP}.dump"
-DOCKER_RUN "${COMPOSE[@]}" exec -T postgres pg_dump -U fixkaro -d fixkaro --format=custom --no-owner --no-privileges > "${DUMP}.tmp"
-[ -s "${DUMP}.tmp" ] || die "backup is empty"
-DOCKER_RUN "${COMPOSE[@]}" exec -T postgres pg_restore --list < "${DUMP}.tmp" > /dev/null || die "backup is not readable by pg_restore"
-mv "${DUMP}.tmp" "${DUMP}"; chmod 600 "${DUMP}"
-ok "pre-migration backup: ${STAGING}/${DUMP} ($(du -h "${DUMP}" | cut -f1))"
-if [ "${ROWS}" -gt 0 ]; then echo "  Copy it off the server before relying on it:  scp ubuntu@<ip>:${STAGING}/${DUMP} ."; fi
-
-DOCKER_RUN "${COMPOSE[@]}" build backend
-DOCKER_RUN bash ./migrate.sh
-ok "migrations applied"
+# backup.sh: verified dump, uploaded off the box (it must succeed before any migration)
+DOCKER_RUN bash ./backup.sh >> backups/backup.log 2>&1 || die "backup.sh failed (read ${STAGING}/backups/backup.log): fix the bucket/key, then re-run"
+DUMP="$(ls -1t backups/fixkaro-staging-*.dump | head -1)"
+[ -f "${DUMP}.uploaded" ] || die "the newest backup was not uploaded: read backups/backup.log"
+ok "backup uploaded: ${DUMP}"
+if [ "${PENDING}" -gt 0 ]; then
+  DOCKER_RUN "${COMPOSE[@]}" build backend
+  DOCKER_RUN bash ./migrate.sh
+  ok "migrations applied"
 fi
+DOCKER_RUN bash ./migrate.sh --dry-run > "${STATE_DIR}/migrate-dry-run.txt" 2>&1 || die "migrate.sh --dry-run failed: read ${STATE_DIR}/migrate-dry-run.txt"
+grep -qi 'not yet been applied' "${STATE_DIR}/migrate-dry-run.txt" && die "migrations still pending after migrate.sh: read ${STATE_DIR}/migrate-dry-run.txt"
+ok "no migration pending"
 
 # ---- 5. full stack ---------------------------------------------------------------------------------------------
 say "5/7 Backend + Caddy (HTTPS)"
@@ -311,34 +401,21 @@ ok "backend healthy: /health ok, /ready database connected"
 [ -f web/admin/index.html ] || warn "web/admin is empty: same as above"
 
 # ---- 6. backups -----------------------------------------------------------------------------------------------
-say "6/7 Nightly backup + weekly restore test"
-if [ ! -f backup.env ] && interactive; then
-  echo "Backups go to a Lightsail bucket (Lightsail > Storage > Create bucket, then an access key for that bucket)."
-  ask BUCKET "Bucket name (Enter to set up backups later)"
-  if [ -n "${BUCKET}" ]; then
-    ask_secret AKID "Bucket access key ID"
-    ask_secret ASK "Bucket secret access key"
-    if [ -n "${AKID}" ] && [ -n "${ASK}" ]; then
-      ( umask 077
-        printf 'BACKUP_BUCKET=%s\nBACKUP_REGION=ap-south-1\nAWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\nBACKUP_KEEP_DAYS=14\n' \
-          "${BUCKET}" "${AKID}" "${ASK}" > backup.env )
-      ok "backup.env written (mode 600)"
-    fi
-    AKID=""; ASK=""
-  fi
-fi
-if [ -f backup.env ] && ! grep -q 'CHANGE_ME' backup.env; then
-  chmod 600 backup.env
+say "6/7 Backup cron, restore test, monitoring"
+RESTORE_RESULT=skipped
+{
   CRON_BACKUP="30 21 * * * cd ${STAGING} && bash ./backup.sh >> backups/backup.log 2>&1 # fixkaro-backup"
   CRON_RESTORE="30 22 * * 0 cd ${STAGING} && bash ./restore-test.sh >> backups/restore-test.log 2>&1 # fixkaro-restore-test"
   { crontab -l 2>/dev/null | grep -v -e '# fixkaro-backup$' -e '# fixkaro-restore-test$' || true
     echo "${CRON_BACKUP}"; echo "${CRON_RESTORE}"; } | crontab -
   ok "cron: backup daily 21:30 UTC (03:00 IST), restore test Sundays 22:30 UTC"
-  if DOCKER_RUN bash ./backup.sh >> backups/backup.log 2>&1; then ok "first backup uploaded (backups/backup.log)"; else warn "first backup failed: read backups/backup.log"; fi
-  if DOCKER_RUN bash ./restore-test.sh >> backups/restore-test.log 2>&1; then ok "restore test passed (backups/restore-test.log)"; else warn "restore test failed: read backups/restore-test.log"; fi
-else
-  warn "backup.env missing or still has CHANGE_ME: no cron installed. cp backup.env.example backup.env, fill it, re-run this script"
-fi
+  if DOCKER_RUN bash ./restore-test.sh >> backups/restore-test.log 2>&1; then RESTORE_RESULT=passed; ok "restore test passed (backups/restore-test.log)"
+  else RESTORE_RESULT=FAILED; warn "restore test FAILED: read backups/restore-test.log"; fi
+}
+# Monitoring (health, disk >= 80 %, restarts, certificate, backup age) as a root systemd timer; alert token root-only
+if sudo bash "${STAGING}/monitoring/install_monitoring.sh" --staging-dir "${STAGING}" $( [ "${ASSUME_YES}" = true ] && echo --yes ); then
+  ok "monitoring installed (systemctl list-timers 'fixkaro-*')"
+else warn "monitoring install failed: sudo bash ${STAGING}/monitoring/install_monitoring.sh"; fi
 
 # ---- 7. smoke --------------------------------------------------------------------------------------------------
 say "7/7 Smoke test"
@@ -358,11 +435,28 @@ else
   SMOKE_RC=0; bash "${SMOKE}" --domain "${DOMAIN}" || SMOKE_RC=$?
 fi
 
+say "Go/no-go checks on this server (staging.env never leaves the box)"
+GN_FAIL=0
+gn() { if eval "$2"; then ok "$1"; else warn "NO-GO: $1"; GN_FAIL=$((GN_FAIL+1)); fi; }
+gn "TRUST_PROXY is 1" '[ "$(get_env TRUST_PROXY)" = 1 ]'
+gn "NODE_ENV is production" '[ "$(get_env NODE_ENV)" = production ]'
+gn "DATA_ENCRYPTION_KEY is 32 bytes" '[ "$(get_env DATA_ENCRYPTION_KEY | base64 -d 2>/dev/null | wc -c)" -eq 32 ]'
+gn "JWT_SECRET is at least 32 characters" '[ "$(get_env JWT_SECRET | tr -d "\n" | wc -c)" -ge 32 ]'
+gn "no DEV_SKIP_OTP / AUTO_MIGRATE_ON_BOOT / YOUPI_*" '! grep -qiE "^(DEV_SKIP_OTP=.?true|AUTO_MIGRATE_ON_BOOT=.?true|YOUPI_)" staging.env'
+gn "staging.env and backup.env are mode 600" '[ "$(stat -c %a staging.env)" = 600 ] && [ "$(stat -c %a backup.env)" = 600 ]'
+gn "no live Razorpay key" '! grep -q "rzp_live_" staging.env'
+[ "${MODE}" = pilot ] && gn "pilot: SMS_ADAPTER=msg91" '[ "$(get_env SMS_ADAPTER)" = msg91 ]'
+gn "restore test passed" '[ "${RESTORE_RESULT}" = passed ]'
+echo "Laptop next step (no -ServerEnvFile; the checks above replace it):"
+echo "  powershell -ExecutionPolicy Bypass -File scripts\\release\\go_nogo.ps1 -ApiBaseUrl https://staging-api.${DOMAIN}"
+
 say "Summary"
 echo "Checkout:   ${APP_DIR} @ $(git -C "${APP_DIR}" rev-parse --short HEAD)"
 echo "API:        https://staging-api.${DOMAIN}   (customer web: https://staging.${DOMAIN}, admin: https://staging-admin.${DOMAIN})"
 echo "Secrets:    ${STAGING}/staging.env (mode 600). Back up DATA_ENCRYPTION_KEY from it; values were not printed."
-echo "Backups:    ${STAGING}/backups (pre-migration dump: ${DUMP})"
+echo "Mode:       ${MODE}$( [ "${MODE}" = pilot ] && echo ", payments: ${PAYMENT}")"
+echo "Backups:    ${STAGING}/backups (latest uploaded: ${DUMP}); restore test: ${RESTORE_RESULT}"
 echo "Smoke:      ${SMOKE_RC} (0 = all passed)"
 echo "Re-run this script any time: finished steps are skipped and set secrets are kept."
+[ "${GN_FAIL}" -eq 0 ] || { echo "GO/NO-GO: ${GN_FAIL} check(s) failed (see NO-GO lines)"; exit 1; }
 case "${SMOKE_RC}" in 0|skipped) exit 0;; *) exit 1;; esac
