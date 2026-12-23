@@ -54,6 +54,7 @@ if [ "${MODE}" = list ]; then
 fi
 
 take_lock
+export FIXKARO_LOCK_HELD=1   # backup.sh called from here must not wait for our own lock
 confirm() {  # confirm "PHRASE" "question"
   [ "${ASSUME_YES}" = true ] && return 0
   local a; read -r -p "$2 Type $1 to continue: " a; [ "${a}" = "$1" ] || die "not confirmed: nothing changed"
@@ -76,7 +77,12 @@ if [ "${MODE}" = image ]; then
   NEWER_MIGRATIONS="$(git -C "${APP_DIR}" diff --name-only --diff-filter=A "${TARGET}" "${CURRENT}" -- backend/prisma/migrations | grep -c migration.sql || true)"
   [ "${NEWER_MIGRATIONS}" -eq 0 ] || warn "${NEWER_MIGRATIONS} migration(s) were added after ${TARGET:0:12}; they stay applied. The old code must tolerate them (additive changes do)."
   confirm "ROLLBACK" "This restarts the backend on the older version."
-  CURRENT_IMAGE="$(docker image inspect -f '{{.Id}}' "${IMAGE}")"
+  RUNNING_ID="$("${COMPOSE[@]}" ps -q backend 2>/dev/null || true)"
+  CURRENT_IMAGE=""
+  [ -n "${RUNNING_ID}" ] && CURRENT_IMAGE="$(docker inspect -f '{{.Image}}' "${RUNNING_ID}" 2>/dev/null || true)"
+  [ -n "${CURRENT_IMAGE}" ] || CURRENT_IMAGE="$(docker image inspect -f '{{.Id}}' "${IMAGE}")"
+  CADDY_CHANGED=false
+  git -C "${APP_DIR}" diff --quiet "${TARGET}" "${CURRENT}" -- deploy/staging/Caddyfile deploy/staging/sms-stub.mjs || CADDY_CHANGED=true
   docker tag "${CURRENT_IMAGE}" "fixkaro-backend:rollback-${CURRENT:0:12}"   # so this can be undone too
   git -C "${APP_DIR}" checkout --quiet --detach "${TARGET}"
   if docker image inspect "${TAG}" >/dev/null 2>&1; then
@@ -85,8 +91,11 @@ if [ "${MODE}" = image ]; then
     warn "no saved image for ${TARGET:0:12}: rebuilding it"
     "${COMPOSE[@]}" build backend || { git -C "${APP_DIR}" checkout --quiet --detach "${CURRENT}"; docker tag "${CURRENT_IMAGE}" "${IMAGE}"; die "build failed: nothing changed"; }
   fi
-  "${COMPOSE[@]}" up -d --no-build
-  "${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
+  # Only the backend (and Caddy when its file changed): a whole-project "up" waits on backend health and can hang
+  timeout 300 "${COMPOSE[@]}" up -d --no-build --no-deps backend || warn "compose up for the backend failed or timed out"
+  if [ "${CADDY_CHANGED}" = true ]; then
+    timeout 120 "${COMPOSE[@]}" up -d --no-build --no-deps --force-recreate caddy || warn "Caddy recreate failed"
+  fi
   if wait_backend_healthy 300; then
     echo "ROLLED BACK to ${TARGET:0:12}: backend healthy. Undo with: bash ${STAGING}/rollback.sh --to ${CURRENT:0:12}"
     [ -n "${DOMAIN}" ] && echo "Check: bash ${APP_DIR}/scripts/staging/smoke.sh --domain ${DOMAIN}"
@@ -105,7 +114,12 @@ if [ "${ASSUME_YES}" = true ]; then
 else
   confirm "RESTORE ${DOMAIN}" "Bookings should be stopped first (scripts/ops/kill_switch.ps1 -Action stop)."
 fi
-SAFETY="$(take_backup)"
+if [ -f backup.env ]; then
+  bash ./backup.sh >> backups/backup.log 2>&1 || die "safety backup (backup.sh) failed: nothing changed (read backups/backup.log)"
+  SAFETY="$(ls -1t backups/fixkaro-staging-*.dump | head -1)"
+else
+  SAFETY="$(take_backup)"
+fi
 ok "safety backup of the current data first: ${STAGING}/${SAFETY}"
 "${COMPOSE[@]}" stop backend
 # Into a scratch database first, so a broken dump never leaves the live one half-restored
@@ -117,11 +131,26 @@ if ! "${COMPOSE[@]}" exec -T postgres pg_restore -U fixkaro -d "${SCRATCH}" --no
   "${COMPOSE[@]}" start backend
   die "restore into the scratch database failed: live data untouched, backend started again"
 fi
-# Swap: live -> fixkaro_before_restore_<stamp>, scratch -> live (kept until you drop it)
+# Swap: live -> fixkaro_before_restore_<stamp>, scratch -> live (kept until you drop it). One psql session: new
+# connections are refused first, so nothing (a cron backup, a restore test) can slip in between terminate and rename.
 OLD="fixkaro_before_restore_$(date -u +%Y%m%d%H%M%S)"
-"${PSQL_ADMIN[@]}" -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='fixkaro' AND pid <> pg_backend_pid()" >/dev/null
-"${PSQL_ADMIN[@]}" -c "ALTER DATABASE fixkaro RENAME TO ${OLD}" >/dev/null
-"${PSQL_ADMIN[@]}" -c "ALTER DATABASE ${SCRATCH} RENAME TO fixkaro" >/dev/null
+swap_recover() {  # whatever happened, end with a database named fixkaro that accepts connections, and a backend
+  trap - ERR
+  if [ "$("${PSQL_ADMIN[@]}" -c "SELECT count(*) FROM pg_database WHERE datname='fixkaro'")" = 0 ]; then
+    "${PSQL_ADMIN[@]}" -c "ALTER DATABASE ${OLD} RENAME TO fixkaro" >/dev/null && warn "swap failed half-way: the previous data is back as fixkaro"
+  fi
+  "${PSQL_ADMIN[@]}" -c "ALTER DATABASE fixkaro WITH ALLOW_CONNECTIONS true" >/dev/null || true
+  "${COMPOSE[@]}" start backend || true
+  die "the database swap failed: live data kept (or put back); the restored copy is still ${SCRATCH}"
+}
+trap swap_recover ERR
+"${PSQL_ADMIN[@]}" \
+  -c "ALTER DATABASE fixkaro WITH ALLOW_CONNECTIONS false" \
+  -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='fixkaro' AND pid <> pg_backend_pid()" \
+  -c "ALTER DATABASE fixkaro RENAME TO ${OLD}" \
+  -c "ALTER DATABASE ${SCRATCH} RENAME TO fixkaro" \
+  -c "ALTER DATABASE fixkaro WITH ALLOW_CONNECTIONS true" >/dev/null
+trap 'die "stopped at line ${LINENO}"' ERR
 "${COMPOSE[@]}" start backend
 mapfile -t AFTER_PENDING < <(pending_migrations)
 if [ "${#AFTER_PENDING[@]}" -gt 0 ]; then

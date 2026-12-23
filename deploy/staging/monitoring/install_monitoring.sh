@@ -17,7 +17,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STAGING="$(cd "${HERE}/.." && pwd)"; ASSUME_YES=false
 while [ $# -gt 0 ]; do
   case "$1" in
-    --staging-dir) STAGING="$2"; shift 2;;
+    --staging-dir) [ $# -ge 2 ] || { echo "--staging-dir needs a value"; exit 64; }; STAGING="$2"; shift 2;;
     --yes) ASSUME_YES=true; shift;;
     *) echo "unknown option: $1"; exit 64;;
   esac

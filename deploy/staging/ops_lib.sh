@@ -2,6 +2,7 @@
 # Shared helpers for deploy_update.sh and rollback.sh (sourced, not run). Never prints secret values.
 # Expects: STAGING (absolute path of deploy/staging), APP_DIR (repo root). Sets: COMPOSE, PSQL, STATE_DIR.
 
+shopt -s inherit_errexit 2>/dev/null || true
 say()  { printf '\n==== %s ====\n' "$*"; }
 ok()   { printf 'OK    %s\n' "$*"; }
 warn() { printf 'WARN  %s\n' "$*"; }
@@ -20,9 +21,9 @@ IMAGE="fixkaro-backend:staging"
 env_value() { awk -v k="$1" 'index($0, k"=")==1 { print substr($0, length(k)+2); exit }' staging.env; }
 
 # One instance at a time (deploy, rollback, restore share the lock)
-take_lock() {
+take_lock() {  # backup.sh and restore-test.sh wait on the same lock file (unless FIXKARO_LOCK_HELD is set by us)
   exec 9>"${STATE_DIR}/lock"
-  flock -n 9 || die "another deploy/rollback is running (lock ${STATE_DIR}/lock)"
+  flock -w 900 9 || die "another deploy/rollback/backup holds ${STATE_DIR}/lock (waited 15 min)"
 }
 
 container_health() {  # container_health SERVICE -> healthy|unhealthy|starting|none
@@ -58,11 +59,21 @@ take_backup() {
   printf '%s' "${dump}"
 }
 
+# psql that must answer t or f; anything else (database unreachable, error) stops instead of guessing "no"
+psql_bool() {
+  local out
+  out="$("${PSQL[@]}" -c "$1")" || die "database query failed: is postgres up? (${COMPOSE[*]} logs postgres)"
+  case "${out}" in t|f) printf '%s' "${out}";; *) die "unexpected database answer";; esac
+}
+
 # Migration folders in the checkout that the database has not finished. Prints one name per line.
 pending_migrations() {
-  local applied="" d name
-  if [ "$("${PSQL[@]}" -c "SELECT to_regclass('public._prisma_migrations') IS NOT NULL")" = t ]; then
-    applied="$("${PSQL[@]}" -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")"
+  local applied="" d name has
+  # "|| exit 1": these run inside $(...), where errexit does not apply; the caller's assignment then fails loudly
+  has="$(psql_bool "SELECT to_regclass('public._prisma_migrations') IS NOT NULL")" || exit 1
+  if [ "${has}" = t ]; then
+    applied="$("${PSQL[@]}" -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" \
+      || { echo "FAIL  could not read _prisma_migrations" >&2; exit 1; }
   fi
   for d in "${APP_DIR}"/backend/prisma/migrations/*/; do
     [ -f "${d}migration.sql" ] || continue
@@ -73,8 +84,12 @@ pending_migrations() {
 
 # Rows a destructive migration could hit (users + bookings); 0 on an empty or new database
 data_rows() {
-  if [ "$("${PSQL[@]}" -c "SELECT to_regclass('public.users') IS NOT NULL")" = t ]; then
-    "${PSQL[@]}" -c "SELECT (SELECT count(*) FROM users) + (SELECT count(*) FROM bookings)"
+  local n has
+  has="$(psql_bool "SELECT to_regclass('public.users') IS NOT NULL")" || exit 1
+  if [ "${has}" = t ]; then
+    n="$("${PSQL[@]}" -c "SELECT (SELECT count(*) FROM users) + (SELECT count(*) FROM bookings)")" || { echo "FAIL  could not count rows" >&2; exit 1; }
+    [[ "${n}" =~ ^[0-9]+$ ]] || { echo "FAIL  unexpected row count answer" >&2; exit 1; }
+    printf '%s' "${n}"
   else echo 0; fi
 }
 

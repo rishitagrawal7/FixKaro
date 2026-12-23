@@ -10,9 +10,10 @@
 
   -Action stop             new_bookings_enabled=OFF, emergency_disable_bookings=ON, emergency_disable_payments=ON
                            (+ maintenance_mode=ON with -Maintenance: the whole app shows the maintenance screen)
-  -Action resume           the reverse of all four (payments stay OFF with -KeepPaymentsOff, e.g. a cash-only pilot)
+  -Action resume           the reverse of all four, plus online_payments_enabled=ON (payments stay OFF with
+                           -KeepPaymentsOff, e.g. a cash-only pilot)
   -Action stop-payments    emergency_disable_payments=ON only (cash-only pilot)
-  -Action resume-payments  emergency_disable_payments=OFF only
+  -Action resume-payments  emergency_disable_payments=OFF and online_payments_enabled=ON
   -Action status           print the flags, change nothing, ask for nothing
 
   The admin access token is typed hidden (Read-Host -AsSecureString) or obtained with -Login; it stays in memory,
@@ -40,7 +41,8 @@ $ErrorActionPreference = 'Stop'
 $base = Assert-ApiBaseUrl $ApiBaseUrl -AllowHttpLocal:$AllowHttpLocal
 $hostName = ([Uri]$base).Host
 
-$watched = 'new_bookings_enabled', 'emergency_disable_bookings', 'emergency_disable_payments', 'maintenance_mode'
+# online_payments_enabled (PAYMENT flag, default ON) also blocks payments when OFF (feature-flag.service.ts)
+$watched = 'new_bookings_enabled', 'emergency_disable_bookings', 'emergency_disable_payments', 'online_payments_enabled', 'maintenance_mode'
 $target = [ordered]@{}
 switch ($Action) {
   'stop' {
@@ -49,10 +51,10 @@ switch ($Action) {
   }
   'resume' {
     $target['maintenance_mode'] = $false; $target['emergency_disable_bookings'] = $false; $target['new_bookings_enabled'] = $true
-    if (-not $KeepPaymentsOff) { $target['emergency_disable_payments'] = $false }
+    if (-not $KeepPaymentsOff) { $target['emergency_disable_payments'] = $false; $target['online_payments_enabled'] = $true }
   }
   'stop-payments' { $target['emergency_disable_payments'] = $true }
-  'resume-payments' { $target['emergency_disable_payments'] = $false }
+  'resume-payments' { $target['emergency_disable_payments'] = $false; $target['online_payments_enabled'] = $true }
 }
 
 function Show-Flags([hashtable]$before, [hashtable]$after) {
@@ -66,7 +68,7 @@ function Show-Flags([hashtable]$before, [hashtable]$after) {
   }
   $state = if ($after) { $after } else { $before }
   $bookingsOpen = $state['new_bookings_enabled'] -and -not $state['emergency_disable_bookings'] -and -not $state['maintenance_mode']
-  $paymentsOpen = -not $state['emergency_disable_payments'] -and -not $state['maintenance_mode']
+  $paymentsOpen = -not $state['emergency_disable_payments'] -and -not $state['maintenance_mode'] -and ($state['online_payments_enabled'] -or -not $state.ContainsKey('online_payments_enabled'))
   Write-Host ''
   Write-Host ("New bookings: {0}   Online payments: {1}" -f $(if ($bookingsOpen) { 'OPEN' } else { 'STOPPED' }), $(if ($paymentsOpen) { 'OPEN' } else { 'STOPPED' })) -ForegroundColor Cyan
 }

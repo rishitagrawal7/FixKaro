@@ -6,6 +6,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -f backup.env ] || { echo "backup.env missing (copy backup.env.example)"; exit 1; }
+# One at a time with deploy_update.sh / rollback.sh (they set FIXKARO_LOCK_HELD when they call this script)
+if [ -z "${FIXKARO_LOCK_HELD:-}" ] && command -v flock >/dev/null; then
+  mkdir -p "${HOME}/.fixkaro-deploy"; chmod 700 "${HOME}/.fixkaro-deploy"
+  exec 9>"${HOME}/.fixkaro-deploy/lock"
+  flock -w 1800 9 || { echo "FAIL: a deploy/rollback has held ${HOME}/.fixkaro-deploy/lock for 30 min"; exit 1; }
+fi
 # Secrets files must be readable by this user only (DEPLOY_REVIEW_2 D-13)
 for f in backup.env staging.env; do
   [ -f "$f" ] || continue

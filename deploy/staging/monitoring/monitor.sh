@@ -41,17 +41,18 @@ DOMAIN="$(awk 'index($0,"STAGING_DOMAIN=")==1{print substr($0,16); exit}' "${STA
 API_HOST="staging-api.${DOMAIN}"
 
 # ---- sending (secrets go to curl through stdin config, never on its command line) ----------------------------
+cfg_quote() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }   # escape \ and " for curl's config syntax
 send() {  # send TEXT -> 0 if at least one channel accepted it
   local text="[FixKaro ${HOST}] $1" sent=1
   if [ -n "${TELEGRAM_BOT_TOKEN}" ] && [ -n "${TELEGRAM_CHAT_ID}" ]; then
-    if printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "${TELEGRAM_BOT_TOKEN}" \
+    if printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$(cfg_quote "${TELEGRAM_BOT_TOKEN}")" \
         | curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -K - --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=${text}" \
         | grep -q '^200$'; then sent=0; else log "telegram send failed"; fi
   fi
   if [ -n "${SMTP_URL}" ] && [ -n "${ALERT_EMAIL_TO}" ]; then
     local from="${ALERT_EMAIL_FROM:-${SMTP_USER}}"
     if printf 'From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n' "${from}" "${ALERT_EMAIL_TO}" "${text:0:120}" "${text}" > "${STATE}/mail.txt" &&
-       printf 'url = "%s"\nuser = "%s:%s"\n' "${SMTP_URL}" "${SMTP_USER}" "${SMTP_PASSWORD}" \
+       printf 'url = "%s"\nuser = "%s:%s"\n' "$(cfg_quote "${SMTP_URL}")" "$(cfg_quote "${SMTP_USER}")" "$(cfg_quote "${SMTP_PASSWORD}")" \
         | curl -sS --max-time 30 -K - --ssl-reqd --mail-from "${from}" --mail-rcpt "${ALERT_EMAIL_TO}" --upload-file "${STATE}/mail.txt" >/dev/null 2>&1; then
       sent=0
     else log "email send failed"; fi

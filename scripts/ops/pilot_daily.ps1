@@ -67,6 +67,7 @@ try {
     # emergency_disable_payments ON on purpose = cash-only pilot
     foreach ($k in $on) { if ($k -eq 'emergency_disable_payments') { Write-Host "INFO  $k is ON (expected only for a cash-only pilot)" -ForegroundColor Yellow } else { Fail "$k is ON" } }
   }
+  if ($flags.ContainsKey('online_payments_enabled') -and -not $flags['online_payments_enabled']) { Write-Host 'INFO  online_payments_enabled is OFF: online payment is blocked (expected only for a cash-only pilot)' -ForegroundColor Yellow }
   if ($flags['new_bookings_enabled']) { Pass 'new_bookings_enabled ON' } else { Fail 'new_bookings_enabled is OFF: bookings are stopped (scripts\ops\kill_switch.ps1 -Action resume when ready)' }
   foreach ($k in 'login_truecaller_enabled', 'login_qr_web_enabled', 'login_step_up_enabled') {
     if ($flags.ContainsKey($k)) { Write-Host ("INFO  {0} {1}" -f $k, $(if ($flags[$k]) { 'ON' } else { 'off' })) }

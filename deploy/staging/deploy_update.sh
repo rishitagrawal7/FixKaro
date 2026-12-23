@@ -58,6 +58,8 @@ docker info >/dev/null 2>&1 || die "docker is not reachable for $(id -un) (log o
 DOMAIN="$(env_value STAGING_DOMAIN)"
 [ -n "${DOMAIN}" ] && [[ "${DOMAIN}" != *CHANGE_ME* ]] || die "STAGING_DOMAIN is not set in staging.env"
 take_lock
+export FIXKARO_LOCK_HELD=1   # backup.sh run from here must not wait for the lock this script holds
+{ ls -1t "${STATE_DIR}"/deploy-*.log 2>/dev/null || true; } | tail -n +20 | xargs -r rm -f   # keep the 19 newest logs
 LOG="${STATE_DIR}/deploy-$(date -u +%Y%m%dT%H%M%SZ).log"
 exec > >(tee -a "${LOG}") 2>&1
 echo "Log: ${LOG}"
@@ -67,7 +69,11 @@ say "1/8 Preconditions"
 DIRTY="$(git -C "${APP_DIR}" status --porcelain --untracked-files=no)"
 [ -z "${DIRTY}" ] || { echo "${DIRTY}"; die "the checkout has local changes to tracked files: commit, stash or discard them first"; }
 PREV_COMMIT="$(git -C "${APP_DIR}" rev-parse HEAD)"
-PREV_IMAGE="$(docker image inspect -f '{{.Id}}' "${IMAGE}" 2>/dev/null || true)"
+# The image the running backend uses (the tag may point at a newer build that never ran)
+RUNNING_ID="$("${COMPOSE[@]}" ps -q backend 2>/dev/null || true)"
+PREV_IMAGE=""
+[ -n "${RUNNING_ID}" ] && PREV_IMAGE="$(docker inspect -f '{{.Image}}' "${RUNNING_ID}" 2>/dev/null || true)"
+[ -n "${PREV_IMAGE}" ] || PREV_IMAGE="$(docker image inspect -f '{{.Id}}' "${IMAGE}" 2>/dev/null || true)"
 [ -n "${PREV_IMAGE}" ] || die "no ${IMAGE} image yet: run bootstrap_server.sh first"
 [ "$(container_health backend)" = healthy ] || warn "backend is not healthy before the update ($(container_health backend))"
 ok "current: commit ${PREV_COMMIT:0:12}, image ${PREV_IMAGE:7:12}"
@@ -126,8 +132,42 @@ restore_code() {  # put the previous commit back in the checkout
   git -C "${APP_DIR}" checkout --quiet --detach "${PREV_COMMIT}"
 }
 
+# Start only the services that changed, with a time limit: "up -d" on the whole project would wait for the backend
+# to be healthy before Caddy (depends_on: service_healthy) and could fail or hang before any rollback could run.
+start_services() {  # start_services : 0 when the backend container started
+  local rc=0
+  timeout 300 "${COMPOSE[@]}" up -d --no-build --no-deps backend || rc=$?
+  # Caddy bind-mounts one file: a changed Caddyfile is only seen by a recreated container (reload would read the old inode)
+  if [ "${CADDY_CHANGED}" = true ]; then
+    timeout 120 "${COMPOSE[@]}" up -d --no-build --no-deps --force-recreate caddy || warn "Caddy recreate failed: ${COMPOSE[*]} logs caddy"
+  else
+    timeout 120 "${COMPOSE[@]}" up -d --no-build --no-deps caddy >/dev/null 2>&1 || warn "Caddy start failed: ${COMPOSE[*]} logs caddy"
+  fi
+  return "${rc}"
+}
+CADDY_CHANGED=false
+git -C "${APP_DIR}" diff --quiet "${PREV_COMMIT}" "${NEW_COMMIT}" -- deploy/staging/Caddyfile deploy/staging/sms-stub.mjs || CADDY_CHANGED=true
+
+do_rollback() {  # previous commit + image back, best effort for every step; 0 when healthy again
+  trap - ERR
+  restore_code || warn "could not check out ${PREV_COMMIT:0:12}"
+  docker tag "${PREV_IMAGE}" "${IMAGE}" || warn "could not re-tag ${PREV_IMAGE:7:12}"
+  start_services || warn "backend did not start cleanly on the previous image"
+  wait_backend_healthy 300
+}
+# From the checkout on, an unexpected failure must not leave the new version half in place
+on_unexpected() {
+  local line="$1"
+  trap - ERR
+  warn "unexpected failure at line ${line} after the checkout: rolling back"
+  if do_rollback; then echo "RESULT=rolled-back-after-error" >> "${STATE_DIR}/last_deploy.env"; echo "ROLLED BACK to ${PREV_COMMIT:0:12} after an error."
+  else echo "RESULT=rollback-failed" >> "${STATE_DIR}/last_deploy.env"; echo "ROLLBACK DID NOT BECOME HEALTHY: stop bookings (kill_switch.ps1 -Action stop), see ROLLBACK_AND_RESTORE.md"; fi
+  exit 2
+}
+
 # ---- 5. checkout + build -----------------------------------------------------------------------------------
 say "5/8 Checkout and build"
+trap 'on_unexpected ${LINENO}' ERR
 git -C "${APP_DIR}" checkout --quiet --detach "${NEW_COMMIT}"
 if ! "${COMPOSE[@]}" build backend; then
   restore_code
@@ -138,12 +178,15 @@ ok "built ${IMAGE} for ${NEW_COMMIT:0:12}"
 
 # ---- 6. migrations -------------------------------------------------------------------------------------------
 say "6/8 Migrations (prisma migrate deploy)"
-mapfile -t PENDING < <(pending_migrations)
+DESTRUCTIVE=()
+PENDING_LIST="$(pending_migrations)"   # captured first, so a psql failure stops (and rolls back) instead of hiding
+mapfile -t PENDING < <(printf '%s' "${PENDING_LIST}" | sed '/^$/d')
 if [ "${#PENDING[@]}" -eq 0 ]; then ok "no pending migration"
 else
   printf '  pending: %s\n' "${PENDING[@]}"
   ROWS="$(data_rows)"
-  mapfile -t DESTRUCTIVE < <(destructive_migrations "${PENDING[@]}")
+  DESTRUCTIVE_LIST="$(destructive_migrations "${PENDING[@]}")"
+  mapfile -t DESTRUCTIVE < <(printf '%s' "${DESTRUCTIVE_LIST}" | sed '/^$/d')
   if [ "${ROWS}" -gt 0 ] && [ "${#DESTRUCTIVE[@]}" -gt 0 ]; then
     warn "DATA-CHANGING migration(s) on a database with ${ROWS} users + bookings:"
     printf '  - %s\n' "${DESTRUCTIVE[@]}"
@@ -168,16 +211,11 @@ fi
 
 # ---- 7. restart + watch ------------------------------------------------------------------------------------
 say "7/8 Restart and watch for ${WATCH_MIN} min"
-CADDY_CHANGED=false
-git -C "${APP_DIR}" diff --quiet "${PREV_COMMIT}" "${NEW_COMMIT}" -- deploy/staging/Caddyfile || CADDY_CHANGED=true
-"${COMPOSE[@]}" up -d --no-build
-if [ "${CADDY_CHANGED}" = true ]; then
-  "${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile && ok "Caddyfile reloaded" || warn "Caddy reload failed"
-fi
-
 FAILURE=""
 START=$(date +%s); DEADLINE=$(( START + WATCH_MIN * 60 ))
-if ! wait_backend_healthy $(( WATCH_MIN * 60 )); then
+if ! start_services; then
+  FAILURE="the new backend container did not start (compose up failed or timed out)"
+elif ! wait_backend_healthy $(( WATCH_MIN * 60 )); then
   FAILURE="backend never became healthy with /ready ok within ${WATCH_MIN} min"
 else
   ok "backend healthy after $(( $(date +%s) - START ))s"
@@ -218,13 +256,23 @@ if [ "${ROLLBACK}" = false ]; then
   exit 2
 fi
 echo "Rolling back to ${PREV_COMMIT:0:12} ..."
-restore_code
-docker tag "${ROLLBACK_TAG}" "${IMAGE}"
-"${COMPOSE[@]}" up -d --no-build
-[ "${CADDY_CHANGED}" = true ] && { "${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true; }
-if wait_backend_healthy 300; then
+if do_rollback; then
+  # /ready on the old image only proves ITS migrations exist: after a migration the old code can still break,
+  # so the smoke test runs again and must show no failure that was not there before the update
+  if [ "${#PENDING[@]}" -gt 0 ]; then
+    RB_RC=0; bash "${STATE_DIR}/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-rollback.txt" 2>&1 || RB_RC=$?
+    smoke_fail_names "${STATE_DIR}/smoke-rollback.txt" > "${STATE_DIR}/smoke-rollback.fails"
+    RB_NEW="$(comm -13 "${STATE_DIR}/smoke-before.fails" "${STATE_DIR}/smoke-rollback.fails")"
+    if [ -n "${RB_NEW}" ] || [ "${#DESTRUCTIVE[@]}" -gt 0 ]; then
+      echo "RESULT=rolled-back-schema-changed" >> "${STATE_DIR}/last_deploy.env"
+      echo "ROLLED BACK to ${PREV_COMMIT:0:12}, BUT migrations from this update stay applied$( [ "${#DESTRUCTIVE[@]}" -gt 0 ] && echo ' (including data-changing ones)')."
+      [ -n "${RB_NEW}" ] && echo "  New smoke failures on the old version: $(echo "${RB_NEW}" | paste -sd ';' -)"
+      echo "  Check the app now; if it misbehaves, stop bookings and restore ${STAGING}/${DUMP} (ROLLBACK_AND_RESTORE.md)."
+      exit 2
+    fi
+  fi
   echo "RESULT=rolled-back" >> "${STATE_DIR}/last_deploy.env"
-  echo "ROLLED BACK to ${PREV_COMMIT:0:12}: healthy again. Migrations applied in step 6 (if any) were NOT undone."
+  echo "ROLLED BACK to ${PREV_COMMIT:0:12}: healthy again$( [ "${#PENDING[@]}" -gt 0 ] && echo '; smoke shows no new failure, migrations stay applied')."
   echo "Why it failed is in ${LOG}. Fix, then deploy again."
   exit 1
 fi
