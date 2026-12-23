@@ -4,7 +4,8 @@ Hour by hour for launch day (D0) and the first 72 hours, using the scripts in th
 detail in other documents; it says **when** to run what, and who decides.
 
 - Daily routine and fill-in sheet: [`docs/PILOT_DAY1.md`](../PILOT_DAY1.md). Settings: [`docs/PILOT_CONFIRM_SHEET.md`](../PILOT_CONFIRM_SHEET.md).
-- Kill switches and stop triggers: [`PILOT_WEEK1_OPS.md`](PILOT_WEEK1_OPS.md) §4. Support: [`SUPPORT_SOP.md`](SUPPORT_SOP.md).
+- Kill switches and stop triggers: [`PILOT_WEEK1_OPS.md`](PILOT_WEEK1_OPS.md) §4 (one command: `scripts\ops\kill_switch.ps1`). Support: [`SUPPORT_SOP.md`](SUPPORT_SOP.md).
+- Pilot money and time rules: [`PILOT_POLICIES.md`](PILOT_POLICIES.md) (single source). Known app gaps and day-1 manual steps: [`PILOT_KNOWN_ISSUES_WORKAROUNDS.md`](PILOT_KNOWN_ISSUES_WORKAROUNDS.md). One printable page for the day: [`DAY1_FOUNDER_SHEET.md`](DAY1_FOUNDER_SHEET.md).
 - Server, backup, rollback: [`docs/STAGING_RUNBOOK.md`](../STAGING_RUNBOOK.md).
 - Fill the names and phone numbers in `PILOT_DAY1.md` §0 first. Times below are IST and a suggestion; shift them with D0.
 
@@ -17,12 +18,13 @@ detail in other documents; it says **when** to run what, and who decides.
 |---|---|---|
 | T-3 | Release builds, signed with the upload key | `scripts\release\build_apks.ps1 -ApiBaseUrl https://<api> -RazorpayKeyId rzp_live_… -Production -CheckOnly` first (lists blockers: Maps key, `google-services.json` for **both** apps, `android\key.properties`), then without `-CheckOnly`. Register the printed **SHA-1** with Truecaller and Firebase. *(script. VERIFIED: a real customer APK build signed with a throwaway key, signature and merged-manifest checks. UNVERIFIED: the worker app, AAB output, and your real key.)* |
 | T-3 | Customer web build | `scripts\release\build_web.ps1 -ApiBaseUrl https://<api> -RazorpayKeyId rzp_live_… -Production`, upload the folder (`STAGING_RUNBOOK.md` step 8). *(script; VERIFIED on a real build)* |
-| T-2 | Back up, then migrate with a check | `./backup.sh`, `./migrate.sh --dry-run`, `./migrate.sh`, `./migrate.sh --dry-run` again: it must report no pending migrations (`/ready` does not check this). *(script)* |
+| T-2 | Back up, then migrate with a check | `./backup.sh`, `./migrate.sh --dry-run`, `./migrate.sh`, `./migrate.sh --dry-run` again: it must report no pending migrations. (`/ready` now also returns 503 while a migration is missing or stuck, `backend/src/routes/health.ts:31-75`, but run the dry-run anyway.) *(script)* |
 | T-2 | Restore test | `./restore-test.sh` must end `RESTORE TEST PASSED`. Note the date for `go_nogo.ps1 -ServerRestoreTested`. *(script)* |
 | T-1 | Go / no-go (**read-only**, safe on the live server) | `scripts\release\go_nogo.ps1 -ApiBaseUrl https://<api> -WebUrl https://<web> -AdminUrl https://<admin> -ServerEnvFile <copy of server env> -ServerRestoreTested <date>`. It writes nothing: preflight, then `smoke.ps1` (TLS and redirect, `/health`, `/ready`, headers, CORS, public config and flags, protected routes refuse an unauthenticated caller, web files), then the restore date. Every NO-GO reason is a stop. A `GO (READ-ONLY)` lists what it did **not** verify (login and OTP, booking, payments, push, real phones, schema currency): do those by hand from `PILOT_DAY1.md` §1 and the real-phone plan. It also lists every check it skipped and why. *(script. VERIFIED against a fake local server in all break modes; TLS and redirect checks UNVERIFIED against a real certificate.)* |
 | T-1 | Booking run (**writes**, staging only) | Only on staging: add `-AllowWrites -Phone +91…` and open `ssh -L 8025:127.0.0.1:8025 ubuntu@<server>` first (the run logs in through the SMS stand-in, creates a test customer and one cancelled booking). A host counts as staging only with a `staging`, `stage`, `dev`, `test`, `qa` or `sandbox` label in front of the registered domain (`staging-api.example.in` yes; `api.example.dev` no). On any other host `-AllowWrites` refuses unless you type the exact host name (`-ConfirmHost <host>`); it also never runs after an earlier check has failed; do not do this on the live pilot database. `scripts\dev\pilot_check.ps1` on its own is read-only too unless you pass `-AllowWrites`. *(script)* |
 | T-1 | Read-only site check | `scripts\staging\smoke.ps1 -Api https://<api> -Web https://<web> -Admin https://<admin>`. Must say `SMOKE PASSED` (exit 0). *(script; TLS and redirect checks UNVERIFIED against a real certificate)* |
-| T-1 | Phones | Install the release APKs on every worker phone and two customer phones. Walk the real-phone plan: [`REAL_PHONE_TEST_PLAN.md`](REAL_PHONE_TEST_PLAN.md). |
+| T-1 | Phones | Install the release APKs on every worker phone and two customer phones. Walk the real-phone plan: [`REAL_PHONE_TEST_PLAN.md`](REAL_PHONE_TEST_PLAN.md), pilot-critical tests first (§3b). **T25 (job alert) on every worker phone** ([`FCM_SETUP_AND_T25.md`](FCM_SETUP_AND_T25.md)). A phone that fails T25 goes on the phone-call dispatch list (W-01). |
+| T-1 | Policies signed | Founder ticks or changes every box in [`PILOT_POLICIES.md`](PILOT_POLICIES.md), and briefs support and workers from it. |
 | T-1 | Monitoring on | Set up the uptime checks below. Confirm one alert reaches the founder's phone. |
 | T-1 | Flags | Confirm in Admin → App Control: `maintenance_mode` OFF, `new_bookings_enabled` ON, `payment_youpi_enabled` OFF, `login_truecaller_enabled` / `login_qr_web_enabled` / `login_step_up_enabled` exactly as the confirm sheet says. |
 | T-1 | Fallback ready | Manual WhatsApp fallback printed (`PILOT_DAY1.md` §4). Second admin and tech on-call named. |
@@ -31,7 +33,7 @@ detail in other documents; it says **when** to run what, and who decides.
 
 | Time | Do | Owner |
 |---|---|---|
-| 07:00 | `smoke.ps1` again from your PC. Check `/ready`. Admin dashboard loads. Last night's backup file exists in `deploy/staging/backups` and in the bucket. | Tech on-call |
+| 07:00 | `scripts\ops\pilot_daily.ps1 -ApiBaseUrl https://<api> -Login` (health, ready, smoke, flags, pilot-health triggers; read-only), or at least `smoke.ps1` again from your PC. Check `/ready`. Admin dashboard loads. Last night's backup file exists in `deploy/staging/backups` and in the bucket. | Tech on-call |
 | 08:00 | Workers: each one opens the app, goes online, sees the test job. Fix any phone that cannot (permissions, Play Protect, battery saver). | Ops lead |
 | 09:00 | **Open to the first customers** (invite list only). Keep `new_bookings_enabled` ON. Post in the ops WhatsApp group: "live". | Founder |
 | 09:00-12:00 | Watch every booking from request to assignment in Admin. Call each customer after the first job starts. Tech watches the backend log for 5xx (`cd ~/fixkaro/deploy/staging && docker compose --env-file staging.env logs --tail 100 backend`; compose fails without `--env-file`). | Ops + Tech |
@@ -59,7 +61,8 @@ detail in other documents; it says **when** to run what, and who decides.
 
 ## Kill switches (from the admin runbook)
 
-In **Admin Web → App Control / Feature Flags** (full steps: [`PILOT_WEEK1_OPS.md`](PILOT_WEEK1_OPS.md) §4):
+In **Admin Web → App Control / Feature Flags** (full steps: [`PILOT_WEEK1_OPS.md`](PILOT_WEEK1_OPS.md) §4), or with one command from your PC:
+`scripts\ops\kill_switch.ps1 -ApiBaseUrl https://<api> -Action status`, then `-Action stop -Login` and later `-Action resume -Login -KeepPaymentsOff` for the cash-only pilot. It asks you to type the host name, and the token is entered hidden. *(script; UNVERIFIED against the live server)*
 
 | Problem | Switch | Then |
 |---|---|---|

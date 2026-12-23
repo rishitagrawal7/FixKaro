@@ -1,6 +1,8 @@
 # FixKaro पार्टनर (वर्कर) ट्रेनिंग गाइड — हिंदी
 
 > **नोट:** Numbers in this document come from `pilot_config.json` and code on 2026-12-18; founder must confirm against `PILOT_CONFIRM_SHEET.md` before sharing.
+>
+> **रद्द, नो-शो, यात्रा-राशि और विवाद के नियम सिर्फ़ [`PILOT_POLICIES.md`](PILOT_POLICIES.md) से हैं** (हर संख्या DEFAULT-PENDING-FOUNDER-APPROVAL)।
 
 > **आधिकारिक संदर्भ:** नियम और सीमाएँ [`docs/PILOT_CONFIRM_SHEET.md`](../PILOT_CONFIRM_SHEET.md) और [`docs/ADMIN_RUNBOOK.md`](../ADMIN_RUNBOOK.md) §8 से ली गई हैं। भर्ती स्क्रिप्ट के लिए देखें [`docs/ops/WORKER_RECRUITMENT_AND_ONBOARDING.md`](../ops/WORKER_RECRUITMENT_AND_ONBOARDING.md)।
 
@@ -18,7 +20,9 @@
 ## 2. जॉब लेना और ग्राहक तक पहुँचना
 1. डैशबोर्ड पर **Go Online** दबाएँ (`ADMIN_RUNBOOK.md:122`)।
 2. नया जॉब आने पर **पता, समय और कमाई** देखकर **Accept Job** दबाएँ (`worker_task_details_screen.dart:1345-1371`)।
-   - *कमाई:* जॉब सबटोटल का **80%** आपका (20% कंपनी कमीशन) + यात्रा भत्ता **₹8/km** (`pilot_config.json:47,57`, `PILOT_CONFIRM_SHEET.md:55,68`)।
+   - *कमाई:* जॉब सबटोटल का **80%** आपका (20% कंपनी कमीशन) + यात्रा भत्ता। *(अभी ऐप हर जॉब पर एक तय **₹49.60** यात्रा भत्ता जोड़ता है — ₹8/km × 6.2 km तय दूरी, `worker-earnings.service.ts:15-21`; असली दूरी पर नहीं। नियम बदल सकता है: `PILOT_POLICIES.md` P11।)*
+   - **ध्यान दें:** नया जॉब आने की सूचना (notification) कभी देर से आ सकती है। ऑनलाइन रहते हुए हर 10-15 मिनट में **Jobs टैब नीचे खींचकर रिफ़्रेश** करें, और ऑफ़िस का फ़ोन ज़रूर उठाएँ — ज़रूरत पड़ने पर ऑफ़िस फ़ोन करके जॉब देगा।
+   - **ऑफ़र को तुरंत देखें:** अगर किसी दूसरे वर्कर के मना करने के बाद जॉब आपको मिला है, तो वह ऐप में "accepted" जैसा दिख सकता है पर 5 मिनट में हट सकता है। ऐसा जॉब दिखे तो तुरंत ऑफ़िस को फ़ोन करें।
 3. घर से निकलते समय **On the way (Start Transit)** दबाएँ (`worker_task_details_screen.dart:1393-1412`)।
 4. ग्राहक के पते से **300 मीटर के अंदर** पहुँचकर GPS चालू रखते हुए **Arrived** दबाएँ (`worker_task_details_screen.dart:1440-1486`, `pilot_config.json:55`)। *(अगर GPS 150 मीटर से कम सटीक हो तो दोबारा कोशिश करें — `pilot_config.json:56`।)*
 5. काम शुरू करने से पहले ग्राहक से **4 अंकों का Start Job OTP** पूछकर ऐप में डालें (`worker_task_details_screen.dart:1825-1920`)।
@@ -43,7 +47,11 @@
 
 ## 5. जॉब रद्द करना (Cancel)
 - अगर आप किसी कारण से काम नहीं कर सकते, तो पहले ऑफ़िस/हेल्पलाइन को फ़ोन करें (`PILOT_DAY1.md:14` `[[FILL: helpline]]`)।
-- ग्राहक द्वारा काम शुरू होने (`WORK_IN_PROGRESS`) या पहुँचने (`WORKER_ARRIVED`) के बाद ऐप से रद्द करना बंद है (`booking.controller.ts:1787-1800`)।
+- काम शुरू होने (`WORK_IN_PROGRESS`) के बाद ग्राहक ऐप से रद्द नहीं कर सकता।
+- **अगर आप पहुँच गए और ग्राहक रद्द करना चाहे:** बहस न करें, ऑफ़िस को फ़ोन करें। पहुँचने के बाद रद्द होने पर आपको **₹100** विज़िट राशि मिलेगी, और निकलने के बाद रद्द होने पर **₹50** यात्रा राशि (कंपनी देती है, साप्ताहिक पेआउट में जुड़ती है)। *(नियम: `PILOT_POLICIES.md` P2, P3)*
+- **ग्राहक नहीं मिले (Customer no-show):** पहुँचकर **10 मिनट** रुकें और **2 बार** कॉल करें, हर कॉल ऐप में **Log Phone Call** से दर्ज करें, फिर **Customer No-Show** रिपोर्ट करें। आपको **₹150** मिलेंगे। *(P4)*
+- **अगर आप नहीं पहुँच पाए (आपका no-show):** पैसे का कोई जुर्माना नहीं है, पर पहली बार चेतावनी और दूसरी बार **7 दिन** के लिए जॉब बंद। ऐप में कहीं "₹99 penalty" लिखा दिखे तो वह लागू नहीं है। *(P5)*
+- **समय की छूट:** ग्राहक स्लॉट शुरू होने के **30 मिनट** बाद तक आपको "नहीं आया" नहीं मानेगा — पर देर हो तो पहले फ़ोन करें। *(P12)*
 
 ---
 
@@ -74,7 +82,8 @@
 |---|---|---|
 | `10` अंक / `6` अंक | मोबाइल नंबर / SMS OTP लंबाई | `docs/ADMIN_RUNBOOK.md:113`, `worker_validators.dart:14` |
 | `80%` / `20%` | वर्कर हिस्सा / कंपनी कमीशन | `backend/prisma/pilot_config.json:47`, `docs/PILOT_CONFIRM_SHEET.md:55` |
-| `₹8/km` (`800` paise) | यात्रा भत्ता | `backend/prisma/pilot_config.json:57`, `docs/PILOT_CONFIRM_SHEET.md:68` |
+| `₹8/km` (`800` paise) × तय `6.2 km` = `₹49.60` प्रति जॉब | यात्रा भत्ता (आज ऐप में) | `backend/prisma/pilot_config.json:57`, `backend/src/services/worker-earnings.service.ts:15-21`, `PILOT_POLICIES.md` P11 |
+| `₹50` / `₹100` / `₹150` / `7 दिन` / `30 मिनट` | यात्रा / विज़िट / ग्राहक नो-शो राशि, वर्कर नो-शो रोक, समय की छूट | `PILOT_POLICIES.md` P2-P5, P12 (DEFAULT-PENDING-FOUNDER-APPROVAL) |
 | `300 m` / `150 m` | Arrival GPS सीमा / खराब GPS सीमा | `backend/prisma/pilot_config.json:55-56`, `docs/PILOT_CONFIRM_SHEET.md:66-67` |
 | `4` अंक | Start Job OTP और Completion PIN | `lib/features/worker/presentation/worker_task_details_screen.dart:1854,2138-2148` |
 | `1–3` फ़ोटो | काम पूरा करने पर `AFTER_PHOTO` | `lib/features/worker/presentation/worker_task_details_screen.dart:1922-1968` |
