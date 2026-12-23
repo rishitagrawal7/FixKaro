@@ -31,6 +31,7 @@
  *   GET    /api/v1/admin/governance/export                  - CSV export of approval/pii/login logs
  */
 
+import { isFeatureEnabled } from '../services/feature-flag.service.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { FastifyInstance } from 'fastify';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
@@ -645,6 +646,10 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
     }
     const adminUserId = req.user?.userId ?? 'sys';
     const prisma = (fastify as any).prisma;
+    // While 2-step login is required, nobody can remove their own (it would lock them out at the next sign-in)
+    if (await isFeatureEnabled(prisma, 'admin_totp_required')) {
+      return reply.status(409).send({ success: false, error: { code: 'TOTP_REQUIRED_BY_POLICY', message: 'Two-step login is required for all admin accounts right now. Turn off "Require 2-step code" in Feature flags first.' } });
+    }
     // A stolen session must not be able to remove 2FA
     const record = await prisma?.adminTotp?.findUnique?.({ where: { adminUserId } });
     if (record?.isEnabled) {

@@ -165,7 +165,9 @@ describe('Item 1 & 2: Runtime Fastify Route-Table :param Sweep (Real DB)', () =>
           headers: { authorization: `Bearer ${token}` },
           ...( ['POST', 'PUT', 'PATCH'].includes(r.method) ? { payload: {} } : {}),
         });
-        if (res.statusCode >= 500) {
+        // A deliberately switched-off feature (501 WORKER_VERIFICATION_UNAVAILABLE, SR-06) is not a crash
+        const switchedOff = res.statusCode === 501 && res.body.includes('WORKER_VERIFICATION_UNAVAILABLE');
+        if (res.statusCode >= 500 && !switchedOff) {
           server500s.push(`${r.method} ${r.url} (${idVal}) -> ${res.statusCode}: ${res.body}`);
         }
         expect(res.body).not.toContain('PrismaClient');

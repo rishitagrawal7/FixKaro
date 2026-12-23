@@ -1,3 +1,4 @@
+import { refundNeedsFounder, routeRefundForApproval } from '../services/refund-approval.service.js';
 import { holdCouponForBooking } from './coupon.controller.js';
 import { isYoupiPayment } from '../services/youpi.service.js';
 import { getAmountDuePaise } from '../services/worker-balance.service.js';
@@ -662,7 +663,7 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
 
 const refundSchema = z.object({
   bookingId: z.string().uuid('Invalid bookingId format'),
-  amountPaise: z.number().positive('Refund amount must be positive').optional(),
+  amountPaise: z.number().int('Refund amount must be a whole number of paise').positive('Refund amount must be positive').optional(),
   reason: z.string().optional()
 });
 
@@ -728,6 +729,12 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
       if (calculatedRefundPaise <= 0n || (totalReservedRefundedPaise + calculatedRefundPaise) > capturedPayment.amountPaise) {
         throw new Error('INSUFFICIENT_REFUND_BALANCE');
       }
+      // The founder's refund limit applies here too: over it, only the founder refunds; anyone else's request waits for approval
+      if (await refundNeedsFounder(prisma, request.user!.userId, calculatedRefundPaise, totalReservedRefundedPaise)) {
+        const needsApproval: any = new Error('FOUNDER_APPROVAL_REQUIRED');
+        needsApproval.amountPaise = calculatedRefundPaise;
+        throw needsApproval;
+      }
 
       const refund = await tx.paymentRefund.create({
         data: {
@@ -751,6 +758,17 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
       return refund;
     });
   } catch (err: any) {
+    if (err.message === 'FOUNDER_APPROVAL_REQUIRED') {
+      const approvalId = await routeRefundForApproval(prisma, {
+        requesterId: request.user!.userId, paymentId: capturedPayment.id, bookingId: booking.id,
+        amountPaise: err.amountPaise, reason: reason || 'Customer Requested Refund',
+      });
+      return reply.status(202).send({
+        success: true,
+        message: 'This refund is over the founder approval limit. It has been sent for approval and nothing was refunded yet.',
+        data: { approvalId, status: 'PENDING_APPROVAL', amountPaise: Number(err.amountPaise) },
+      });
+    }
     if (err.message === 'INSUFFICIENT_REFUND_BALANCE') {
       return reply.status(400).send({
         success: false,

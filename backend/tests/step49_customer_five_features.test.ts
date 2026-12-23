@@ -207,15 +207,9 @@ describe('Customer 5 New Features Fastify Integration Tests', () => {
       headers: { authorization: `Bearer ${customerToken}` },
     });
 
-    expect(verifyRes.statusCode).toBe(200);
-    const v = verifyRes.json().data;
-    expect(v.isIdentityVerified).toBe(true);
-    expect(v.displayName).toBe('Sunil Verma');
-    expect(v.reliabilityScore).toBe(94);
-    // Verifies no private KYC/banking information is exposed
-    expect(v.bankDetails).toBeUndefined();
-    expect(v.panNumber).toBeUndefined();
-    expect(v.aadharNumber).toBeUndefined();
+    // SR-06: the badge was invented, so it is switched off until it can come from real records
+    expect(verifyRes.statusCode).toBe(501);
+    expect(verifyRes.json().error.code).toBe('WORKER_VERIFICATION_UNAVAILABLE');
 
     // Report suspicious profile
     const reportRes = await app.inject({
