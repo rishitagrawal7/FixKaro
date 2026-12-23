@@ -31,6 +31,7 @@
  *   GET    /api/v1/admin/governance/export                  - CSV export of approval/pii/login logs
  */
 
+import { isFeatureEnabled } from '../services/feature-flag.service.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { FastifyInstance } from 'fastify';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
@@ -68,6 +69,14 @@ function isSuperAdmin(request: any): boolean {
 function isSuperOrAdmin(request: any): boolean {
   const role = (request.user?.role || '').toUpperCase();
   return role === 'SUPER_ADMIN' || role === 'ADMIN' || request.user?.isSuperAdmin;
+}
+
+/** Their own 2-step setup is open to every staff account the login rule applies to, not only administrators. */
+async function isStaffAccount(prisma: any, request: any): Promise<boolean> {
+  if (isSuperOrAdmin(request)) return true;
+  const userId = request.user?.userId;
+  if (!userId || !prisma?.adminUser?.findUnique) return false;
+  return Boolean(await prisma.adminUser.findUnique({ where: { userId }, select: { id: true } }));
 }
 
 function generateId(prefix: string): string {
@@ -516,8 +525,8 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
   function clearTotpFailures(adminUserId: string) { totpFailures.delete(adminUserId); }
 
   fastify.get('/api/v1/admin/governance/totp/status', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    if (!isSuperOrAdmin(req)) {
-      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'SUPER_ADMIN or ADMIN required' } });
+    if (!(await isStaffAccount((fastify as any).prisma, req))) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'A staff account is required' } });
     }
     const adminUserId = req.user?.userId ?? 'sys';
     const prisma = (fastify as any).prisma;
@@ -534,8 +543,8 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
   });
 
   fastify.post('/api/v1/admin/governance/totp/setup', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    if (!isSuperOrAdmin(req)) {
-      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'SUPER_ADMIN or ADMIN required' } });
+    if (!(await isStaffAccount((fastify as any).prisma, req))) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'A staff account is required' } });
     }
     const adminUserId = req.user?.userId ?? 'sys';
     const adminEmail = (req.user as any)?.email ?? (req.user as any)?.phone ?? adminUserId;
@@ -578,8 +587,8 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
   });
 
   fastify.post('/api/v1/admin/governance/totp/verify', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    if (!isSuperOrAdmin(req)) {
-      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'SUPER_ADMIN or ADMIN required' } });
+    if (!(await isStaffAccount((fastify as any).prisma, req))) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'A staff account is required' } });
     }
     const adminUserId = req.user?.userId ?? 'sys';
     const b = (req.body as any) || {};
@@ -645,6 +654,10 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
     }
     const adminUserId = req.user?.userId ?? 'sys';
     const prisma = (fastify as any).prisma;
+    // While 2-step login is required, nobody can remove their own (it would lock them out at the next sign-in)
+    if (await isFeatureEnabled(prisma, 'admin_totp_required')) {
+      return reply.status(409).send({ success: false, error: { code: 'TOTP_REQUIRED_BY_POLICY', message: 'Two-step login is required for all admin accounts right now. Turn off "Require 2-step code" in Feature flags first.' } });
+    }
     // A stolen session must not be able to remove 2FA
     const record = await prisma?.adminTotp?.findUnique?.({ where: { adminUserId } });
     if (record?.isEnabled) {

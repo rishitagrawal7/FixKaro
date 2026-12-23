@@ -1,0 +1,3 @@
+﻿issue_id,date,time,reported_by,booking_ref,category,severity_P0_P1_P2,description,stop_trigger_key,action_taken,owner,status,resolved_date,notes
+FAKE-1,2000-01-01,10:30,customer,FAKE-BK-1,late worker,P2,FAKE: worker 40 मिनट late,,customer को call किया,FAKE Ops,CLOSED,2000-01-01,"FAKE उदाहरण, delete करें"
+FAKE-2,2000-01-02,18:00,worker,FAKE-BK-2,cash,P1,FAKE: cash amount अलग,cash_mismatch_amount_today,report जाँची,FAKE Ops,OPEN,,"FAKE उदाहरण, delete करें"

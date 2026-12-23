@@ -53,6 +53,8 @@ This document covers environment provisioning, third-party integrations, Android
 | `SOS_WHATSAPP_ENABLED` | Enable WhatsApp channel for Worker SOS | `true` / `false` | Backend env |
 | `SOS_MAX_RETRIES` | Max delivery retry attempts on SOS | `3` | Backend env |
 
+> These three settings alert nobody today: the sender is a stub (`SOS-01`) and the current app does not call it. Do not rely on them.
+
 ### 1.6 Business Rules & Pilot Controls
 | Variable | Purpose | How to Generate / Value | Where It Goes |
 |---|---|---|---|

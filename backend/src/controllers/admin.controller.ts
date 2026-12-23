@@ -1,3 +1,6 @@
+import { isOutcomeUnknown, markRefundUnknown, PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
+import { isFeatureEnabled } from '../services/feature-flag.service.js';
+import { findPendingRefundApproval } from '../services/refund-approval.service.js';
 import { revokeRefreshTokensById } from './auth.controller.js';
 import { publicKycDocument } from '../utils/kyc-number.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
@@ -2336,6 +2339,11 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
   const userIsSuperAdmin = await isSuperAdmin(request.user.userId, prisma);
 
   if (BigInt(refundPaiseNum) > BigInt(controls.refundApprovalLimitPaise) && !userIsSuperAdmin) {
+    // A retry must not make a second approval for the same payment (two approvals would refund twice)
+    const waiting = await findPendingRefundApproval(prisma as any, payment.id);
+    if (waiting) {
+      return reply.status(202).send({ success: true, pendingApproval: true, approvalId: waiting, message: 'A refund approval for this payment is already waiting.' });
+    }
     const approvalId = `APR-REF-${Date.now()}`;
     const approvalPayload = {
       id: approvalId,
@@ -2446,12 +2454,20 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
     const gatewayResult = await getPaymentGateway().createRefund(
       payment.gatewayPaymentId,
       pendingRefund.amountPaise,
-      reason.trim(),
+      pendingRefund.reason ?? reason.trim(),
       pendingRefund.id
     );
     gatewayRefundId = gatewayResult.gatewayRefundId;
   } catch (error) {
     const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
+    if (isOutcomeUnknown(error)) {
+      await markRefundUnknown(prisma, pendingRefund.id, failureReason);
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'REFUND_PENDING_RECONCILE', message: PENDING_RECONCILE_MESSAGE, requestId: request.id },
+        data: { refundId: pendingRefund.id, refundStatus: PENDING_RECONCILE }
+      });
+    }
     await prisma.$transaction(async (tx) => {
       const failedRefund = await tx.paymentRefund.update({
         where: { id: pendingRefund.id, status: 'PENDING' },
@@ -3356,6 +3372,7 @@ export const KNOWN_FLAG_KEYS = [
   // ── Feature Flags (Task 2) ──────────────────────────────────────────
   { key: 'login_truecaller_enabled',   label: 'Login with Truecaller',    category: 'FEATURE',   description: 'Show "Continue with Truecaller" (1-tap) in the customer and worker Android apps. The phone-number OTP login always stays.', defaultEnabled: false },
   { key: 'login_qr_web_enabled',   label: 'Log in on a computer with a QR', category: 'FEATURE', description: 'Let a customer sign in on the website by scanning a QR with the logged-in Android app. Web sessions can never change bank details, request payouts or delete the account. Off means the web QR option is hidden and the endpoints answer 404.', defaultEnabled: false },
+  { key: 'admin_totp_required', label: 'Require 2-step code for admin and staff login', category: 'FEATURE', description: 'When ON, every admin and staff login needs the 6-digit authenticator code, and anyone who has not enrolled cannot sign in. Enrol first (Governance > 2-step), then turn this on. It refuses to turn on until every admin and staff account that can sign in has enrolled.', defaultEnabled: false },
   { key: 'login_step_up_enabled',   label: 'Re-verify for sensitive actions', category: 'FEATURE', description: 'Ask the person to confirm with Truecaller 1-tap or an OTP before saving bank details, requesting a payout or deleting an account. Off means no change to those actions.', defaultEnabled: false },
   { key: 'new_bookings_enabled',       label: 'New Bookings',             category: 'BOOKING',   description: 'Allow customers to create new bookings.', defaultEnabled: true },
   { key: 'online_payments_enabled',    label: 'Online Payments',          category: 'PAYMENT',   description: 'Allow customers to pay online via Razorpay.', defaultEnabled: true },
@@ -3504,6 +3521,37 @@ export async function adminUpdateFeatureFlagHandler(
       success: false,
       error: { code: 'INSUFFICIENT_PERMISSIONS', message: 'Only SUPER_ADMIN can change emergency kill-switch flags.' }
     });
+  }
+
+  // Turning on required 2-step login before anyone enrolled would lock every admin out, the founder included
+  if (key === 'admin_totp_required' && body.enabled) {
+    const enrolled = await (prisma as any).adminTotp.count({ where: { isEnabled: true } });
+    const mine = await (prisma as any).adminTotp.findFirst({ where: { adminUserId: actorId, isEnabled: true } });
+    if (enrolled === 0 || !mine) {
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'TOTP_NOT_ENROLLED', message: 'Enrol your own authenticator app first (Governance > 2-step), then turn this on. Nobody can sign in if no one has enrolled.' }
+      });
+    }
+  }
+
+  // Every account that can sign in must be enrolled first, or turning this on locks them out
+  if (key === 'admin_totp_required' && body.enabled) {
+    const staff = await (prisma as any).adminUser.findMany({
+      where: { passwordHash: { not: null }, user: { isActive: true, role: { in: ['ADMIN', 'STAFF'] } } },
+      select: { userId: true },
+    });
+    const enrolledIds = await (prisma as any).adminTotp.findMany({
+      where: { isEnabled: true, adminUserId: { in: staff.map((s: any) => s.userId) } },
+      select: { adminUserId: true },
+    });
+    const missing = staff.length - enrolledIds.length;
+    if (missing > 0) {
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'TOTP_STAFF_NOT_ENROLLED', message: `${missing} admin or staff account(s) have not set up the 2-step code yet. Each must enrol before this can be turned on.`, count: missing }
+      });
+    }
   }
 
   // Fetch old state
@@ -5039,11 +5087,19 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       ({ gatewayRefundId } = await getPaymentGateway().createRefund(
         payment.gatewayPaymentId,
         pendingRefund.amountPaise,
-        reason.trim(),
+        pendingRefund.reason ?? reason.trim(),
         pendingRefund.id
       ));
     } catch (error) {
       const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
+      if (isOutcomeUnknown(error)) {
+        await markRefundUnknown(prisma, pendingRefund.id, failureReason);
+        return reply.status(409).send({
+          success: false,
+          error: { code: 'REFUND_PENDING_RECONCILE', message: PENDING_RECONCILE_MESSAGE, requestId: request.id },
+          data: { refundId: pendingRefund.id, refundStatus: PENDING_RECONCILE }
+        });
+      }
       await prisma.$transaction(async (tx) => {
         const failedRefund = await tx.paymentRefund.update({
           where: { id: pendingRefund.id, status: 'PENDING' },
@@ -5451,11 +5507,19 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
       ({ gatewayRefundId } = await getPaymentGateway().createRefund(
         capturedPayment.gatewayPaymentId!,
         pendingRefund.amountPaise,
-        `Admin Cancellation: ${reason.trim()}`,
+        pendingRefund.reason ?? `Admin Cancellation: ${reason.trim()}`,
         pendingRefund.id
       ));
     } catch (error) {
       const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
+      if (isOutcomeUnknown(error)) {
+        await markRefundUnknown(prisma, pendingRefund!.id, failureReason);
+        return reply.status(409).send({
+          success: false,
+          error: { code: 'REFUND_PENDING_RECONCILE', message: PENDING_RECONCILE_MESSAGE, requestId: request.id },
+          data: { refundId: pendingRefund!.id, refundStatus: PENDING_RECONCILE }
+        });
+      }
       await prisma.$transaction(async (tx) => {
         const failedRefund = await tx.paymentRefund.update({
           where: { id: pendingRefund!.id, status: 'PENDING' },
@@ -5822,6 +5886,12 @@ export async function adminLoginHandler(request: FastifyRequest, reply: FastifyR
 
   // Two-factor check. A database error here must fail the login, never skip 2FA.
   const totp = await prisma.adminTotp.findUnique({ where: { adminUserId: user.id } });
+  if (!totp?.isEnabled && (await isFeatureEnabled(prisma as any, 'admin_totp_required'))) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'TOTP_ENROLMENT_REQUIRED', message: 'Two-step login is required for admin accounts. Ask the founder to help you set up the authenticator app.', requestId: request.id }
+    });
+  }
   if (totp?.isEnabled) {
     if (!totpCode) {
       return reply.status(403).send({

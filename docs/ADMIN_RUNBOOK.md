@@ -27,7 +27,7 @@ Use the admin panel built from `main` and verify each high-impact change in its 
 1. Open the support ticket/dispute and verify its booking, customer, worker, timeline and payment context.
 2. Record investigation notes and the resolution reason. For a refund, use the payment/refund action and confirm the resulting refund row/status before resolving the case.
 3. Resolve the dispute with accurate notes and compensation in paise. Verify the persisted dispute status, refund/payment state and audit entry.
-4. If the case is an SOS, acknowledge it immediately, assign a responder, contact emergency services where appropriate, and record each response update. Do not wait for a routine ticket SLA.
+4. If the case is an SOS, acknowledge it immediately, assign a responder, contact emergency services where appropriate, and record each response update. Do not wait for a routine ticket SLA. The app's SOS button sends no alert, so most emergencies arrive by phone.
 
 ## 5. Close the day
 
@@ -93,6 +93,9 @@ Every action needs a reason. Reopen the record afterwards and check the change a
 - [ ] **Issues & Escalations**: anything over 24 hours old goes to the founder.
 
 ### SOS (immediately, any time)
+
+> **The new app's SOS sends no alert to FixKaro.** It only offers Call 112, Call FixKaro support and Share my location, so an emergency reaches you by phone or WhatsApp. Treat that call as the SOS. The steps below also apply to alerts from older app builds, which can still appear on these screens.
+
 1. Acknowledge in **Customer Safety & SOS** / **Worker Safety & SOS** within **2 minutes** and call the person.
 2. Danger to anyone → **112** first, then the police station for the area. Stay on the phone or call back every 5 min.
 3. Record each update on the SOS. Close it only when the person confirms they are safe. Tell the founder the same day.
@@ -137,6 +140,7 @@ Every action needs a reason. Reopen the record afterwards and check the change a
 - साफ़ कपड़े पहनें, ID साथ रखें, घर में सम्मान से पेश आएँ।
 
 **6. मुसीबत में**
-- ऐप का **SOS** बटन दबाएँ। ख़तरा हो तो **112** पर कॉल करें।
+- ऐप का SOS अपने-आप किसी को अलर्ट **नहीं** करता। खतरे में सीधे **112** पर कॉल करें। SOS दबाने पर तीन बटन आते हैं: **112 पर कॉल करें**, **FixKaro सपोर्ट को कॉल करें**, **मेरी लोकेशन भेजें (WhatsApp / SMS)**। कॉल और संदेश आपको खुद करना / भेजना होता है।
+- **Hinglish:** App ka SOS khud kisi ko alert **nahi** karta. Khatre mein seedha **112** par call karo. SOS dabane par 3 button aate hain: **Call 112**, **Call FixKaro support**, **Share my location (WhatsApp / SMS)**. Call aur message khud karna / bhejna padta hai.
 - ऑफ़िस हेल्पलाइन: ______________ (सुबह 8 से रात 9 बजे)
 

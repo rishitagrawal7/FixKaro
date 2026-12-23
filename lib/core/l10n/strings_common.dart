@@ -494,6 +494,7 @@ const commonStrings = <String, Map<String, String>>{
     'sos.share_failed': 'Could not open sharing. Call 112.',
     'sos.dialer_failed_manual': 'Could not open the phone app. Dial this number yourself:',
     'sos.share_no_location': 'Your location was not available, so the message has no location. Say where you are.',
+    'err_replayed_booking_closed': 'Your earlier attempt made a booking that is now cancelled, so nothing is booked. Tap again to make a new booking.',
   },
   'hi': {
     'truecaller.button': 'Truecaller से जारी रखें',
@@ -987,5 +988,6 @@ const commonStrings = <String, Map<String, String>>{
     'sos.share_failed': 'शेयर नहीं खुल सका। 112 पर कॉल करें।',
     'sos.dialer_failed_manual': 'फ़ोन ऐप नहीं खुला। यह नंबर खुद डायल करें:',
     'sos.share_no_location': 'आपकी लोकेशन नहीं मिली, इसलिए संदेश में लोकेशन नहीं है। बताएं कि आप कहां हैं।',
+    'err_replayed_booking_closed': 'आपकी पिछली कोशिश से बनी बुकिंग अब रद्द है, इसलिए कुछ बुक नहीं हुआ। नई बुकिंग के लिए फिर से दबाएं।',
   },
 };

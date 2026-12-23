@@ -98,12 +98,12 @@ describe('Item 9 — Idempotency keys', () => {
 
   it('extractIdempotencyKey reads X-Idempotency-Key header', () => {
     const req = makeRequest({ headers: { 'x-idempotency-key': 'key-abc-123' } });
-    expect(realIdempotency.extractIdempotencyKey(req)).toBe('key-abc-123');
+    expect(realIdempotency.extractIdempotencyKey(req)).toMatch(/^user-1:[0-9a-f]{10}:key-abc-123$/) // scoped to the person and route (SR-01);
   });
 
   it('extractIdempotencyKey falls back to body.idempotencyKey', () => {
     const req = makeRequest({ body: { idempotencyKey: 'body-key-456' } });
-    expect(realIdempotency.extractIdempotencyKey(req)).toBe('body-key-456');
+    expect(realIdempotency.extractIdempotencyKey(req)).toMatch(/^user-1:[0-9a-f]{10}:body-key-456$/);
   });
 
   it('extractIdempotencyKey returns undefined when no key present', () => {
@@ -422,7 +422,7 @@ describe('Item 14 — Flutter idempotency (backend contract)', () => {
 
   it('X-Idempotency-Key header accepted from client and stored', () => {
     const req = makeRequest({ headers: { 'x-idempotency-key': 'flutter-uuid-v4-key-123' } });
-    expect(realIdempotency.extractIdempotencyKey(req)).toBe('flutter-uuid-v4-key-123');
+    expect(realIdempotency.extractIdempotencyKey(req)).toMatch(/^user-1:[0-9a-f]{10}:flutter-uuid-v4-key-123$/);
   });
 
   it('same idempotency key on retry returns the same booking', async () => {

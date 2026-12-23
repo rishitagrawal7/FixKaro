@@ -56,12 +56,14 @@ The 4-week plan is in `docs/GWALIOR_LAUNCH_PLAN.md`.
 
 ## 3. Stop-pilot triggers
 
+> **App aur runbook ke thresholds alag hain: jo pehle lage, wahi maano.** (The app's and the runbook's numbers differ: use whichever trips first.) Table: [`STOP_THRESHOLDS.md`](pilot-ops/STOP_THRESHOLDS.md).
+
 **STOP** means: switch **bookings off** (admin **App Control Panel** → bookings / maintenance mode), call every
 customer with an open booking, finish jobs already started, and fix the problem before reopening.
 
 | Trigger | Action |
 |---|---|
-| Any safety incident (assault, injury, theft, harassment) | **STOP at once.** SOS steps, police, founder. |
+| Any safety incident (assault, injury, theft, harassment) | **STOP at once.** Call 112, police, founder. (The app's SOS alerts nobody: it offers Call 112, Call FixKaro support, Share my location.) |
 | Money wrong: customer charged twice, refund lost, worker paid wrong, cash not matching by more than ₹500 | **STOP** new bookings until explained. |
 | App or server down more than 30 min, or login/OTP failing for more than 15 min | **STOP**, switch to the manual fallback. |
 | A customer's data seen by someone else, or a leaked key | **STOP**, rotate the keys, tell the founder. |

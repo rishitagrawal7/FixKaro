@@ -51,3 +51,9 @@
 
   All of these come from `PILOT_POLICIES.md` P2-P5 and P12, and are DEFAULT-PENDING-FOUNDER-APPROVAL.
 - [ ] **First 3 Real Jobs:** Ops calls the worker after each of their first 3 real customer jobs (`WORKER_RECRUITMENT_AND_ONBOARDING.md:31`).
+
+## सुरक्षा ब्रीफ़िंग (SOS)
+
+- [ ] वर्कर को बताया: ऐप का SOS अपने-आप किसी को अलर्ट **नहीं** करता। खतरे में सीधे **112** पर कॉल करें। SOS दबाने पर तीन बटन आते हैं: **112 पर कॉल करें**, **FixKaro सपोर्ट को कॉल करें**, **मेरी लोकेशन भेजें (WhatsApp / SMS)**। कॉल और संदेश आपको खुद करना / भेजना होता है।
+- [ ] वर्कर ने अपने फ़ोन पर SOS स्क्रीन खोलकर तीनों बटन देखे (असली कॉल न करें)।
+- [ ] **Hinglish:** App ka SOS khud kisi ko alert **nahi** karta. Khatre mein seedha **112** par call karo. SOS dabane par 3 button aate hain: **Call 112**, **Call FixKaro support**, **Share my location (WhatsApp / SMS)**. Call aur message khud karna / bhejna padta hai.

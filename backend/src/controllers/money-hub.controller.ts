@@ -1,3 +1,5 @@
+import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
+import { PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { decryptField, batchAccountFields, publicBatchItem } from '../utils/data-encryption.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
@@ -484,6 +486,37 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     }
   });
 
+  // Asks the gateway again about a refund it never confirmed. It is the same refund with the same key, so the gateway
+  // answers with what happened the first time instead of paying twice. Anything short of success leaves it pending.
+  fastify.post('/api/v1/admin/money-hub/refunds/:id/reconcile', async (req: FastifyRequest, reply: FastifyReply) => {
+    const prisma = getPrisma(req);
+    const { id } = req.params as { id: string };
+    try {
+      const rec = UUID_RE.test(id) ? await prisma.paymentRefund.findUnique({ where: { id }, include: { payment: true } }) : null;
+      if (!rec) return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Refund not found' } });
+      const unconfirmed = rec.status === 'PENDING' && (rec.failureReason?.startsWith(PENDING_RECONCILE) || rec.createdAt.getTime() < Date.now() - 120_000);
+      if (!unconfirmed || !rec.payment.gatewayPaymentId) {
+        return reply.status(409).send({ success: false, error: { code: 'NOT_UNCONFIRMED', message: 'This refund is not waiting for a gateway confirmation.' } });
+      }
+      await sendRefunds(
+        prisma,
+        { bookingId: rec.bookingId, actorUserId: getActorId(req)!, reason: rec.reason ?? 'Refund', auditPrefix: 'REFUND', ledgerLabel: 'Reconciled Refund', recheck: true },
+        [{ id, amountPaise: rec.amountPaise, paymentId: rec.paymentId, gatewayPaymentId: rec.payment.gatewayPaymentId, isFull: false }]
+      );
+      const final = await prisma.paymentRefund.findUniqueOrThrow({ where: { id } });
+      if (final.status === 'PROCESSED') {
+        const processed = await prisma.paymentRefund.findMany({ where: { paymentId: rec.paymentId, status: 'PROCESSED' } });
+        if (processed.reduce((sum, r) => sum + r.amountPaise, 0n) >= rec.payment.amountPaise) {
+          await prisma.payment.update({ where: { id: rec.paymentId }, data: { status: 'REFUNDED' } });
+        }
+        return reply.send({ success: true, data: { ...final, amountPaise: Number(final.amountPaise) } });
+      }
+      return reply.status(409).send({ success: false, error: { code: 'REFUND_PENDING_RECONCILE', message: PENDING_RECONCILE_MESSAGE }, data: { ...final, amountPaise: Number(final.amountPaise) } });
+    } catch (err: any) { rethrowIfDatabaseError(err);
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Could not re-check the refund.' } });
+    }
+  });
+
   // Sends a FAILED refund again as the same refund: a new one for the same money could pay twice,
   // and the gateway recognises this one's key if its first attempt did go through after all
   fastify.post('/api/v1/admin/money-hub/refunds/:id/retry', async (req: FastifyRequest, reply: FastifyReply) => {
@@ -506,6 +539,9 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       );
       const final = await prisma.paymentRefund.findUniqueOrThrow({ where: { id } });
       const data = { ...final, amountPaise: Number(final.amountPaise) };
+      if (final.status === 'PENDING') {
+        return reply.status(409).send({ success: false, error: { code: 'REFUND_PENDING_RECONCILE', message: PENDING_RECONCILE_MESSAGE }, data });
+      }
       if (final.status === 'FAILED') {
         return reply.status(502).send({ success: false, error: { code: 'GATEWAY_ERROR', message: final.failureReason || 'The payment gateway refused the refund again' }, data });
       }
