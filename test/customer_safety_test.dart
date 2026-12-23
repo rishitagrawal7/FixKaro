@@ -6,7 +6,6 @@ import 'package:fixkaro_app/core/services/storage_service.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
 import 'package:fixkaro_app/features/booking/presentation/job_photos_card.dart';
 import 'package:fixkaro_app/features/booking/presentation/payment_history_screen.dart';
-import 'package:fixkaro_app/features/booking/presentation/safety_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -75,23 +74,7 @@ void main() {
     );
   });
 
-  testWidgets('SOS alerts the safety team', (tester) => withServer({
-        '/customer/sos': {'incidentId': 'SOS-ABC', 'status': 'ACTIVE'},
-      }, () async {
-        await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SafetySheet(bookingId: 'b1'))));
-        await tester.tap(find.text('Alert the FixKaro safety team'));
-        await tester.pumpAndSettle();
-        expect(find.textContaining('SOS-ABC'), findsOneWidget);
-      }));
-
-  testWidgets('a failed SOS says so', (tester) => withServer({}, () async {
-        await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SafetySheet(bookingId: 'b1'))));
-        await tester.tap(find.text('Alert the FixKaro safety team'));
-        await tester.pumpAndSettle();
-        // Never silent: the alert was not sent, with Retry and Call 112
-        expect(find.byKey(const Key('sos_not_sent')), findsOneWidget);
-        expect(find.byKey(const Key('sos_retry')), findsOneWidget);
-      }));
+  // SOS: see test/sos_honest_test.dart (no alert is sent or claimed)
 
   testWidgets('shows the photos there are', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: JobPhotosCard(booking: booking()))));

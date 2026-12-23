@@ -41,6 +41,8 @@
 
 ## 4. Escalation Rules
 - **Immediate (2 min):** Any P0 safety/SOS → call person, call **112** and nearest police station (`PILOT_DAY1.md:18` `[[FILL: station]]`) if danger exists, notify Founder immediately (`ADMIN_RUNBOOK.md:96-98`).
+- **SOS se alert nahi aata:** app ka SOS button kisi ko alert nahi karta; wo sirf **Call 112**, **Call FixKaro support**, **Share my location (WhatsApp / SMS)** deta hai. Emergency phone / WhatsApp se hi pata chalegi, isliye support number chalu rakho. Purana app build ab bhi Admin Safety/SOS screen par alert bana sakta hai.
+- **हिंदी:** ऐप का SOS किसी को अलर्ट नहीं करता। ग्राहक या वर्कर का फ़ोन आए तो पहले पूछें: क्या आप सुरक्षित हैं? खतरा हो तो **112** पर कॉल करने को कहें।
 - **24-hour SLA breach:** Any ticket/dispute open >24 hours escalates to the Founder (`ADMIN_RUNBOOK.md:93`).
 - **Stop-pilot triggers (`PILOT_DAY1.md:60-68`):** Any safety incident, >₹500 unexplained cash mismatch, double-charge, or leaked data/key → switch off bookings / enable maintenance mode immediately and escalate to Founder.
 

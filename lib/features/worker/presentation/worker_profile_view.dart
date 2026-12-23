@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/widgets/legal_consent.dart';
+import 'widgets/worker_emergency_sheet.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -746,7 +747,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             iconColor: FixKaroDesignSystem.errorRose,
             title: tr('worker.profile.emergency_sos_protocol'),
             subtitle: tr('worker.profile.instant_gps_transmission_to'),
-            onTap: () => _showSosInfoDialog(context),
+            onTap: () => showWorkerEmergencySheet(context),
           ),
           const Divider(height: 1),
           _buildMenuTile(
@@ -770,27 +771,6 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
               MaterialPageRoute(builder: (_) => const WorkerReviewsScreen()),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  void _showSosInfoDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.emergency_rounded, color: FixKaroDesignSystem.errorRose),
-            SizedBox(width: 8),
-            Text(tr('worker.profile.safety_emergency_sos')),
-          ],
-        ),
-        content: Text(
-          tr('worker.profile.in_any_unsafe_situation'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('worker.profile.understood'))),
         ],
       ),
     );

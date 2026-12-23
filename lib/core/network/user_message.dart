@@ -30,6 +30,7 @@ const _known = {
   'INVALID_BOOKING_STATE': 'err_booking_changed',
   'INVALID_STATUS_TRANSITION': 'err_booking_changed',
   'TERMINAL_JOB_STATE': 'err_booking_closed',
+  'REPLAYED_BOOKING_CLOSED': 'err_replayed_booking_closed',
   'DUPLICATE_REVIEW': 'err_already_reviewed',
   'DUPLICATE_CLAIM': 'err_already_claimed',
   'DUPLICATE_DISPUTE': 'err_already_reported',

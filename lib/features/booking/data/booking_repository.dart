@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/services/storage_service.dart';
 
 import '../../cart/domain/cart_item.dart';
 import '../../home/data/home_repository.dart';
@@ -578,12 +579,17 @@ class BookingRepository {
     final headers = idempotencyKey != null
         ? <String, String>{'X-Idempotency-Key': idempotencyKey}
         : null;
+    // A key sent before is a retry: the server may answer with the booking it made the first time,
+    // even if that booking was cancelled since (its stored answer still says CREATED)
+    final isRetry = idempotencyKey != null && _wasKeySent(idempotencyKey);
+    if (idempotencyKey != null) _rememberKeySent(idempotencyKey);
     final data = await client.post(
       ApiConfig.bookings,
       body: body,
       headers: headers,
     );
     final map = data as Map<String, dynamic>;
+    await _refuseClosedReplay(map, isRetry: isRetry, client: client);
     // From a browser the server only holds the request: nothing is booked until the phone app confirms it
     if (map['status'] == 'PENDING_APP_CONFIRM') {
       throw ApiException(code: 'PENDING_APP_CONFIRM', message: '${map['message'] ?? 'Confirm in the FixKaro app'}', statusCode: 202);
@@ -599,6 +605,69 @@ class BookingRepository {
       );
     } catch (_) {}
     return map;
+  }
+
+  /// Error code when a retried checkout got back a booking that is already cancelled or failed.
+  static const replayClosedCode = 'REPLAYED_BOOKING_CLOSED';
+
+  /// The status that means the booking will never happen. PAYMENT_FAILED is not one: the server still
+  /// accepts payment for it and can confirm it, so the app retries payment on the same booking instead of
+  /// making a second one (which could be charged twice).
+  static const closedStatuses = {'CANCELLED'};
+
+  /// Before paying again for a booking kept from a failed payment: refuses it when it was cancelled since.
+  /// If the status cannot be read (offline), carries on: the server refuses payment for a cancelled booking.
+  Future<void> ensureNotCancelled(String bookingId, {ApiClient? apiClient}) async {
+    Map<String, dynamic> current;
+    try {
+      current = await fetchBookingByIdFromApi(bookingId, apiClient: apiClient);
+    } catch (_) {
+      return;
+    }
+    final data = current['data'] is Map<String, dynamic> ? current['data'] as Map<String, dynamic> : current;
+    if (closedStatuses.contains(data['status']?.toString())) {
+      throw const ApiException(code: replayClosedCode, message: 'The unpaid booking was cancelled', statusCode: 409);
+    }
+  }
+
+  static const _sentKeysStorage = 'booking_idempotency_keys_sent';
+
+  bool _wasKeySent(String key) {
+    try {
+      return (FixKaroStorageService.instance.getString(_sentKeysStorage) ?? '').split(',').contains(key);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _rememberKeySent(String key) {
+    try {
+      final keys = (FixKaroStorageService.instance.getString(_sentKeysStorage) ?? '').split(',').where((k) => k.isNotEmpty).toList();
+      if (keys.contains(key) || key.contains(',')) return;
+      keys.add(key);
+      final kept = keys.length > 50 ? keys.sublist(keys.length - 50) : keys;
+      FixKaroStorageService.instance.setString(_sentKeysStorage, kept.join(','));
+    } catch (_) {}
+  }
+
+  /// Never report success for a booking that is cancelled or failed. On a retry the server's answer may be
+  /// an old stored one, so the booking's current status is read from the server first.
+  Future<void> _refuseClosedReplay(Map<String, dynamic> map, {required bool isRetry, required ApiClient client}) async {
+    final data = map['data'] is Map<String, dynamic> ? map['data'] as Map<String, dynamic> : map;
+    final id = data['id']?.toString() ?? '';
+    var status = data['status']?.toString();
+    if (isRetry && id.isNotEmpty && !closedStatuses.contains(status)) {
+      final current = await fetchBookingByIdFromApi(id, apiClient: client);
+      final currentData = current['data'] is Map<String, dynamic> ? current['data'] as Map<String, dynamic> : current;
+      status = currentData['status']?.toString() ?? status;
+    }
+    if (closedStatuses.contains(status)) {
+      throw ApiException(
+        code: replayClosedCode,
+        message: 'The booking made by the earlier attempt is $status',
+        statusCode: 409,
+      );
+    }
   }
 
   Future<Map<String, dynamic>> fetchBookingByIdFromApi(
