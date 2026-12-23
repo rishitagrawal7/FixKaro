@@ -21,6 +21,9 @@ It refuses to run where `deploy/staging/staging.env` already exists. The GitHub 
 the same but needs Actions billing.
 
 ## 1. Create the instance (console)
+**Preferred:** `scripts\cloud\lightsail_create.ps1` does sections 1 and the static IP and firewall for you
+(TODAY_FOUNDER_CHECKLIST.md step 2); then `<key.pem>` below is `$HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging`.
+By hand instead:
 Lightsail → Create instance → **Mumbai (ap-south-1)** → Linux → OS only → **Ubuntu 24.04 LTS** → plan with **at least
 2 GB RAM** → name `fixkaro-staging`. Then Networking → create and attach a **static IP**. Instance → Networking → IPv4
 firewall: **SSH 22 from your own IP only**, HTTP 80, HTTPS 443, nothing else.
