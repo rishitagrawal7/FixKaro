@@ -11,7 +11,7 @@ refuses them.
 
 ## Make a bundle (laptop, after every release build)
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours>
+powershell -ExecutionPolicy Bypass -File scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours> -ServerEnvChecked -ServerSshKey $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging -ExpectMode staging
 powershell -ExecutionPolicy Bypass -File scripts\release\make_release_bundle.ps1 -ApiBaseUrl https://staging-api.<domain>
 ```
 Result: `build\release-bundle\fixkaro-pilot-<version>-<date>\` plus a `.zip` of it:

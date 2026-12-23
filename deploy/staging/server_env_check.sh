@@ -59,11 +59,14 @@ else
   fail "deploy mode unknown (${mode_file} is missing, unreadable or neither pilot nor staging): re-run bootstrap_server.sh --mode, or run this as the deploy user"
 fi
 if [ -n "${NONCE}" ]; then
-  # The running backend must have started after the last edit, or it still holds the old values
-  started=""; cid="$(docker compose --env-file staging.env ps -q backend 2>/dev/null || true)"
-  [ -n "${cid}" ] && started="$(docker inspect -f '{{.State.StartedAt}}' "${cid}" 2>/dev/null || true)"
-  started_s="$(date -d "${started:-invalid}" +%s 2>/dev/null || echo 0)"
-  check "the backend is running and started after the last staging.env change" '[ "${started_s}" -gt 0 ] && [ "${started_s}" -ge "$(stat -c %Y staging.env)" ]'
+  # A container keeps the environment it was CREATED with (restart and reboot do not reread staging.env), so the
+  # running backend must have been created after the last edit
+  created=""; running=""; cid="$(docker compose --env-file staging.env ps -q backend 2>/dev/null || true)"
+  [ -n "${cid}" ] && created="$(docker inspect -f '{{.Created}}' "${cid}" 2>/dev/null || true)" \
+    && running="$(docker inspect -f '{{.State.Running}}' "${cid}" 2>/dev/null || true)"
+  created_s="$(date -d "${created:-invalid}" +%s 2>/dev/null || echo 0)"
+  check "the running backend was created after the last staging.env change (else: docker compose --env-file staging.env up -d --force-recreate backend)" \
+    '[ "${running}" = true ] && [ "${created_s}" -gt 0 ] && [ "${created_s}" -ge "$(stat -c %Y staging.env)" ]'
 fi
 echo
 if [ "${FAILED}" -gt 0 ]; then echo "SERVER ENV: ${FAILED} check(s) FAILED"; exit 1; fi

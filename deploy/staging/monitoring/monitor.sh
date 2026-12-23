@@ -123,8 +123,9 @@ c_restarts() {  # an event: alerts when the total restart count went up since th
   # shellcheck disable=SC2086
   counts="$(docker inspect -f '{{.RestartCount}}' ${ids} 2>/dev/null)" || { echo "fail restarts: docker inspect failed"; return; }
   total="$(printf '%s\n' "${counts}" | awk '{s+=$1} END {print s+0}')"
-  prev="$(cat "${STATE}/restarts" 2>/dev/null || echo "${total}")"; echo "${total}" > "${STATE}/restarts"
-  [ "${total}" -le "${prev}" ] && echo "ok restarts ${total}" || echo "fail containers restarted $(( total - prev )) time(s) in the last minute"
+  prev="$(cat "${STATE}/restarts" 2>/dev/null || echo "${total}")"
+  echo "${total}" > "${STATE}/restarts.new"   # becomes the baseline only once an alert about it was delivered
+  [ "${total}" -le "${prev}" ] && echo "ok restarts ${total}" || echo "fail containers restarted $(( total - prev )) time(s) since the last report"
 }
 c_cert() {  # checked hourly; the last result is reused in between
   local cache="${STATE}/cert"
@@ -157,18 +158,24 @@ for c in ${CHECKS}; do
   result="$("c_${c}")"; status="${result%% *}"; msg="${result#* }"
   f="${STATE}/check_${c}"; fails=0; alerted=0; last=0
   [ -f "${f}" ] && read -r fails alerted last < "${f}"
-  need="${FAIL_AFTER}"; [ "${c}" = restarts ] && need=1
+  event=false; case "${c}:${msg}" in restarts:"containers restarted"*) event=true;; esac
+  need="${FAIL_AFTER}"; [ "${event}" = true ] && need=1
+  [ "${event}" = true ] && alerted=0   # every new restart is reported
   if [ "${status}" = ok ]; then
     if [ "${alerted}" = 1 ] && ! notify "RECOVERED ${c}: ${msg}"; then echo "0 1 ${last}" > "${f}"   # not delivered: try again
     else echo "0 0 0" > "${f}"; fi
+    if [ "${c}" = restarts ] && [ -f "${STATE}/restarts.new" ]; then mv -f "${STATE}/restarts.new" "${STATE}/restarts"; fi
   else
     fails=$(( fails + 1 ))
     if [ "${fails}" -ge "${need}" ] && { [ "${alerted}" = 0 ] || [ $(( NOW - last )) -ge $(( REALERT_MINUTES * 60 )) ]; }; then
       prefix="FAILING"; [ "${alerted}" = 1 ] && prefix="STILL FAILING"
       # Marked as alerted only when delivered, so an unreachable channel is retried next minute
-      if notify "${prefix} ${c}: ${msg}"; then alerted=1; last="${NOW}"; fi
+      if notify "${prefix} ${c}: ${msg}"; then
+        alerted=1; last="${NOW}"
+        [ "${event}" = true ] && mv -f "${STATE}/restarts.new" "${STATE}/restarts"
+      fi
     fi
-    [ "${c}" = restarts ] && alerted=0   # an event, not a state: no recovery message
+    [ "${event}" = true ] && alerted=0   # an event, not a state: no recovery message
     echo "${fails} ${alerted} ${last}" > "${f}"
   fi
 done

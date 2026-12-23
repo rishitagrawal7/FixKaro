@@ -195,7 +195,8 @@ if ($ServerEnvFile) {
 }
 function Test-ServerEnvOverSsh {
   $name = 'server settings and secrets'
-  if (-not $ApiBaseUrl -or $ApiBaseUrl -notmatch '^https://([A-Za-z0-9.-]+)') { Write-Result FAIL $name 'needs a valid -ApiBaseUrl (the server is reached by that host name)'; return }
+  # The whole URL: no user@, path or query, so SSH and HTTPS cannot go to two different hosts
+  if (-not $ApiBaseUrl -or $ApiBaseUrl -notmatch '^https://([A-Za-z0-9][A-Za-z0-9.-]*)(:\d+)?/?$') { Write-Result FAIL $name 'needs -ApiBaseUrl as https://host (the server is reached by that host name)'; return }
   $apiHost = $Matches[1].ToLowerInvariant()
   if ($ServerUser -cnotmatch '^[a-z_][a-z0-9_-]{0,31}$') { Write-Result FAIL $name 'bad -ServerUser'; return }
   $ssh = Get-Command ssh -ErrorAction SilentlyContinue | Select-Object -First 1

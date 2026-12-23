@@ -46,6 +46,9 @@ if want smoke; then
   serve "${ROOT}/scripts/staging/selftest/fake_staging.mjs" --api-port 18811 --web-port 18812
   run bash "${ROOT}/scripts/staging/smoke.sh" --api http://127.0.0.1:18811 --web http://127.0.0.1:18812 --skip-tls
   expect 'smoke.sh: healthy fake but TLS skipped is INCOMPLETE (2), never PASSED' 2 --has 'SMOKE INCOMPLETE' --not 'SMOKE PASSED'
+  serve "${ROOT}/scripts/staging/selftest/fake_staging.mjs" --api-port 18813 --web-port 18814 --break cors
+  run bash "${ROOT}/scripts/staging/smoke.sh" --api http://127.0.0.1:18813 --web http://127.0.0.1:18814 --skip-tls
+  expect 'smoke.sh: each CORS failure has its own name' 1 --has 'FAIL  CORS wildcard' --not 'FAIL  CORS -'
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -60,6 +63,11 @@ if want image; then
   shim "${B}/ss" 'exit 1'
   run env PATH="${B}:${PATH}" bash "${ROOT}/deploy/staging/image_checks.sh" img proj
   expect 'image_checks: unusable ss is SKIPPED and not OK' 1 --has 'SKIPPED host port check' --not 'IMAGE CHECKS OK'
+  rm -f "${B}/ss"
+  if ! command -v ss >/dev/null; then
+    run env PATH="${B}:${PATH}" bash "${ROOT}/deploy/staging/image_checks.sh" img proj
+    expect 'image_checks: no ss on this PC is INCOMPLETE (2), not OK and not FAIL' 2 --has 'IMAGE CHECKS INCOMPLETE' --not 'IMAGE CHECKS OK'
+  fi
   shim "${B}/ss" 'exit 0'
   run env PATH="${B}:${PATH}" bash "${ROOT}/deploy/staging/image_checks.sh" img proj
   expect 'image_checks: healthy fake is OK (control)' 0 --has 'IMAGE CHECKS OK'
@@ -105,10 +113,10 @@ if want env; then
   done
   cp "${E}/good.env" "${E}/st/staging.env"; echo 'STAGING_DOMAIN=fixkaro-sim.in' >> "${E}/st/staging.env"
   nonce="$(printf 'a%.0s' $(seq 32))"
-  shim "${E}/bin/docker" 'case "$1" in compose) echo cid;; inspect) echo "${STARTED}";; esac'
-  run env PATH="${E}/bin:${PATH}" HOME="${E}/home" STARTED=2001-01-01T00:00:00Z bash "${E}/st/server_env_check.sh" --proof "${nonce}"
-  expect 'server_env_check: backend older than staging.env gives no proof' 1 --not 'SERVER-ENV-PROOF'
-  run env PATH="${E}/bin:${PATH}" HOME="${E}/home" STARTED=2099-01-01T00:00:00Z bash "${E}/st/server_env_check.sh" --proof "${nonce}"
+  shim "${E}/bin/docker" 'case "$*" in compose*) echo cid;; *Created*) echo "${CREATED}";; *Running*) echo true;; *StartedAt*) echo 2099-01-01T00:00:00Z;; esac'
+  run env PATH="${E}/bin:${PATH}" HOME="${E}/home" CREATED=2001-01-01T00:00:00Z bash "${E}/st/server_env_check.sh" --proof "${nonce}"
+  expect 'server_env_check: a restarted container created before the edit gives no proof' 1 --not 'SERVER-ENV-PROOF'
+  run env PATH="${E}/bin:${PATH}" HOME="${E}/home" CREATED=2099-01-01T00:00:00Z bash "${E}/st/server_env_check.sh" --proof "${nonce}"
   expect 'server_env_check: proof line carries the code, host and mode (control)' 0 --has "SERVER-ENV-PROOF v1 nonce=${nonce} api=staging-api.fixkaro-sim.in mode=staging"
   shim "${E}/bin/head" 'exit 1'
   run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
@@ -166,6 +174,9 @@ EOF
   git -C "${A}" checkout -q --detach origin/main; again
   expect 'deploy_update: HEAD on the target without proof is redeployed, not "already running"' 0 --has 'not proven' --not 'nothing to deploy'
   again; expect 'deploy_update: a recorded, running, healthy deploy is a no-op (control)' 0 --has 'nothing to deploy'
+  : > "${D}/fake/always_fails"; again
+  expect 'deploy_update: re-run with smoke failing stays 3, never "nothing to deploy"' 3 --has 'SMOKE IS NOT PASSING' --not 'nothing to deploy'
+  rm -f "${D}/fake/always_fails"
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -188,6 +199,15 @@ if want monitor; then
   : > "${M}/tries"; monrun; first="$(wc -l < "${M}/tries")"; monrun; second="$(wc -l < "${M}/tries")"
   { echo "first=${first} second=${second}"; cat "${M}/st2/check_health"; } > "${T}/out" 2>&1
   if [ "${first}" -gt 0 ] && [ "${second}" -gt "${first}" ] && grep -qE '^[0-9]+ 0 ' "${M}/st2/check_health"; then ok 'monitor: an alert that was not delivered is retried, not marked sent'; else bad 'monitor: undelivered alert marked as sent'; fi
+  shim "${M}/bin/curl" 'for a in "$@"; do [ "$a" = -K ] && { cat >/dev/null; printf "%s\n" "$*" >> "'"${M}"'/msgs"; cat "'"${M}"'/code"; exit 0; }; done; case "$*" in *health*) echo "{\"status\":\"ok\"}";; *ready*) echo "{\"database\":\"connected\"}";; esac'
+  shim "${M}/bin/docker" '[ -n "${DOCKER_DOWN:-}" ] && exit 1; case "$*" in "ps -a"*--format*) echo "fixkaro-staging-backend-1 running Up";; "ps -aq"*) echo c1;; inspect*) cat "'"${M}"'/restartcount";; esac'
+  rm -rf "${M}/st2" "${M}/msgs"; echo 200 > "${M}/code"; echo 0 > "${M}/restartcount"
+  for i in 1 2 3 4 5 6; do DOCKER_DOWN=1 monrun; done
+  grep -c 'docker did not answer' "${M}/msgs" > "${T}/out" 2>&1
+  if [ "$(grep -c 'FAILING restarts' "${M}/msgs")" -le 1 ]; then ok 'monitor: a docker outage alerts once, not every minute'; else bad 'monitor: docker outage floods alerts'; fi
+  rm -rf "${M}/st2" "${M}/msgs"; monrun; echo 2 > "${M}/restartcount"; echo 500 > "${M}/code"; monrun; echo 200 > "${M}/code"; : > "${M}/msgs"; monrun
+  cp "${M}/msgs" "${T}/out"
+  if grep -q 'restarted 2 time' "${M}/msgs"; then ok 'monitor: a restart seen while alerts could not be sent is reported later'; else bad 'monitor: restart alert lost'; fi
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -234,15 +254,20 @@ if want gonogo; then
 const cmd = process.argv[process.argv.length - 1]; const nonce = (cmd.match(/--proof ([0-9a-f]{32})/) || [])[1];
 const m = process.env.FAKE_SSH || 'good';
 if (m === 'down') process.exit(255);
+if (m === 'hang') { setTimeout(() => {}, 60000); return; }
 console.log('SERVER ENV OK');
 if (m !== 'noproof') console.log(`SERVER-ENV-PROOF v1 nonce=${m === 'stale' ? '0'.repeat(32) : nonce} api=${m === 'otherhost' ? 'staging-api.other.in' : 'staging-api.fixkaro-sim.in'} mode=${m === 'staging' ? 'staging' : 'pilot'} commit=abc1234`);
+if (m === 'twice') console.log(`SERVER-ENV-PROOF v1 nonce=${nonce} api=staging-api.fixkaro-sim.in mode=pilot commit=abc1234`);
+if (m === 'rcbad') process.exit(1);
 EOF
   printf '@echo off\r\nnode "%%~dp0ssh.js" %%*\r\n' > "${S}/ssh.cmd"
   proof() { run env PATH="${S}:${PATH}" FAKE_SSH="$1" powershell -NoProfile -ExecutionPolicy Bypass -File "$(win "${ROOT}/scripts/release/preflight_release.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -SkipNetwork -ServerEnvChecked "${@:2}"; }
-  for m in down noproof stale otherhost staging; do
-    proof "${m}"
+  for m in down noproof stale otherhost staging twice rcbad hang; do
+    proof "${m}" -SshTimeoutSeconds 8
     if grep -qF 'FAIL  server settings and secrets' "${T}/out" && [ "${RC}" != 0 ]; then ok "preflight proof: '${m}' server answer is refused"; else bad "preflight proof: '${m}' accepted"; fi
   done
+  run env PATH="${S}:${PATH}" powershell -NoProfile -ExecutionPolicy Bypass -File "$(win "${ROOT}/scripts/release/preflight_release.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in@evil.other.in -SkipNetwork -ServerEnvChecked
+  if grep -qF 'FAIL  server settings and secrets' "${T}/out"; then ok 'preflight proof: a URL with user@ is refused'; else bad 'preflight proof: user@ URL accepted'; fi
   proof good; if grep -qF 'PASS  server settings and secrets' "${T}/out"; then ok 'preflight proof: a fresh answer from the right host passes (control)'; else bad 'preflight proof: good answer refused'; fi
   printf 'NODE_ENV=production\nJWT_SECRET=zzNOTREALzz\n' > "${T}/full.env"
   run ps "$(win "${ROOT}/scripts/release/preflight_release.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -SkipNetwork -ServerEnvFile "$(win "${T}/full.env")"
@@ -321,6 +346,11 @@ if want evidence; then
   ev "${G}:${NOLEAKS}" -SkipFlutter
   expect 'evidence: a tree that changes during the run fails' 1 --has 'clean tree at the end' --not 'RESULT: PASS'
   rm -f "${V}/dirt.txt"
+  rm -rf "${V}/backend/node_modules"   # left by the backend case above: typecheck must not run here
+  git -C "${V}" commit -q --allow-empty -m second; echo y > "${V}/y.md"; git -C "${V}" add -A; git -C "${V}" commit -qm third
+  printf '@echo off\r\necho 1 commits scanned. 1>&2\r\nexit /b 0\r\n' > "${G}/gitleaks.cmd"
+  ev "${G}:${NOLEAKS}" -SkipFlutter
+  expect 'evidence: gitleaks scanning fewer commits than expected is INCOMPLETE' 2 --has 'INCOMPLETE secret scan' --not 'RESULT: PASS'
   run env PATH="${PATH}" powershell -NoProfile -ExecutionPolicy Bypass -File "$(win "${V}/scripts/ci/local_evidence.ps1")" -AllowedPaths '**' -ReportDir "$(win "${V}/inside")"
   expect 'evidence: -ReportDir inside the repo is refused before any check' 1 --has 'RESULT: FAIL' --not 'origin/main merged'
 fi
@@ -359,6 +389,8 @@ if want cloud; then
   expect 'destroy: instance still there is not success' 1 --has 'still exists' --not 'confirmed: the instance is gone'
   fresh; cloud lightsail_destroy.ps1 '' FAKE_X=1 -InstanceName fixkaro-tset -Apply
   expect 'destroy: a mistyped name with -Apply is not success' 1 --has 'nothing was deleted'
+  fresh; cloud budget_alert.ps1 '9012\n' FAKE_NO_EMPTY_LIST=1 -Email ops@fixkaro-sim.in -Apply
+  expect 'budget: an empty answer for "no budgets" still allows the first one' 0 --has 'created.'
   fresh; cloud budget_alert.ps1 '9012\n' FAKE_X=1 -Email ops@fixkaro-sim.in -Apply
   expect 'budget: create and verify (control)' 0 --has 'created.'
   cloud budget_alert.ps1 '' FAKE_X=1 -Email other@fixkaro-sim.in -AmountUsd 50 -Apply

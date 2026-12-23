@@ -211,6 +211,8 @@ get_env() { awk -v k="$1" 'index($0, k"=")==1 { print substr($0, length(k)+2); e
 is_placeholder() { case "$1" in ""|*CHANGE_ME*) return 0;; *) return 1;; esac; }
 set_env() {
   local key="$1" tmp
+  # An unchanged value leaves the file (and its time) alone: server_env_check.sh compares that time with the container
+  if grep -q "^${key}=" staging.env && [ "$(get_env "${key}")" = "${NEWVAL}" ]; then return 0; fi
   tmp="$(mktemp staging.env.XXXXXX)"
   K="${key}" NEWVAL="${NEWVAL}" awk 'BEGIN { k=ENVIRON["K"]; v=ENVIRON["NEWVAL"]; done=0 }
     index($0, k"=")==1 { if (!done) { print k"="v; done=1 }; next }
@@ -466,7 +468,7 @@ gn "restore test passed" '[ "${RESTORE_RESULT}" = passed ]'
 gn "monitoring installed" '[ "${MONITORING}" = ok ]'
 gn "Lightsail firewall confirmed" '[ -f "${STATE_DIR}/firewall_confirmed" ]'
 echo "Laptop next step (checks this server again over SSH; docs/pilot-ops/LAUNCH_DAY_RUNBOOK.md T-1):"
-echo "  powershell -ExecutionPolicy Bypass -File scripts\\release\\go_nogo.ps1 -ApiBaseUrl https://staging-api.${DOMAIN} -WebUrl https://staging.${DOMAIN} -AdminUrl https://staging-admin.${DOMAIN} -ServerEnvChecked -ExpectMode ${MODE} -ServerRestoreTested <date>"
+echo "  powershell -ExecutionPolicy Bypass -File scripts\\release\\go_nogo.ps1 -ApiBaseUrl https://staging-api.${DOMAIN} -WebUrl https://staging.${DOMAIN} -AdminUrl https://staging-admin.${DOMAIN} -ServerEnvChecked -ServerSshKey <your-ssh-key> -ExpectMode ${MODE} -ServerRestoreTested <date>"
 
 say "Summary"
 echo "Checkout:   ${APP_DIR} @ $(git -C "${APP_DIR}" rev-parse --short HEAD)"

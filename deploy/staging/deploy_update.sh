@@ -96,7 +96,12 @@ if [ "${NEW_COMMIT}" = "${PREV_COMMIT}" ]; then
   # run recorded this commit as deployed, its image is the one running, and it is healthy and ready now.
   if [ "$(rec NEW_COMMIT)" = "${NEW_COMMIT}" ] && [ "${LAST_RESULT}" = deployed ] && [ "$(rec DEPLOYED_IMAGE)" = "${PREV_IMAGE}" ] \
      && [ "$(container_health backend)" = healthy ] && ready_ok; then
-    ok "already running ${NEW_COMMIT:0:12}: nothing to deploy"
+    AGAIN_RC=0; timeout 600 bash "${APP_DIR}/scripts/staging/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-after.txt" 2>&1 || AGAIN_RC=$?
+    if [ "${AGAIN_RC}" -ne 0 ] || [ -z "$(smoke_skipped "${STATE_DIR}/smoke-after.txt")" ]; then
+      echo "ALREADY DEPLOYED ${NEW_COMMIT:0:12}, BUT SMOKE IS NOT PASSING (exit ${AGAIN_RC}): see ${STATE_DIR}/smoke-after.txt"
+      exit 3
+    fi
+    ok "already running ${NEW_COMMIT:0:12} and the smoke test passes: nothing to deploy"
     exit 0
   fi
   warn "the checkout is at ${NEW_COMMIT:0:12}, but that it is what runs is not proven: deploying it again"

@@ -63,6 +63,8 @@ function Invoke-AwsRead([string[]]$arguments, [switch]$Quiet) {
   if ($arguments.Count -lt 2 -or $arguments[1] -cnotmatch '^(get|describe)-') { throw "not a read-only command: $($arguments -join ' ')" }
   if (-not $Quiet) { Write-Host "  read : $(Format-AwsCommand $arguments)" -ForegroundColor DarkGray }
   $answer = Invoke-AwsJson $arguments 3
+  # No budget at all can be an empty answer (exit 0). Safe only here: creation is verified by reading it back
+  if ($null -eq $answer -and $arguments[1] -ceq 'describe-budgets') { return [pscustomobject]@{ Budgets = @() } }
   if ($null -eq $answer) { Stop-Cloud "aws answered nothing to '$($arguments[0]) $($arguments[1])': the current state is unknown" }
   $lists = @{ 'get-instances' = 'instances'; 'get-static-ips' = 'staticIps'; 'get-key-pairs' = 'keyPairs'; 'get-bundles' = 'bundles'
     'get-blueprints' = 'blueprints'; 'get-instance-port-states' = 'portStates'; 'get-instance-snapshots' = 'instanceSnapshots'; 'describe-budgets' = 'Budgets' }

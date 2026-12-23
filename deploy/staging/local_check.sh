@@ -130,7 +130,12 @@ if [ -n "${API_FAILS}" ]; then echo "FAIL: API smoke checks failed:"; echo "${AP
 echo "PASS  API smoke checks (web/TLS lines need Caddy and the web build: not judged here)"
 if [ "${IMAGE_CHECKS}" = true ]; then
   echo "== image and stack security checks"
-  bash ./image_checks.sh fixkaro-backend:localcheck "${PROJECT}" || { echo "FAIL: image checks (see FAIL lines above)"; exit 1; }
+  IMG_RC=0; bash ./image_checks.sh fixkaro-backend:localcheck "${PROJECT}" || IMG_RC=$?
+  case "${IMG_RC}" in
+    0) ;;
+    2) echo "LOCAL CHECK INCOMPLETE: build, migrations, /health and /ready passed; one image check was SKIPPED"; exit 2;;
+    *) echo "FAIL: image checks (see FAIL lines above)"; exit 1;;
+  esac
 fi
 if [ "${KEEP}" = true ]; then
   echo "Left running. Remove with: cd deploy/staging && ${DC[*]} down -v && rm -rf staging.env ${WORK}"

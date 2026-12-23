@@ -5,7 +5,7 @@
 set -uo pipefail
 set +x
 IMAGE="${1:?image}"; PROJECT="${2:?compose project}"
-FAILED=0
+FAILED=0; SKIPPED=0
 pass() { printf 'PASS  %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; FAILED=$((FAILED+1)); }
 in_image() { docker run --rm --entrypoint sh "${IMAGE}" -c "$1"; }            # as the image's own user
@@ -53,10 +53,12 @@ if [ -z "${rd}" ]; then fail "redis container of ${PROJECT} not found"
 elif ! rd_ports="$(docker port "${rd}")"; then fail "redis ports could not be read"
 elif [ -n "${rd_ports}" ]; then fail "redis publishes a port to the host"
 else pass "redis has no published port"; fi
-if ! command -v ss >/dev/null || ! listening="$(ss -ltn 2>/dev/null)"; then fail "SKIPPED host port check: 'ss' is not available"
+if ! command -v ss >/dev/null; then SKIPPED=1; printf 'SKIP  host port check: no ss on this system (run it on Linux)\n'
+elif ! listening="$(ss -ltn 2>/dev/null)"; then fail "SKIPPED host port check: 'ss' failed"
 elif echo "${listening}" | awk '{print $4}' | grep -qE '(^|:)(5432|6379)$'; then fail "something listens on 5432/6379 on the host"
 else pass "nothing listens on 5432/6379 on the host"; fi
 
 echo
-[ "${FAILED}" -eq 0 ] && { echo "IMAGE CHECKS OK"; exit 0; }
-echo "IMAGE CHECKS: ${FAILED} failed"; exit 1
+[ "${FAILED}" -gt 0 ] && { echo "IMAGE CHECKS: ${FAILED} failed"; exit 1; }
+[ "${SKIPPED}" -gt 0 ] && { echo "IMAGE CHECKS INCOMPLETE: nothing failed, the host port check was skipped"; exit 2; }
+echo "IMAGE CHECKS OK"; exit 0

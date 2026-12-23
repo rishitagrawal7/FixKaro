@@ -30,16 +30,17 @@ docker run --rm hello-world
   - DNS: three A records to the static IP: `staging`, `staging-admin`, `staging-api`.
   - *Storage* → *Create bucket* (Mumbai, $1) → *Permissions* → *Create access key*.
 - [ ] **5. Razorpay test keys.** dashboard.razorpay.com → switch to **Test mode** → *Account & Settings* → *API keys*.
-- [ ] **6. Staging deploy** — **[go_nogo]** (needed for `-ApiBaseUrl`). (server):
-```bash
-git clone https://github.com/rishitagrawal7/FixKaro.git ~/fixkaro && cd ~/fixkaro && git checkout <release-tag>
-cd deploy/staging && cp staging.env.example staging.env && cp backup.env.example backup.env
-nano staging.env    # every CHANGE_ME, including DATA_ENCRYPTION_KEY from step 1
-nano backup.env && chmod 600 staging.env backup.env
-docker compose --env-file staging.env up -d --build
-curl -fsS https://staging-api.<your-domain>/ready
+- [ ] **6. Staging deploy** — **[go_nogo]** (needed for `-ApiBaseUrl`). Use the bootstrap script (it writes `staging.env` and
+  `backup.env`, generates the secrets on the server and records the deploy mode that step 18 checks). From your PC:
+```powershell
+scp -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging deploy\staging\bootstrap_server.sh ubuntu@<static-ip>:~
+ssh -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging ubuntu@<static-ip>
 ```
-  Then the web apps (PC), the super admin and the pincodes: runbook steps 8, 10, 11 and the webhook in 12.
+```bash
+bash bootstrap_server.sh --domain <your-domain> --email <your-email> --mode staging    # --mode pilot for real users
+```
+  Its prompts and what to expect: `pilot-ops/TODAY_FOUNDER_CHECKLIST.md` step 5. Then the web apps (PC), the super admin
+  and the pincodes: runbook steps 8, 10, 11 and the webhook in 12.
 - [ ] **7. Restore test** — **[go_nogo]** (`-ServerRestoreTested`, at most 7 days old). (server):
 ```bash
 cd ~/fixkaro/deploy/staging && ./backup.sh && ./restore-test.sh    # must end with RESTORE TEST PASSED
@@ -78,7 +79,8 @@ powershell -ExecutionPolicy Bypass -File scripts\release\make_keystore.ps1 -Writ
 ## 6. Go or no-go
 - [ ] **18. Run it** — **[go_nogo]**. On your PC. The server's settings are checked **live over SSH** by the script itself:
   it runs `deploy/staging/server_env_check.sh` on the server with a one-time code. No `staging.env` is copied to the PC.
-  Once: let SSH know the server by its API name and load your key (so it does not stop to ask):
+  Once: connect by hand using the server's API name, so SSH records its host key (answer `yes` after checking it). If your
+  key has a passphrase, ssh asks for it here and again during step 18 (type it within 3 minutes):
 ```powershell
 ssh -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging ubuntu@staging-api.<your-domain> "bash fixkaro/deploy/staging/server_env_check.sh"
 ```

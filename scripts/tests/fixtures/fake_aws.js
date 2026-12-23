@@ -27,6 +27,7 @@ if(cmd==='create-instance-snapshot'){st.snaps.push({name:opt('--instance-snapsho
 if(cmd==='get-instance-snapshots') out({instanceSnapshots:st.snaps});
 if(cmd==='delete-instance'){st.instances=st.instances.filter(i=>i.name!==opt('--instance-name'));out({});}
 if(cmd==='release-static-ip'){st.ips=st.ips.filter(i=>i.name!==opt('--static-ip-name'));out({});}
+if(cmd==='describe-budgets'&&process.env.FAKE_NO_EMPTY_LIST&&!st.budgets.length) process.exit(0);
 if(cmd==='describe-budgets') out({Budgets:st.budgets});
 if(cmd==='describe-notifications-for-budget') out({Notifications:(st.notes||[]).map(n=>n.Notification)});
 if(cmd==='describe-subscribers-for-notification'){const q=Object.fromEntries(opt('--notification').split(',').map(x=>x.split('=')));const n=(st.notes||[]).find(n=>n.Notification.NotificationType===q.NotificationType&&n.Notification.Threshold===+q.Threshold);out({Subscribers:n?n.Subscribers:[]});}
