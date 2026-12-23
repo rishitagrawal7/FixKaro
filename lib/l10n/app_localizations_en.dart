@@ -249,13 +249,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sosAlert => 'SOS Alert';
 
   @override
-  String get sosConfirmBody =>
-      'This will alert FixKaro admin and your emergency contact immediately.';
-
-  @override
-  String get sendSos => 'Send SOS';
-
-  @override
   String get callSupport => 'Call Support';
 
   @override

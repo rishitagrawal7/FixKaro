@@ -191,7 +191,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
       }
       if (mounted && res != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('booking_tracking.no_show_recorded'))),
+          SnackBar(content: Text(tr(BookingRepository.noShowMessageKey(res)))),
         );
         _loadTracking();
       }

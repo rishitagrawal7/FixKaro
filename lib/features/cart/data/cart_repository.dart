@@ -183,6 +183,7 @@ class CartRepository {
   }
 
   static const String _checkoutKeyStorage = 'fixkaro_checkout_key';
+  static int _checkoutKeySeq = 0;
 
   /// PJ-17: one booking key per checkout (same items, address and slot), kept on the phone until the
   /// booking succeeds. A retry after a 2G timeout, or after the app was killed mid-request, sends the
@@ -195,7 +196,8 @@ class CartRepository {
         if (i > 0 && saved.substring(i + 1) == fingerprint) return saved.substring(0, i);
       }
     } catch (_) {}
-    final key = 'idemp_cart_${DateTime.now().microsecondsSinceEpoch}_${fingerprint.hashCode.toUnsigned(32)}';
+    // The counter keeps two keys made in the same clock tick apart (Windows and some phones tick coarsely)
+    final key = 'idemp_cart_${DateTime.now().microsecondsSinceEpoch}_${++_checkoutKeySeq}_${fingerprint.hashCode.toUnsigned(32)}';
     try {
       FixKaroStorageService.instance.setString(_checkoutKeyStorage, '$key|$fingerprint');
     } catch (_) {}

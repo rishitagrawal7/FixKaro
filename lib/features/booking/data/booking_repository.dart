@@ -1093,6 +1093,12 @@ class BookingRepository {
   /// Why the last no-show report was refused, for the customer; null when it went through.
   String? lastNoShowError;
 
+  /// What to tell the customer after a no-show report: the server tries one reassignment and says
+  /// whether it found someone (`reassigned`).
+  static String noShowMessageKey(Map<String, dynamic> res) => res['reassigned'] == true
+      ? 'booking_tracking.no_show_recorded'
+      : 'booking_tracking.no_show_not_reassigned';
+
   Future<Map<String, dynamic>?> reportWorkerNoShowOnBackend(String bookingId) async {
     lastNoShowError = null;
     try {
