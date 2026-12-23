@@ -292,6 +292,12 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         _bookingIdempotencyKey = idempotencyKey = _generateIdempotencyKey();
       }
 
+      // A booking kept from a failed payment may have been cancelled since: never pay for it again
+      final kept = _unpaidBooking;
+      if (kept != null) {
+        final keptData = kept['data'] as Map<String, dynamic>? ?? kept;
+        await _repository.ensureNotCancelled('${keptData['id']}');
+      }
       final responseMap = _unpaidBooking ?? await _repository.createBookingFromApi(
         items: items,
         addressId: addressId,
@@ -402,6 +408,19 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         );
       }
     } catch (e) {
+      // The earlier attempt's booking is cancelled or failed: say so; the next tap makes a new one
+      if (e is ApiException && e.code == BookingRepository.replayClosedCode) {
+        _bookingIdempotencyKey = null;
+        _unpaidBooking = null;
+        if (mounted) {
+          setState(() => _isSubmitting = false);
+          scaffoldMessenger.showSnackBar(SnackBar(
+            key: const Key('booking_replay_closed'),
+            content: Text(userMessage(e)),
+          ));
+        }
+        return;
+      }
       // In tests, fall back to a local booking.
       final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
           WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');

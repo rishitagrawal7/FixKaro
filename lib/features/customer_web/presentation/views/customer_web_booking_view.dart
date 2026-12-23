@@ -611,7 +611,11 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       }
       BookingModel confirmedBooking;
       try {
-        if (_unpaidBooking != null) throw const _AlreadyBooked();
+        if (_unpaidBooking != null) {
+          // Kept from a failed payment: refuse it if it was cancelled since
+          await _bookingRepository.ensureNotCancelled(_unpaidBooking!.id);
+          throw const _AlreadyBooked();
+        }
         final scheduledStart = _isCustomSlot && _customSlotDateTime != null
             ? _customSlotDateTime! // custom slot already has the exact hour:minute
             : _applyTimeSlotToDate(bookingDate, _selectedTimeSlot);
@@ -645,6 +649,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       } on _AlreadyBooked {
         confirmedBooking = _unpaidBooking!;
       } catch (err) {
+        // The earlier attempt's booking is cancelled or failed: the next tap makes a new one
+        if (err is ApiException && err.code == BookingRepository.replayClosedCode) {
+          _idempotencyKey = null;
+          _unpaidBooking = null;
+          rethrow;
+        }
         final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
             WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
         if (isFlutterTest) {
