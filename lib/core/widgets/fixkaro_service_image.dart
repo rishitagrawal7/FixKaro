@@ -412,11 +412,15 @@ class FixKaroServiceImage extends StatelessWidget {
         !customImageUrl!.contains('assets.fixkaro.com');
 
     if (isCustomUrlValid) {
+      // Decode at the shown size, not the full photo: a big photo in a small tile costs ~10 MB on a low-end phone
+      final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+      final w = width;
       imageWidget = Image.network(
         customImageUrl!,
         width: width,
         height: height,
         fit: fit,
+        cacheWidth: (w != null && w.isFinite && w > 0) ? (w * dpr).round() : null,
         errorBuilder: (context, error, stackTrace) => Image.asset(
           assetCandidate,
           width: width,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/widgets/legal_consent.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../../core/widgets/fixkaro_logo.dart';
@@ -169,6 +170,8 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
                             color: FixKaroTheme.mutedText,
                           ),
                     ),
+                    // PV-03: the privacy policy and terms, readable before signing in
+                    const LegalLinks(),
                     if (kDebugMode) ...[
                       const SizedBox(height: 8),
                       Text(

@@ -1,6 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- The QR scanner plugin adds the camera permission to every app; the professional app has no QR login. -->
+    <!-- The QR scanner plugin adds the camera permission to every app; the professional app has no QR login.
+         ID and job photos use the system camera through image_picker, which needs no camera permission. -->
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
     <uses-feature android:name="android.hardware.camera" tools:node="remove" />
+    <!-- Worker only: live location while on the way to a job keeps working with the screen off
+         (geolocator's foreground service, with its notification; Android 14+ needs the typed permission). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
 </manifest>

@@ -9,7 +9,9 @@ import '../../../core/widgets/fixkaro_logo.dart';
 import '../data/worker_repository.dart';
 import '../services/worker_connectivity_service.dart';
 import '../services/worker_location_service.dart';
+import '../services/worker_job_poller.dart';
 import '../services/worker_offline_sync_service.dart';
+import 'worker_task_details_screen.dart';
 import 'widgets/worker_permission_dialog.dart';
 import 'worker_activity_view.dart';
 import 'worker_dashboard_view.dart';
@@ -26,25 +28,75 @@ class WorkerMainNavigation extends StatefulWidget {
   State<WorkerMainNavigation> createState() => _WorkerMainNavigationState();
 }
 
-class _WorkerMainNavigationState extends State<WorkerMainNavigation> {
+class _WorkerMainNavigationState extends State<WorkerMainNavigation> with WidgetsBindingObserver {
   int _currentIndex = 0;
   final WorkerRepository _repository = WorkerRepository.instance;
   bool _isSosSubmitting = false;
 
+  /// PJ-01 / PJ-03: new offers, cancels, moves and reschedules reach the worker without push
+  late final WorkerJobPoller _poller = WorkerJobPoller(
+    readTasks: () => _repository.tasksNotifier.value,
+    refresh: _repository.refreshTasksFromBackend,
+    shouldPoll: () => _repository.isLoggedInNotifier.value && _repository.profileNotifier.value.isOnline,
+    onChanges: _showJobChanges,
+  );
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _repository.isLoggedInNotifier.addListener(_onSessionChanged);
     if (_repository.isLoggedInNotifier.value) {
       _repository.refreshProfileFromBackend();
       _repository.refreshTasksFromBackend();
     }
+    _poller.start();
   }
 
   @override
   void dispose() {
+    _poller.stop();
+    WidgetsBinding.instance.removeObserver(this);
     _repository.isLoggedInNotifier.removeListener(_onSessionChanged);
     super.dispose();
+  }
+
+  /// Poll only while the app is in front; look at once when it comes back
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _poller.start();
+      _poller.tick();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      _poller.stop();
+    }
+  }
+
+  void _showJobChanges(List<WorkerJobChange> changes) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    for (final c in changes) {
+      final ref = c.task.taskNumber.isNotEmpty ? c.task.taskNumber : c.task.title;
+      final text = switch (c.kind) {
+        WorkerJobChangeKind.newOffer => FixKaroLocalization.tr('worker.poll.new_job', {'ref': ref}),
+        WorkerJobChangeKind.removed => FixKaroLocalization.tr('worker.poll.job_removed', {'ref': ref}),
+        WorkerJobChangeKind.rescheduled => FixKaroLocalization.tr('worker.poll.job_rescheduled', {'ref': ref}),
+      };
+      messenger.showSnackBar(SnackBar(
+        key: Key('worker_poll_${c.kind.name}'),
+        content: Text(text),
+        duration: const Duration(seconds: 6),
+        behavior: SnackBarBehavior.floating,
+        action: c.kind == WorkerJobChangeKind.removed
+            ? null
+            : SnackBarAction(
+                label: FixKaroLocalization.tr('worker.fcm_service.view'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => WorkerTaskDetailsScreen(taskId: c.task.id)),
+                ),
+              ),
+      ));
+    }
   }
 
   /// Signed out or the session expired: back to sign-in

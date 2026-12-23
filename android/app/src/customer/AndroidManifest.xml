@@ -1,4 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Customer app only: scans the QR that signs the customer in on a computer. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The customer app never tracks location in the background: drop geolocator's foreground service. -->
+    <application>
+        <service
+            android:name="com.baseflow.geolocator.GeolocatorLocationService"
+            tools:node="remove" />
+    </application>
 </manifest>

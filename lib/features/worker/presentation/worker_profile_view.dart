@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/widgets/legal_consent.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -117,7 +118,10 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
 
                   // Section 5: Support & Safety
                   _buildSupportSafetySection(context),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 12),
+                  // PV-03: privacy policy and terms in settings
+                  const LegalLinks(),
+                  const SizedBox(height: 12),
 
                   // Logout
                   OutlinedButton.icon(

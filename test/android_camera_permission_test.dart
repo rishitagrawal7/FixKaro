@@ -16,7 +16,9 @@ void main() {
   test('the customer app asks for the camera and does not remove it', () {
     final text = manifest('customer');
     expect(text.contains('<uses-permission android:name="$camera" />'), isTrue);
-    expect(text.contains('tools:node="remove"'), isFalse);
+    // The customer manifest removes geolocator's background service, but never the camera
+    expect(RegExp('android:name="$camera"\\s+tools:node="remove"').hasMatch(text), isFalse);
+    expect(RegExp('android.hardware.camera"\\s+tools:node="remove"').hasMatch(text), isFalse);
   });
 
   for (final flavor in ['worker', 'admin']) {

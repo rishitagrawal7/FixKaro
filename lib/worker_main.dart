@@ -19,6 +19,7 @@ import 'core/services/storage_service.dart';
 import 'dart:ui' show PlatformDispatcher;
 import 'core/services/app_config_service.dart';
 import 'core/services/crash_reporting_service.dart';
+import 'core/services/startup_guard.dart';
 import 'core/services/firebase_crash_reporting.dart';
 import 'features/worker/services/worker_connectivity_service.dart';
 import 'features/worker/services/worker_fcm_service.dart';
@@ -26,8 +27,13 @@ import 'features/worker/services/worker_startup.dart';
 import 'features/worker/services/worker_language_voice_service.dart';
 
 Future<void> main() async {
+  configureReleaseLogging();
   FixKaroLocalization.addStrings(workerStrings);
   WidgetsFlutterBinding.ensureInitialized();
+  await runGuardedStartup(_startWorkerApp, appName: 'FixKaro Worker');
+}
+
+Future<void> _startWorkerApp() async {
   await FixKaroStorageService.instance.init();
   // Loads the saved language so the first frame already shows it
   WorkerLanguageVoiceService.instance;

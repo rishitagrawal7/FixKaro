@@ -1,11 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Every app (each flavor adds or removes its own; see docs/pilot-ops/FLUTTER_RELEASE_READINESS.md):
+         INTERNET: the FixKaro API. ACCESS_NETWORK_STATE: offline banners and the worker sync queue.
+         FINE/COARSE_LOCATION: customer address pin on the map; worker live location while on the way.
+         POST_NOTIFICATIONS: Android 13+ push (new jobs, booking updates).
+         WAKE_LOCK is added by firebase_messaging itself. The foreground-service permissions are
+         worker-only (src/worker). -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
-    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
@@ -13,6 +16,7 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:networkSecurityConfig="@xml/network_security_config">
 
         <!-- Google Maps API Key (Configured via build environment or manifest override) -->
@@ -46,13 +50,6 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- Geolocator Foreground Service for Android 14+ (API 34/35) Location Telemetry -->
-        <service
-            android:name="com.baseflow.geolocator.GeolocatorLocationService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="location" />
-
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

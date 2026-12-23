@@ -1096,6 +1096,7 @@ const customerStrings = <String, Map<String, String>>{
     'service_content.fmt_faq_2': '{faq}',
     'rewards_wallet.fmt_amount_totalrewardrupees': '₹{totalRewardRupees}',
     'rewards_wallet.fmt_amount_amountrupees': '₹{amountRupees}',
+    'active_booking_tracking.cash_waiting_confirm': 'You told us you paid ₹{totalPrice} in cash. Waiting for the professional to confirm it.',
   },
   'hi': {
     'active_booking_tracking.accuracy': 'सटीकता: ±{meters} मी',
@@ -2190,5 +2191,6 @@ const customerStrings = <String, Map<String, String>>{
     'service_content.fmt_faq_2': '{faq}',
     'rewards_wallet.fmt_amount_totalrewardrupees': '₹{totalRewardRupees}',
     'rewards_wallet.fmt_amount_amountrupees': '₹{amountRupees}',
+    'active_booking_tracking.cash_waiting_confirm': 'आपने बताया कि आपने ₹{totalPrice} नकद दिए। प्रोफेशनल की पुष्टि का इंतज़ार है।',
   },
 };

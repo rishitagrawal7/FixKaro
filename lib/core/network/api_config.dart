@@ -3,10 +3,39 @@ import 'package:flutter/foundation.dart';
 class ApiConfig {
   ApiConfig._();
 
+  static const String productionBaseUrl = 'https://api.fixkaro.in';
+
+  /// A phone release build may only talk to a public HTTPS server: never localhost, an emulator
+  /// address or a private LAN address, and never plain http (the release network config blocks
+  /// cleartext anyway, so such a build could not sign anyone in).
+  static bool isSafeReleaseBaseUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return false;
+    final h = uri.host.toLowerCase();
+    if (h == 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h == '10.0.2.2') return false;
+    final ip = RegExp(r'^(\d+)\.(\d+)\.(\d+)\.(\d+)$').firstMatch(h);
+    if (ip != null) {
+      final a = int.parse(ip.group(1)!), b = int.parse(ip.group(2)!);
+      if (a == 127 || a == 10 || a == 0 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31) || (a == 169 && b == 254)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// The API_BASE_URL override, if this build may use it. In a phone release build an unsafe override
+  /// is ignored and the production server is used.
+  static String? usableOverride(String override, {required bool isRelease, required bool isWeb}) {
+    if (override.isEmpty) return null;
+    if (isRelease && !isWeb && !isSafeReleaseBaseUrl(override)) return null;
+    return override;
+  }
+
   static String get baseUrl {
     const override = String.fromEnvironment('API_BASE_URL');
-    if (override.isNotEmpty) {
-      return override;
+    final usable = usableOverride(override, isRelease: kReleaseMode, isWeb: kIsWeb);
+    if (usable != null) {
+      return usable;
     }
     if (kIsWeb) {
       try {
@@ -18,7 +47,7 @@ class ApiConfig {
       return 'https://api.fixkaro.in';
     }
     if (kReleaseMode) {
-      return 'https://api.fixkaro.in';
+      return productionBaseUrl;
     }
     // For Android development with 'adb reverse tcp:3000 tcp:3000', localhost:3000 connects directly
     // to the development host. 10.0.2.2 is reserved specifically for the Android emulator without adb reverse.

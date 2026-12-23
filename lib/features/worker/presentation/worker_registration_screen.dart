@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/widgets/legal_consent.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../../core/network/api_client.dart';
@@ -393,6 +394,8 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
                       : Text(tr('worker.registration.complete_registration')),
                 ),
               ),
+              // PV-03: what is collected and why, before registering
+              const LegalLinks(),
               const SizedBox(height: 24),
             ],
           ),

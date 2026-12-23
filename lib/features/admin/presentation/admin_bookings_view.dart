@@ -350,8 +350,17 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                             _handleAdminAdjustPrice(bookingId, ref, totalPaise);
                           },
                         ),
-                        if (paymentStatus != 'CAPTURED')
+                        // PJ-09: a cash booking has no online payment row, so "Mark Paid" would fake a success.
+                        // Cash is confirmed by the worker (or in Cash Collection), not here.
+                        if (payments.isEmpty)
+                          const Text(
+                            'Cash booking: confirm cash in Cash Collection',
+                            key: Key('admin_mark_paid_cash_hint'),
+                            style: TextStyle(fontSize: 12, color: Colors.white70),
+                          ),
+                        if (payments.isNotEmpty && paymentStatus != 'CAPTURED')
                           OutlinedButton.icon(
+                            key: const Key('admin_mark_paid'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: FixKaroDesignSystem.successGreen,
                               side: const BorderSide(color: FixKaroDesignSystem.successGreen),

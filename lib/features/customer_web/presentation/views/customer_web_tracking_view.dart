@@ -888,9 +888,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                       ),
                     ),
                     if (statusEnum == BookingStatus.serviceCompleted) ...[
-                      if (booking.paymentStatus != 'Paid Online' &&
-                          booking.paymentStatus != 'Settled in Cash' &&
-                          booking.paymentStatus != 'Paid via Cash') ...[
+                      if (!booking.isPaymentSettled) ...[
                         ElevatedButton.icon(
                           onPressed: () => payOnlineForBooking(
                             context,

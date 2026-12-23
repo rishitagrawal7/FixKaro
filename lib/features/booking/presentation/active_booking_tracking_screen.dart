@@ -811,9 +811,23 @@ class _ActiveBookingTrackingScreenState
                       // Post-Service Settlement Section (UPI QR & Cash Settlement)
                       if (statusEnum == BookingStatus.serviceCompleted ||
                           statusEnum == BookingStatus.serviceStarted) ...[
-                        if (booking.paymentStatus != 'Paid Online' &&
-                            booking.paymentStatus != 'Settled in Cash' &&
-                            booking.paymentStatus != 'Paid via Cash') ...[
+                        if (!booking.isPaymentSettled && _cashRecorder.hasRecorded(booking.id)) ...[
+                          // The customer said they paid cash: wait for the professional, never ask again
+                          FixKaroSectionCard(
+                            key: const Key('tracking_cash_waiting'),
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.hourglass_top_rounded, color: FixKaroTheme.softFawn, size: 22),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(tr('active_booking_tracking.cash_waiting_confirm', {'totalPrice': booking.totalPrice.toStringAsFixed(2)})),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: FixKaroDesignSystem.spacingLg),
+                        ] else if (!booking.isPaymentSettled) ...[
                           FixKaroSectionCard(
                             padding: const EdgeInsets.all(16),
                             child: Column(
