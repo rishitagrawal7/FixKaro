@@ -21,6 +21,17 @@ Branch `flutter-release-readiness`, from main `ef74711`. CI did not run (GitHub 
 | PJ-43 | FIXED | A disclosure explains why location is used and when, before the system location prompt. It is asked once, and "Not now" means no tracking. | `worker_location_service.dart:357` |
 | PJ-24 | NOT-DONE (founder) | The legal text is still marked as a draft. | – |
 
+## 1b. Privacy items for Agent 1 (docs/pilot-ops/PRIVACY_DATAFLOW_AUDIT.md)
+
+| ID | Status | What changed | Where |
+|---|---|---|---|
+| PV-03 | FIXED (app side) | Privacy and terms links on worker login, registration and profile, and on the customer checkout sign-in. The customer settings screen already had them. The consent checkbox before ID upload is under PJ-23. | `core/widgets/legal_consent.dart` (`LegalLinks`) |
+| PV-04 | FIXED | A reason dialog comes before the notification prompt (both apps) and before the customer location prompt; the worker location disclosure is PJ-43. "Not now" means no system prompt. The customer app no longer asks for notifications before sign-in. | `legal_consent.dart` (`explainPermission`), both FCM services, `location_service_platform.dart`, `main.dart` |
+| PV-08 | PARTIAL | Customer sign-up (OTP and Truecaller) needs "I am 18 or older" ticked, on both sign-in screens. It is kept on the phone. The server check and storing it are Agent 2. Workers already give a date of birth, which is checked on the phone. | `customer_login_screen.dart`, `customer_auth_gate.dart` |
+| PV-10 | FIXED | Customer login links open the in-app text instead of https://fixkaro.in/privacy and /terms, which are not served. | `customer_login_screen.dart` |
+| PV-20 / PV-21 | FIXED | The release build is HTTPS only (R1). There is no location foreground service in customer or admin (R7). | Android manifests |
+| PV-13, PV-23, PV-24 | NOT-DONE | Grievance Officer contact (needs the founder's details), the Unsplash fallback image, and iOS usage strings. | – |
+
 ## 2. Release-build findings
 
 | # | Finding | Status | Fix / where |

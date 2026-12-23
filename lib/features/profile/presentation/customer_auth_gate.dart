@@ -9,6 +9,7 @@ import '../data/profile_repository.dart';
 import 'customer_login_screen.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/network/user_message.dart';
+import '../../../core/widgets/legal_consent.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DEV BYPASS — Only active in debug builds.
@@ -54,6 +55,8 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
 
   bool _otpSent = false;
   bool _isSubmitting = false;
+  // PV-08: "I am 18 or older" before sign-up (remembered once given)
+  bool _age = AgeDeclaration.declared;
   String? _errorMessage;
   int _resendCooldown = 0;
   Timer? _timer;
@@ -254,11 +257,17 @@ class _CustomerAuthSheetState extends State<CustomerAuthSheet> {
                 style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13),
               ),
             ],
+            if (!_otpSent) ...[
+              const SizedBox(height: 12),
+              AgeDeclarationTile(value: _age, onChanged: (v) => setState(() => _age = v)),
+              const LegalLinks(),
+            ],
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: _isSubmitting ? null : (_otpSent ? _handleVerifyOtp : _handleRequestOtp),
+                key: const Key('auth_gate_submit'),
+                onPressed: (_isSubmitting || (!_otpSent && !_age)) ? null : (_otpSent ? _handleVerifyOtp : _handleRequestOtp),
                 child: _isSubmitting
                     ? const SizedBox(
                         height: 20,

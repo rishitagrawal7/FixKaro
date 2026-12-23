@@ -20,7 +20,6 @@ import 'core/services/feature_flag_service.dart';
 import 'core/services/storage_service.dart';
 import 'features/profile/data/profile_repository.dart';
 import 'features/profile/presentation/customer_auth_gate.dart' show kDevBypassAuth;
-import 'features/profile/services/customer_fcm_service.dart';
 import 'firebase_options.dart';
 import 'worker_main.dart' as worker;
 import 'core/services/pricing_config_service.dart';
@@ -71,7 +70,7 @@ Future<void> _startCustomerApp() async {
     // Missing google-services / Firebase config: the app still starts, without push and crash reports
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform).timeout(const Duration(seconds: 8));
     FirebaseCrashReporting.enable();
-    CustomerFcmService.instance.initialize();
+    // Push is set up after sign-in (ProfileRepository.onLoginSuccess): no notification prompt before login (PV-04)
   } catch (e) {
     debugPrint('Firebase init error: $e');
   }
