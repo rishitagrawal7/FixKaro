@@ -162,6 +162,17 @@ class TruecallerRejected extends TruecallerLoginOutcome {
   const TruecallerRejected();
 }
 
+/// Truecaller did not answer our server in time (HTTP 503 TRUECALLER_UNAVAILABLE). Not a refusal:
+/// the person can try again after [retryAfterSeconds] or use OTP.
+class TruecallerUnavailable extends TruecallerLoginOutcome {
+  const TruecallerUnavailable({this.retryAfterSeconds});
+
+  /// From the server's Retry-After header; null when it sent none.
+  final int? retryAfterSeconds;
+}
+
+bool _isTruecallerOutage(Object error) => error is ApiException && error.code == 'TRUECALLER_UNAVAILABLE';
+
 bool _isNetworkFailure(Object error) =>
     error is ApiException && (error.code == 'NETWORK_ERROR' || error.code == 'NETWORK_TIMEOUT' || error.code == 'NO_INTERNET');
 
@@ -199,6 +210,7 @@ class TruecallerLoginFlow {
           return const TruecallerSignedIn();
         } catch (e) {
           if (_isNetworkFailure(e)) return const TruecallerNoNetwork();
+          if (_isTruecallerOutage(e)) return TruecallerUnavailable(retryAfterSeconds: (e as ApiException).retryAfterSeconds);
           if (e is ApiException && e.code == 'PHONE_REGISTERED_AS_CUSTOMER') return const TruecallerNumberIsCustomer();
           if (e is ApiException && e.code == 'PHONE_REGISTERED_AS_WORKER') return const TruecallerNumberIsWorker();
           return const TruecallerRejected();

@@ -17,16 +17,27 @@ class ApiException implements Exception {
   /// For a step-up request, what the confirmation is for (BANK, PAYOUT, DELETE)
   final String? purpose;
 
+  /// Seconds from the server's Retry-After header (for example a 503 TRUECALLER_UNAVAILABLE), when it sent one.
+  final int? retryAfterSeconds;
+
   const ApiException({
     required this.code,
     required this.message,
     required this.statusCode,
     this.requestId,
     this.purpose,
+    this.retryAfterSeconds,
   });
 
   @override
   String toString() => 'ApiException [$code] (status $statusCode): $message (requestId: $requestId)';
+}
+
+/// Seconds in a Retry-After header. Only the number form is used; a date, nothing or nonsense gives null.
+int? parseRetryAfter(String? value) {
+  final seconds = int.tryParse((value ?? '').trim());
+  if (seconds == null || seconds < 0) return null;
+  return seconds;
 }
 
 class ApiClient {
@@ -286,6 +297,7 @@ class ApiClient {
       statusCode: response.statusCode,
       requestId: requestId,
       purpose: errorObj?['purpose'] as String?,
+      retryAfterSeconds: parseRetryAfter(response.headers['retry-after']),
     );
   }
 }

@@ -27,6 +27,7 @@ class _Gateway implements TruecallerGateway {
 
 class _Api implements StepUpApi {
   Object? otpRequestError;
+  Object? verifyError;
   Object? otpVerifyError;
   final calls = <String>[];
 
@@ -39,6 +40,7 @@ class _Api implements StepUpApi {
   @override
   Future<String> truecallerVerify({required String purpose, required String authorizationCode, required String state, required String codeVerifier}) async {
     calls.add('verify:$purpose:$state');
+    if (verifyError != null) throw verifyError!;
     return 'proof-from-truecaller';
   }
 
@@ -282,6 +284,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(tr('truecaller.cancelled')), findsOneWidget);
       expect(find.byKey(const Key('step_up_dialog')), findsOneWidget);
+    });
+
+    testWidgets('Truecaller down (503 TRUECALLER_UNAVAILABLE) says so, not "could not confirm"', (tester) async {
+      final api = _Api()
+        ..verifyError = const ApiException(code: 'TRUECALLER_UNAVAILABLE', message: 'down', statusCode: 503, retryAfterSeconds: 30);
+      await open(tester, api, _Gateway(TruecallerSdkStatus.usable, TruecallerAuthSuccess(authorizationCode: 'code-12345678', state: 'state-1', codeVerifier: 'v' * 43)), truecallerFlag: true);
+      await tester.tap(find.byKey(const Key('step_up_truecaller_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text(tr('truecaller.unavailable')), findsOneWidget);
+      expect(find.text(tr('step_up.truecaller_failed')), findsNothing);
+      expect(find.byKey(const Key('step_up_send_otp_btn')), findsOneWidget);
     });
 
     testWidgets('cancel closes it with no proof', (tester) async {

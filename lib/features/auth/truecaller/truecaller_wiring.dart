@@ -31,11 +31,13 @@ TruecallerLoginFlow workerTruecallerFlow({TruecallerGateway? gateway}) => Trueca
           codeVerifier: codeVerifier,
         );
         if (!ok) {
-          throw ApiException(
-            code: WorkerRepository.instance.lastLoginErrorCode ?? 'TRUECALLER_REJECTED',
-            message: 'Truecaller sign-in was refused',
-            statusCode: 401,
-          );
+          // The server's own answer (a 503 with Retry-After is not a refusal), else a plain refusal
+          throw WorkerRepository.instance.lastLoginError ??
+              ApiException(
+                code: WorkerRepository.instance.lastLoginErrorCode ?? 'TRUECALLER_REJECTED',
+                message: 'Truecaller sign-in was refused',
+                statusCode: 401,
+              );
         }
       },
     );

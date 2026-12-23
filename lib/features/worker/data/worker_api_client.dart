@@ -800,6 +800,7 @@ class WorkerApiClient {
       statusCode: response.statusCode,
       requestId: errorObj?['requestId'] as String? ?? response.headers['x-request-id'],
       purpose: errorObj?['purpose'] as String?,
+      retryAfterSeconds: parseRetryAfter(response.headers['retry-after']),
     );
   }
 

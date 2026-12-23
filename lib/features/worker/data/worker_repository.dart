@@ -157,6 +157,9 @@ class WorkerRepository {
   /// Why the last sign-in was refused, when the server said (for example the number belongs to a customer).
   String? lastLoginErrorCode;
 
+  /// The full refusal from the last Truecaller sign-in (status, code, Retry-After), so the screen can explain it.
+  ApiException? lastLoginError;
+
   Future<bool> verifyOtp({
     required String phone,
     required String otp,
@@ -206,6 +209,10 @@ class WorkerRepository {
 
   Future<String> truecallerState() => _api.truecallerState();
 
+  /// Uploads a profile photo (kind `avatar`) and returns the URL to send as `avatarUrl`. Throws [ApiException]
+  /// on refusal (413 FILE_TOO_LARGE, 415 UNSUPPORTED_FILE, 403 FORBIDDEN, 503 UPLOADS_UNAVAILABLE, 429) or offline.
+  Future<String> uploadAvatar(Uint8List bytes) => _api.uploadFile('avatar', bytes);
+
   Future<Map<String, dynamic>> stepUpPost(String url, Map<String, dynamic> body) => _api.stepUpPost(url, body);
 
   /// Truecaller 1-tap sign-in. Sets up the session the same way [verifyOtp] does.
@@ -215,6 +222,7 @@ class WorkerRepository {
     required String codeVerifier,
   }) async {
     lastLoginErrorCode = null;
+    lastLoginError = null;
     try {
       final data = await _api.truecallerVerify(authorizationCode: authorizationCode, state: state, codeVerifier: codeVerifier);
       final tokensJson = data['tokens'] as Map<String, dynamic>;
@@ -236,6 +244,7 @@ class WorkerRepository {
     } on ApiException catch (e) {
       debugPrint('WorkerRepository: Truecaller sign-in failed: ${e.code}');
       lastLoginErrorCode = e.code;
+      lastLoginError = e;
       return false;
     }
   }

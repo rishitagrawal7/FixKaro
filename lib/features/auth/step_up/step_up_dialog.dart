@@ -136,6 +136,8 @@ class _StepUpDialogState extends State<StepUpDialog> {
         TruecallerNoNetwork() => 'truecaller.no_network',
         TruecallerSdkFailed() => 'truecaller.sdk_failure',
         TruecallerNotInstalled() => 'truecaller.not_available',
+        // Step-up verify also answers 503 when Truecaller is down: that is not "could not confirm"
+        TruecallerUnavailable() => 'truecaller.unavailable',
         _ => 'step_up.truecaller_failed',
       };
     });
