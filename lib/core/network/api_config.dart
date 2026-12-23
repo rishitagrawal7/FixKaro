@@ -233,8 +233,6 @@ class ApiConfig {
   static String workerJobMessagesRead(String id) => '$baseUrl/api/v1/worker/jobs/$id/messages/read';
 
   // Worker Emergency SOS
-  static String get workerSos => '$baseUrl/api/v1/worker/sos';
-  static String workerSosResolve(String id) => '$baseUrl/api/v1/worker/sos/$id/resolve';
 
   static String get workerAnalyticsDashboard => '$baseUrl/api/v1/worker/analytics/dashboard';
   static String get workerEarningsTransactions => '$baseUrl/api/v1/worker/earnings/transactions';

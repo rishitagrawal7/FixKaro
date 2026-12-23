@@ -383,7 +383,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'We are finding your professional',
     'web.booking_details.you_were_not_charged': 'You were not charged.',
     'web.booking_details.your_complaint_has_been_registered':
-        'Your complaint has been registered. Our team will reach you in 24 hours.',
+        'Your complaint has been registered. Our team will review it.',
     'web.booking_details.your_refund_is_on_its':
         'Your refund is on its way to your original payment method.',
     'web.booking_details.your_refund_was_sent_to':
@@ -1319,7 +1319,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'हम आपके प्रोफेशनल को ढूंढ रहे हैं',
     'web.booking_details.you_were_not_charged': 'आपसे कोई पैसा नहीं लिया गया।',
     'web.booking_details.your_complaint_has_been_registered':
-        'आपकी शिकायत दर्ज हो गई है। हमारी टीम 24 घंटे में आपसे संपर्क करेगी।',
+        'आपकी शिकायत दर्ज हो गई है। हमारी टीम इसे देखेगी।',
     'web.booking_details.your_refund_is_on_its':
         'आपका रिफंड आपके पुराने भुगतान तरीके में आ रहा है।',
     'web.booking_details.your_refund_was_sent_to':

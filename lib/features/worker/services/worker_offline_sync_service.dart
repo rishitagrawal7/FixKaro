@@ -393,13 +393,8 @@ class WorkerOfflineSyncService {
         return true;
 
       case 'TRIGGER_SOS':
-        await repo.api.triggerSos(
-          latitude: (action.payload['latitude'] as num?)?.toDouble(),
-          longitude: (action.payload['longitude'] as num?)?.toDouble(),
-          accuracy: (action.payload['accuracy'] as num?)?.toDouble(),
-          bookingId: action.payload['bookingId'] as String?,
-          reason: action.payload['reason'] as String?,
-        );
+        // An SOS queued by an older app version is dropped, never sent: nobody would receive it, and
+        // sending it hours later would be misleading. In an emergency the app offers Call 112 instead.
         return true;
 
       case 'WORKER_ARRIVED':
