@@ -16,17 +16,20 @@
   When the base URL looks like production (anything that is not localhost and has no staging/dev/test/qa/sandbox label),
   it refuses unless you type the exact host name (interactively, or -ConfirmHost <host>).
 
-  A local base URL (localhost / 127.0.0.1) skips the TLS checks of the site check. The release preflight still requires a real
-  https address, so a local run ends NO-GO unless preflight is stubbed: it exists to exercise the other checks, not to sign off.
+  -ServerEnvChecked checks the server settings ON THE SERVER, live over SSH (deploy/staging/server_env_check.sh);
+  a full staging.env is never accepted on this PC. A check that fails, is skipped or runs longer than
+  -CheckTimeoutSeconds is never a GO. A local base URL (localhost / 127.0.0.1) cannot give a GO: TLS is not checked.
+
+  Exit codes: 0 GO, 1 NO-GO, 2 not a release sign-off (local URL).
 
 .EXAMPLE
   # live server, read-only (the normal pre-launch check)
   powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://api.example.in `
-    -WebUrl https://app.example.in -AdminUrl https://admin.example.in -ServerEnvFile D:\server.env -ServerRestoreTested 2026-12-20
+    -WebUrl https://app.example.in -AdminUrl https://admin.example.in -ServerEnvChecked -ServerRestoreTested 2026-12-20
 
   # staging, with the booking run
   powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.example.in `
-    -WebUrl https://staging.example.in -Phone +919000000001 -AllowWrites -ServerRestoreTested 2026-12-20
+    -WebUrl https://staging.example.in -Phone +919000000001 -AllowWrites -ServerEnvChecked -ServerRestoreTested 2026-12-20
 #>
 [CmdletBinding()]
 param(
@@ -40,7 +43,14 @@ param(
   [datetime]$ServerRestoreTested,
   [switch]$IncludeLocalBackup,
   [switch]$AllowWrites,
-  [string]$ConfirmHost
+  [string]$ConfirmHost,
+  # Check the server's settings now over SSH (preflight_release.ps1 -ServerEnvChecked)
+  [switch]$ServerEnvChecked,
+  [string]$ServerSshKey,
+  [ValidateSet('pilot', 'staging')][string]$ExpectMode = 'pilot',
+  # Only if the admin web is deliberately not deployed: otherwise -AdminUrl is required
+  [switch]$NoAdminSite,
+  [int]$CheckTimeoutSeconds = 900
 )
 
 $ErrorActionPreference = 'Stop'
@@ -66,15 +76,19 @@ function Get-HostName([string]$url) { try { return ([Uri]$url).Host } catch { re
 # Runs a child script; its output is shown. $okCodes map to PASS, 2 to INCOMPLETE, anything else FAIL.
 function Invoke-Check([string]$name, [string]$script, [string[]]$arguments, [int[]]$okCodes = @(0)) {
   Write-Host "`n=== $name ===" -ForegroundColor Cyan
-  $global:LASTEXITCODE = 0
-  $prevPref = $ErrorActionPreference
-  $ErrorActionPreference = 'Continue'
-  try {
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $script @arguments | Out-Host
-    $code = $LASTEXITCODE
-  } finally {
+  $line = (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script) + $arguments | ForEach-Object { '"' + ($_ -replace '"', '') + '"' }) -join ' '
+  $p = Start-Process -FilePath 'powershell' -ArgumentList $line -NoNewWindow -PassThru
+  $null = $p.Handle   # without this PowerShell 5.1 loses the exit code
+  if (-not $p.WaitForExit($CheckTimeoutSeconds * 1000)) {
+    # taskkill complains on stderr if the process just ended; that must not crash the script (PS 5.1 + Stop)
+    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    & taskkill /T /F /PID $p.Id 2>&1 | Out-Null
     $ErrorActionPreference = $prevPref
+    $results[$name] = 'FAIL'
+    $reasons.Add("${name}: FAIL (timed out after $CheckTimeoutSeconds s)")
+    return 'FAIL'
   }
+  $code = $p.ExitCode
   $status = if ($okCodes -contains $code) { 'PASS' } elseif ($code -eq 2) { 'INCOMPLETE' } else { 'FAIL' }
   $results[$name] = $status
   if ($status -ne 'PASS') { $reasons.Add("${name}: $status (exit $code)") }
@@ -91,6 +105,10 @@ if ($Phone -and -not $AllowWrites) { Write-Host 'Note: -Phone is not used in rea
 $preflight = @()
 if ($ApiBaseUrl) { $preflight += '-ApiBaseUrl', $ApiBaseUrl }
 if ($ServerEnvFile) { $preflight += '-ServerEnvFile', $ServerEnvFile }
+if ($ServerEnvChecked) {
+  $preflight += '-ServerEnvChecked', '-ExpectMode', $ExpectMode
+  if ($ServerSshKey) { $preflight += '-ServerSshKey', $ServerSshKey }
+}
 [void](Invoke-Check 'release preflight' (Join-Path $PSScriptRoot 'preflight_release.ps1') $preflight)
 
 # ---- 2. Read-only check of the deployed site -----------------------------------------------------------------------
@@ -100,7 +118,11 @@ if (-not $ApiBaseUrl) {
 } elseif (-not $WebUrl) {
   $results['site check (smoke)'] = 'FAIL'; $reasons.Add('site check (smoke): missing -WebUrl (the customer web address, needed for CORS and the web checks)')
   Write-Host 'No -WebUrl: pass the customer web address.' -ForegroundColor Red
+} elseif (-not $AdminUrl -and -not $NoAdminSite -and $kind -ne 'local') {
+  $results['site check (smoke)'] = 'FAIL'; $reasons.Add('site check (smoke): missing -AdminUrl (or -NoAdminSite if the admin web is deliberately not deployed)')
+  Write-Host 'No -AdminUrl: the admin site would not be checked.' -ForegroundColor Red
 } else {
+  if ($NoAdminSite -and -not $AdminUrl) { $skipped.Add('admin web: NOT checked (-NoAdminSite)') }
   $smoke = @('-Api', $ApiBaseUrl, '-Web', $WebUrl, '-Pincode', $Pincode)
   if ($AdminUrl) { $smoke += '-Admin', $AdminUrl }
   if ($kind -eq 'local') { $smoke += '-SkipTls' }
@@ -178,7 +200,7 @@ if ($reasons.Count -gt 0) {
   exit 1
 }
 
-if (-not $AllowWrites) {
+if (-not $AllowWrites -and $kind -ne 'local') {
   Write-Host "`nThis GO did NOT verify (no data was written, so none of this was exercised):" -ForegroundColor Yellow
   foreach ($n in @(
       'Logging in: OTP delivery by the live SMS provider, Truecaller one-tap, step-up checks.',
@@ -191,7 +213,8 @@ if (-not $AllowWrites) {
   }
   Write-Host 'Do these by hand: docs/PILOT_DAY1.md section 1 and docs/pilot-ops/REAL_PHONE_TEST_PLAN.md.' -ForegroundColor Yellow
 }
-if ($kind -eq 'local') { Write-Host "`nGO (local run: not a release sign-off, TLS and the live server were not checked)" -ForegroundColor Green }
+if ($kind -eq 'local') { Write-Host "`nINCOMPLETE - local run: TLS and the live server were NOT checked. This is not a release sign-off." -ForegroundColor Yellow; exit 2 }
+if ($ExpectMode -eq 'staging') { Write-Host "`nGO for STAGING tests only, NOT for real users" -ForegroundColor Yellow }
 elseif ($AllowWrites) { Write-Host "`nGO (with the booking run)" -ForegroundColor Green }
 else { Write-Host "`nGO (READ-ONLY)" -ForegroundColor Green }
 exit 0

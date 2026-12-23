@@ -119,20 +119,24 @@ else {
     if ([int64]$Matches[1] -ge 15552000) { Pass "API HSTS ($($Matches[1])s)" } else { Fail 'API HSTS' "max-age $($Matches[1]) is under 180 days" }
   } else { Fail 'API HSTS' 'Strict-Transport-Security missing' }
 }
-$srv = Hdr $r 'server'
-if (-not $srv) { Pass 'API hides the Server header' } else { Fail 'API Server header' "reveals '$srv'" }
-if (-not (Hdr $r 'x-powered-by')) { Pass 'API hides X-Powered-By' } else { Fail 'API X-Powered-By' 'present' }
+if ($r.Code -ne 200) { Fail 'API Server header' "not checked: /health answered $($r.Code)"; Fail 'API X-Powered-By' "not checked: /health answered $($r.Code)" }
+else {
+  $srv = Hdr $r 'server'
+  if (-not $srv) { Pass 'API hides the Server header' } else { Fail 'API Server header' "reveals '$srv'" }
+  if (-not (Hdr $r 'x-powered-by')) { Pass 'API hides X-Powered-By' } else { Fail 'API X-Powered-By' 'present' }
+}
 
 # 4. CORS preflight from the web origin, and refusal for a stranger
 $r = Http 'OPTIONS' "$Api/api/v1/config/flags" @{ 'Origin' = $Web; 'Access-Control-Request-Method' = 'GET'; 'Access-Control-Request-Headers' = 'authorization,content-type' }
 $acao = Hdr $r 'access-control-allow-origin'
 if ($r.Code -lt 200 -or $r.Code -ge 300) { Fail "CORS preflight from $Web" "answered $($r.Code)" }
 if ($acao -eq $Web) { Pass "CORS allows $Web" }
-elseif ($acao -eq '*') { Fail 'CORS' 'wildcard origin allowed' }
-else { Fail 'CORS' "web origin not allowed (Access-Control-Allow-Origin='$acao')" }
+elseif ($acao -eq '*') { Fail 'CORS wildcard' 'wildcard origin allowed' }
+else { Fail 'CORS web origin' "web origin not allowed (Access-Control-Allow-Origin='$acao')" }
 $r = Http 'OPTIONS' "$Api/api/v1/config/flags" @{ 'Origin' = 'https://evil.example'; 'Access-Control-Request-Method' = 'GET' }
 $acao = Hdr $r 'access-control-allow-origin'
-if (-not $acao) { Pass 'CORS refuses a stranger origin' } else { Fail 'CORS' "stranger origin got Access-Control-Allow-Origin='$acao'" }
+if ($r.Code -eq 0 -or $r.Code -ge 500) { Fail 'CORS stranger' "stranger origin check not answered ($($r.Code))" }
+elseif (-not $acao) { Pass 'CORS refuses a stranger origin' } else { Fail 'CORS stranger' "stranger origin got Access-Control-Allow-Origin='$acao'" }
 
 # 5. Rate limiting: reported only (no burst is ever sent, so the limit itself is not tested here)
 $r = Http 'GET' "$Api/api/v1/config/flags"
@@ -171,7 +175,8 @@ function WebChecks([string]$base, [string]$label) {
   if ((Hdr $r 'x-frame-options').ToUpperInvariant() -eq 'DENY') { Pass "$label X-Frame-Options DENY" } else { Fail "$label X-Frame-Options" 'not DENY' }
   $csp = Hdr $r 'content-security-policy'
   if ($csp -match 'wasm-unsafe-eval' -and $csp -match "frame-ancestors 'none'") { Pass "$label CSP allows WebAssembly and blocks framing" } else { Fail "$label CSP" "missing wasm-unsafe-eval or frame-ancestors 'none'" }
-  if ($csp -match 'www\.gstatic\.com|unpkg\.com') { Fail "$label CSP" 'allows an outside script host; the renderer must be self-hosted' } else { Pass "$label CSP has no outside script host" }
+  if (-not $csp) { Fail "$label CSP" 'no Content-Security-Policy: outside script hosts not restricted' }
+  elseif ($csp -match 'www\.gstatic\.com|unpkg\.com') { Fail "$label CSP" 'allows an outside script host; the renderer must be self-hosted' } else { Pass "$label CSP has no outside script host" }
   if (Hdr $r 'referrer-policy') { Pass "$label Referrer-Policy" } else { Fail "$label Referrer-Policy" 'missing' }
   $r = Http 'GET' "$base/some/deep/link/that-is-not-a-file"
   $ct = Hdr $r 'content-type'

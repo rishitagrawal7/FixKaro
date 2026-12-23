@@ -107,6 +107,11 @@ destructive_migrations() {  # destructive_migrations NAME... -> names that look 
   done
 }
 
+# smoke.sh finished only if it printed its Summary line; prints the number of skipped checks
+smoke_skipped() {  # smoke_skipped FILE -> number, or nothing when the run did not finish
+  sed -n 's/^Summary: [0-9]* passed, [0-9]* failed, \([0-9]*\) skipped.*/\1/p' "$1" 2>/dev/null | tail -1
+}
+
 # Check names that smoke.sh reported as FAIL, sorted (the part before " - ")
 smoke_fail_names() {  # smoke_fail_names FILE
   grep '^FAIL ' "$1" 2>/dev/null | sed -e 's/^FAIL  *//' -e 's/ - .*$//' | sort -u || true

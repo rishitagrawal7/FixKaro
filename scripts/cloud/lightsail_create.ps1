@@ -210,6 +210,12 @@ Say-Step '7. Next'
 $address = $null
 $final = @((Invoke-AwsRead @('lightsail', 'get-static-ips') -Quiet).staticIps) | Where-Object { $_.name -ceq $ipName } | Select-Object -First 1
 if ($final) { $address = $final.ipAddress }
+if ($Apply) {
+  # Success is only reported for what can be seen on the account
+  $seen = Get-Instance
+  if (-not ($final -and $final.isAttached -and $final.attachedTo -ceq $InstanceName)) { Stop-Cloud "the static IP '$ipName' is NOT attached to '$InstanceName': check the console, then run this again" }
+  if (-not (@($seen.addOns) | Where-Object { $_.name -eq 'AutoSnapshot' -and $_.status -match '^(Enabled|Enabling)$' })) { Stop-Cloud "automatic snapshots are NOT on for '$InstanceName': check the console, then run this again" }
+}
 if (-not $address) { $address = '<public-ip>' }
 $d = if ($Domain) { $Domain } else { '<domain>' }
 Write-Host "  Public IP: $address"

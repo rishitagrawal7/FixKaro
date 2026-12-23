@@ -27,6 +27,10 @@ param(
   [string]$ExpectedSha1 = 'AA:D9:3E:2D:FF:83:CD:B5:A4:3B:E9:A4:A8:AA:55:63:47:78:11:AF',
   # Optional, REDACTED: only NODE_ENV, TRUST_PROXY, DEV_SKIP_OTP, ADVANCED_MODULES. Anything else is refused (LA-14).
   [string]$ServerEnvFile,
+  # Check the server's settings now over SSH (preflight_release.ps1 -ServerEnvChecked)
+  [switch]$ServerEnvChecked,
+  [string]$ServerSshKey,
+  [ValidateSet('pilot', 'staging')][string]$ExpectMode = 'pilot',
   [switch]$SkipWeb,
   [switch]$SkipNetwork,
   [switch]$Production,
@@ -73,7 +77,7 @@ function Find-BuildTool([string[]]$names) {
 function Show-Summary {
   Step 'Summary'
   $apksigner = Find-BuildTool @('apksigner.bat')
-  $aapt = Find-BuildTool @('aapt.exe', 'aapt2.exe')
+  $aapt = Find-BuildTool @('aapt.exe', 'aapt2.exe', 'aapt.bat')
   if (-not $apksigner) { Write-Host 'FAIL  apksigner not found in the Android SDK build-tools' -ForegroundColor Red }
   if (-not $aapt) { Write-Host 'FAIL  aapt / aapt2 not found in the Android SDK build-tools' -ForegroundColor Red }
   $bad = 0
@@ -160,9 +164,14 @@ if ($ServerEnvFile) {
   Write-Host 'PASS  redacted server env (NODE_ENV, TRUST_PROXY, DEV_SKIP_OTP, ADVANCED_MODULES); secret checks: server_env_check.sh on the server' -ForegroundColor Green
 }
 if ($SkipNetwork) { $pf += '-SkipNetwork' }
+if ($ServerEnvChecked) {
+  $pf += @('-ServerEnvChecked', '-ExpectMode', $ExpectMode)
+  if ($ServerSshKey) { $pf += @('-ServerSshKey', $ServerSshKey) }
+}
+$notRun = [System.Collections.Generic.List[string]]::new()
 $rc = Invoke-RepoScript 'scripts\release\preflight_release.ps1' $pf
 if ($rc -eq 1) { Stop-Run 'preflight failed (see FAIL lines above)' }
-if ($rc -eq 2) { Write-Host 'WARN  preflight: nothing failed, but some checks were skipped (see SKIP lines). Continuing.' -ForegroundColor Yellow }
+if ($rc -eq 2) { $notRun.Add('preflight checks (see SKIP lines above)'); Write-Host 'WARN  preflight: nothing failed, but some checks were skipped. The build continues; the result will say INCOMPLETE.' -ForegroundColor Yellow }
 elseif ($rc -ne 0) { Stop-Run "preflight ended with exit code $rc" }
 
 # ---- 3. signed APKs ---------------------------------------------------------------------------------------
@@ -174,7 +183,7 @@ if ($rc -ne 0) { Stop-Run 'APK build or its signature / manifest checks failed' 
 
 # ---- 4. web -----------------------------------------------------------------------------------------------
 $webOut = @()
-if ($SkipWeb) { Step '4/4 Web build'; Write-Host 'SKIP  web build (-SkipWeb)' -ForegroundColor Yellow }
+if ($SkipWeb) { $notRun.Add('web build (-SkipWeb)'); Step '4/4 Web build'; Write-Host 'SKIP  web build (-SkipWeb)' -ForegroundColor Yellow }
 else {
   Step '4/4 Web build'
   if (-not $Production -and $ApiBaseUrl -match '^https://staging-api\.([A-Za-z0-9.-]+)$') {
@@ -216,6 +225,10 @@ foreach ($w in $webOut) {
 }
 if ($bad -gt 0) { Stop-Run "$bad problem(s) in the summary" }
 Write-Host ''
+if ($notRun.Count -gt 0) {
+  Write-Host "BUILD_ALL INCOMPLETE: built, but not fully checked. Skipped: $($notRun -join '; '). Do not release on this result." -ForegroundColor Yellow
+  exit 2
+}
 Write-Host ('BUILD_ALL OK in {0:N0} min. API compiled in: {1}' -f ((Get-Date) - $started).TotalMinutes, $ApiBaseUrl) -ForegroundColor Green
 Write-Host 'Next: install both APKs on the two test phones and run docs/pilot-ops/TODAY_FOUNDER_CHECKLIST.md part B.'
 exit 0

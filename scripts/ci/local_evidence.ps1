@@ -27,7 +27,9 @@ param(
   [switch]$BackendOwner,
   [switch]$SkipFlutter,
   [switch]$NoFetch,
-  [string]$ReportDir
+  [string]$ReportDir,
+  # flutter test / analyze / backend tests are killed and FAIL after this long
+  [int]$TimeoutMinutes = 30
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -57,6 +59,29 @@ function ConvertTo-GlobRegex([string]$glob) {
   $g = $glob.Replace('\', '/').TrimStart('/')
   $re = [regex]::Escape($g).Replace('\*\*/', '(.*/)?').Replace('\*\*', '.*').Replace('\*', '[^/]*').Replace('\?', '[^/]')
   return "^$re$"
+}
+
+# The report folder is checked before anything runs
+if (-not $ReportDir) { $ReportDir = Join-Path $env:TEMP 'fixkaro-evidence' }
+$ReportDir = [IO.Path]::GetFullPath($ReportDir)
+if (($ReportDir.TrimEnd('\') + '\').StartsWith($root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { Write-Host 'FAIL  -ReportDir must be outside the repository' -ForegroundColor Red; Write-Host 'RESULT: FAIL'; exit 1 }
+New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
+
+# A long step with a time limit: a hang becomes a FAIL instead of no report
+function Invoke-Timed([string]$exe, [string[]]$arguments, [string]$workDir = $root) {
+  $outFile = [IO.Path]::GetTempFileName(); $errFile = [IO.Path]::GetTempFileName()
+  try {
+    $p = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $workDir -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+    $null = $p.Handle
+    if (-not $p.WaitForExit($TimeoutMinutes * 60 * 1000)) {
+      # taskkill complains on stderr if the process just ended; that must not crash the script (PS 5.1 + Stop)
+      $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+      & taskkill /T /F /PID $p.Id 2>&1 | Out-Null
+      $ErrorActionPreference = $prevPref
+      return [pscustomobject]@{ Out = @("TIMED OUT after $TimeoutMinutes minutes"); Rc = 124 }
+    }
+    return [pscustomobject]@{ Out = @(Get-Content -LiteralPath $outFile) + @(Get-Content -LiteralPath $errFile); Rc = $p.ExitCode }
+  } finally { Remove-Item -LiteralPath $outFile, $errFile -Force -ErrorAction SilentlyContinue }
 }
 
 # ---- 1. git --------------------------------------------------------------------------------------------------
@@ -104,12 +129,12 @@ if ($gitleaks) {
   $errored = @($text | Where-Object { $_ -cmatch '\bERR\b|fatal:' }).Count -gt 0
   $label = 'secret scan (gitleaks, commits not on main)'
   if ($r.Rc -ne 0) { Add-Result $label 'FAIL' "gitleaks exit $($r.Rc): $last" }
-  elseif ($errored -or $scanned -lt 0 -or ($scanned -eq 0 -and $expected -gt 0)) { Add-Result $label 'INCOMPLETE' "the scan did not run properly ($scanned commits scanned, $expected expected)" }
+  elseif ($errored -or $scanned -lt 0 -or $scanned -lt $expected) { Add-Result $label 'INCOMPLETE' "the scan did not run properly ($scanned commits scanned, $expected expected)" }
   else { Add-Result $label 'PASS' "no leaks found, $scanned commit(s) scanned" }
 } else {
   $added = @((Invoke-Git @('diff', '-U0', 'origin/main...HEAD')).Out | Where-Object { $_ -cmatch '^\+(?!\+\+)' })
   $hits = @($added | ForEach-Object { Find-SecretsInLine $_.Substring(1) })
-  if ($hits.Count -eq 0) { Add-Result 'secret scan (FALLBACK: repo pattern rules, gitleaks NOT installed)' 'PASS' "$($added.Count) added lines checked; much weaker than gitleaks" }
+  if ($hits.Count -eq 0) { Add-Result 'secret scan (FALLBACK: repo pattern rules, gitleaks NOT installed)' 'INCOMPLETE' "gitleaks did NOT run; $($added.Count) added lines matched no repo pattern, which is much weaker. Install gitleaks." }
   else { Add-Result 'secret scan (FALLBACK: repo pattern rules, gitleaks NOT installed)' 'FAIL' "$($hits.Count) match(es): $(($hits | Sort-Object -Unique) -join ', ')" }
 }
 
@@ -138,21 +163,21 @@ elseif ((Get-FlutterVersionOf $flutterHome) -ne $flutterInfo.Version) {
 } elseif (@((Invoke-Git @('status', '--porcelain', '--untracked-files=normal')).Out | Where-Object { $_ }).Count -gt 0) {
   Add-Result 'flutter analyze + test' 'INCOMPLETE' 'the tree changed while the script was running: run it again'
 } else {
-  if (-not $ReportDir) { $ReportDir = Join-Path $env:TEMP 'fixkaro-evidence' }
   $script:notes.Add("Flutter $($flutterInfo.Version) from $($flutterInfo.Source); this is Windows, CI is Linux.")
   try {
-    $r = Invoke-Native $flutter @('pub', 'get')
+    $r = Invoke-Timed $flutter @('pub', 'get')
     if ($r.Rc -ne 0) { Add-Result 'flutter pub get' 'FAIL' "exit $($r.Rc): $(($r.Out | Select-Object -Last 3) -join ' ')" }
     else {
-      $r = Invoke-Native $flutter @('analyze', '--no-fatal-infos')
+      $r = Invoke-Timed $flutter @('analyze', '--no-fatal-infos')
       $summary = ($r.Out | Where-Object { $_ -match 'issues? found|No issues' } | Select-Object -Last 1)
       if ($r.Rc -eq 0) { Add-Result 'flutter analyze' 'PASS' "$summary" }
       else { Add-Result 'flutter analyze' 'FAIL' "exit $($r.Rc): $summary; $((@($r.Out | Where-Object { $_ -match '^\s*(error|warning) ' }) | Select-Object -First 5) -join ' ;; ')" }
       Write-Host 'flutter test (several minutes) ...'
-      $r = Invoke-Native $flutter @('test', '--reporter', 'expanded')
+      $r = Invoke-Timed $flutter @('test', '--reporter', 'expanded')
       $last = ($r.Out | Where-Object { $_ -match '^\d+:\d+ \+\d+' } | Select-Object -Last 1)
       $counts = if ($last -match '^\d+:\d+ (\+\d+( ~\d+)?( -\d+)?)') { $Matches[1] } else { 'no counts' }
-      if ($r.Rc -eq 0) { Add-Result 'flutter test' 'PASS' "$counts" }
+      if ($r.Rc -eq 0 -and $counts -notmatch '^\+[1-9]') { Add-Result 'flutter test' 'INCOMPLETE' "exit 0 but no passing test counted ($counts): nothing shows that tests ran" }
+      elseif ($r.Rc -eq 0) { Add-Result 'flutter test' 'PASS' "$counts" }
       else {
         $failedTests = @($r.Out | Where-Object { $_ -match '\[E\]\s*$' } | ForEach-Object { $_ -replace '^\d+:\d+ \+\d+( ~\d+)? -\d+: ', '' } | Sort-Object -Unique | Select-Object -First 10)
         Add-Result 'flutter test' 'FAIL' "exit $($r.Rc), $counts. $($failedTests -join ' ;; ')"
@@ -186,6 +211,9 @@ else {
   else { Add-Result 'backend typecheck' 'FAIL' ((@($r.Out | Where-Object { $_ -match 'error TS' }) | Select-Object -First 5) -join ' ;; ') }
 }
 
+if (@($changed | Where-Object { $_ -like 'backend/prisma/*' }).Count) {
+  Add-Result 'migrations on a fresh database' 'INCOMPLETE' 'backend/prisma changed and migrate deploy is NOT run here: apply it to an empty local database'
+}
 if (-not $BackendOwner) { Add-Result 'backend tests' $cannot "only the backend owner runs them: -BackendOwner$why" }
 else {
   $refuse = $null
@@ -209,16 +237,19 @@ else {
   else {
     Write-Host "backend tests against local database $dbName (serial; several minutes) ..."
     $prevNodeEnv = $env:NODE_ENV; $env:NODE_ENV = 'test'
-    try { $r = Invoke-Native 'npx.cmd' @('vitest', 'run', '--fileParallelism=false') $backend }
+    try { $r = Invoke-Timed 'npx.cmd' @('vitest', 'run', '--fileParallelism=false') $backend }
     finally { $env:NODE_ENV = $prevNodeEnv }
     $sum = (@($r.Out | Where-Object { $_ -match '^\s*(Test Files|Tests)\s+\d' }) -join ' ;; ') -replace '\x1b\[[0-9;]*m', ''
-    if ($r.Rc -eq 0) { Add-Result 'backend tests' 'PASS' "$dbName. $sum" }
+    if ($r.Rc -eq 0 -and $sum -notmatch 'Tests\s+[1-9]\d* passed') { Add-Result 'backend tests' 'INCOMPLETE' "$dbName. exit 0 but no passed test counted" }
+    elseif ($r.Rc -eq 0) { Add-Result 'backend tests' 'PASS' "$dbName. $sum" }
     else { Add-Result 'backend tests' 'FAIL' "exit $($r.Rc), $dbName. $sum" }
-    $script:notes.Add('Migrations were not run here (CI applies them to a fresh database).')
+    $script:notes.Add('Migrations were NOT run here: these tests used the schema already in that database (CI applies all migrations to a fresh one).')
   }
 }
 
 # ---- report --------------------------------------------------------------------------------------------------
+$endDirty = @((Invoke-Git @('status', '--porcelain', '--untracked-files=normal')).Out | Where-Object { $_ })
+if ($dirty.Count -eq 0 -and $endDirty.Count -gt 0) { Add-Result 'clean tree at the end' 'FAIL' "the tree changed while the checks ran: $(($endDirty | Select-Object -First 5) -join '; ')" }
 if ((Invoke-Git @('rev-parse', 'HEAD')).Out[0] -ne $head) { Add-Result 'head unchanged during the run' 'FAIL' 'HEAD moved while the checks ran: run again' }
 $failed = @($script:rows | Where-Object { $_.Status -eq 'FAIL' })
 $incomplete = @($script:rows | Where-Object { $_.Status -eq 'INCOMPLETE' })
@@ -245,11 +276,7 @@ $md.Add('CI NOT run: this is local evidence only.')
 if (@($script:rows | Where-Object { $_.Name -eq 'backend tests' -and $_.Status -eq 'NOT RUN' }).Count) { $md.Add('Backend tests were NOT run.') }
 $md.Add($(if ($code -eq 0) { 'RESULT: PASS' } elseif ($code -eq 1) { "RESULT: FAIL ($($failed.Count) check(s) failed)" } else { "RESULT: FAIL (incomplete: $(($incomplete | ForEach-Object { $_.Name }) -join ', '))" }))
 
-if (-not $ReportDir) { $ReportDir = Join-Path $env:TEMP 'fixkaro-evidence' }
-$full = [IO.Path]::GetFullPath($ReportDir)
-if (($full.TrimEnd('\') + '\').StartsWith($root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '-ReportDir must be outside the repository' }
-New-Item -ItemType Directory -Force -Path $full | Out-Null
-$file = Join-Path $full ('{0}-{1}-{2}.md' -f ($branch -replace '[^A-Za-z0-9._-]', '_'), $head.Substring(0, 7), (Get-Date -Format 'yyyyMMdd-HHmmss'))
+$file = Join-Path $ReportDir ('{0}-{1}-{2}.md' -f ($branch -replace '[^A-Za-z0-9._-]', '_'), $head.Substring(0, 7), (Get-Date -Format 'yyyyMMdd-HHmmss'))
 [IO.File]::WriteAllText($file, (($md -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
 Write-Host ''
 $md | ForEach-Object { Write-Output $_ }

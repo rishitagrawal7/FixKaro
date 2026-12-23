@@ -70,11 +70,15 @@ rate_ok() {
   [ "$(wc -l < "${STATE}/sent.log")" -lt "${MAX_ALERTS_PER_HOUR}" ]
 }
 notify() {  # notify TEXT
-  if rate_ok; then send "$1" && date +%s >> "${STATE}/sent.log"; rm -f "${STATE}/suppressed"
+  local delivered=1
+  log "ALERT $1"
+  if rate_ok; then
+    rm -f "${STATE}/suppressed"
+    if send "$1"; then date +%s >> "${STATE}/sent.log"; delivered=0; fi
   elif [ ! -f "${STATE}/suppressed" ]; then
     : > "${STATE}/suppressed"; send "alert limit (${MAX_ALERTS_PER_HOUR}/hour) reached: further alerts this hour go only to ${LOG}" || true
   fi
-  log "ALERT $1"
+  return "${delivered}"   # 0 only when this message actually left the server
 }
 
 if [ "${MODE}" = --self-test ]; then
@@ -100,21 +104,28 @@ c_disk() {
     || echo "fail disk ${pct}% used (warn at ${DISK_WARN_PCT}%): docker image prune -f; docker builder prune -f --filter until=168h; old backups"
 }
 c_containers() {
-  local bad="" line name state health
+  local bad="" line name state health listing
+  listing="$(docker ps -a --filter label=com.docker.compose.project=fixkaro-staging --format '{{.Names}} {{.State}} {{if .Status}}{{.Status}}{{end}}' 2>/dev/null)" \
+    || { echo "fail containers: docker did not answer"; return; }
+  [ -n "${listing}" ] || { echo "fail containers: none found for the fixkaro-staging project"; return; }
   while read -r name state health; do
     case "${name}" in *pg-certs*) continue;; esac
     [ "${state}" = running ] || bad="${bad} ${name}:${state}"
     [ "${health}" = unhealthy ] && bad="${bad} ${name}:unhealthy"
-  done < <(docker ps -a --filter label=com.docker.compose.project=fixkaro-staging \
-             --format '{{.Names}} {{.State}} {{if .Status}}{{.Status}}{{end}}' 2>/dev/null \
+  done < <(printf '%s\n' "${listing}" \
            | awk '{ h="none"; if ($0 ~ /\(unhealthy\)/) h="unhealthy"; print $1, $2, h }')
   [ -z "${bad}" ] && echo "ok containers" || echo "fail containers not running/healthy:${bad}"
 }
 c_restarts() {  # an event: alerts when the total restart count went up since the last run
-  local total prev
-  total="$(docker ps -aq --filter label=com.docker.compose.project=fixkaro-staging | xargs -r docker inspect -f '{{.RestartCount}}' 2>/dev/null | awk '{s+=$1} END {print s+0}')"
-  prev="$(cat "${STATE}/restarts" 2>/dev/null || echo "${total}")"; echo "${total}" > "${STATE}/restarts"
-  [ "${total}" -le "${prev}" ] && echo "ok restarts ${total}" || echo "fail containers restarted $(( total - prev )) time(s) in the last minute"
+  local total prev ids counts
+  ids="$(docker ps -aq --filter label=com.docker.compose.project=fixkaro-staging 2>/dev/null)" || { echo "fail restarts: docker did not answer"; return; }
+  [ -n "${ids}" ] || { echo "fail restarts: no containers to count"; return; }
+  # shellcheck disable=SC2086
+  counts="$(docker inspect -f '{{.RestartCount}}' ${ids} 2>/dev/null)" || { echo "fail restarts: docker inspect failed"; return; }
+  total="$(printf '%s\n' "${counts}" | awk '{s+=$1} END {print s+0}')"
+  prev="$(cat "${STATE}/restarts" 2>/dev/null || echo "${total}")"
+  echo "${total}" > "${STATE}/restarts.new"   # becomes the baseline only once an alert about it was delivered
+  [ "${total}" -le "${prev}" ] && echo "ok restarts ${total}" || echo "fail containers restarted $(( total - prev )) time(s) since the last report"
 }
 c_cert() {  # checked hourly; the last result is reused in between
   local cache="${STATE}/cert"
@@ -136,7 +147,8 @@ c_backup() {
 
 CHECKS="health ready disk containers restarts cert backup"
 if [ "${MODE}" = --status ]; then
-  for c in ${CHECKS}; do printf '%-11s %s\n' "${c}" "$("c_${c}")"; done; exit 0
+  rc=0
+  for c in ${CHECKS}; do line="$("c_${c}")"; printf '%-11s %s\n' "${c}" "${line}"; [ "${line%% *}" = ok ] || rc=1; done; exit "${rc}"
 fi
 
 # ---- state machine per check: alert after FAIL_AFTER fails, remind every REALERT_MINUTES, recovery once ----------
@@ -146,17 +158,24 @@ for c in ${CHECKS}; do
   result="$("c_${c}")"; status="${result%% *}"; msg="${result#* }"
   f="${STATE}/check_${c}"; fails=0; alerted=0; last=0
   [ -f "${f}" ] && read -r fails alerted last < "${f}"
-  need="${FAIL_AFTER}"; [ "${c}" = restarts ] && need=1
+  event=false; case "${c}:${msg}" in restarts:"containers restarted"*) event=true;; esac
+  need="${FAIL_AFTER}"; [ "${event}" = true ] && need=1
+  [ "${event}" = true ] && alerted=0   # every new restart is reported
   if [ "${status}" = ok ]; then
-    [ "${alerted}" = 1 ] && notify "RECOVERED ${c}: ${msg}"
-    echo "0 0 0" > "${f}"
+    if [ "${alerted}" = 1 ] && ! notify "RECOVERED ${c}: ${msg}"; then echo "0 1 ${last}" > "${f}"   # not delivered: try again
+    else echo "0 0 0" > "${f}"; fi
+    if [ "${c}" = restarts ] && [ -f "${STATE}/restarts.new" ]; then mv -f "${STATE}/restarts.new" "${STATE}/restarts"; fi
   else
     fails=$(( fails + 1 ))
     if [ "${fails}" -ge "${need}" ] && { [ "${alerted}" = 0 ] || [ $(( NOW - last )) -ge $(( REALERT_MINUTES * 60 )) ]; }; then
-      if [ "${alerted}" = 1 ]; then notify "STILL FAILING ${c}: ${msg}"; else notify "FAILING ${c}: ${msg}"; fi
-      alerted=1; last="${NOW}"
+      prefix="FAILING"; [ "${alerted}" = 1 ] && prefix="STILL FAILING"
+      # Marked as alerted only when delivered, so an unreachable channel is retried next minute
+      if notify "${prefix} ${c}: ${msg}"; then
+        alerted=1; last="${NOW}"
+        [ "${event}" = true ] && mv -f "${STATE}/restarts.new" "${STATE}/restarts"
+      fi
     fi
-    [ "${c}" = restarts ] && alerted=0   # an event, not a state: no recovery message
+    [ "${event}" = true ] && alerted=0   # an event, not a state: no recovery message
     echo "${fails} ${alerted} ${last}" > "${f}"
   fi
 done
