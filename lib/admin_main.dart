@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'core/design_system/admin_editorial_theme.dart';
+import 'core/services/startup_guard.dart';
 import 'core/services/storage_service.dart';
 import 'features/admin/data/admin_repository.dart';
 import 'features/admin/presentation/admin_shell.dart';
 
 Future<void> main() async {
+  configureReleaseLogging();
   WidgetsFlutterBinding.ensureInitialized();
 
   // Global Flutter error handler — never show blank page

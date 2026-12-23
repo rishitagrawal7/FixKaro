@@ -422,6 +422,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                                           img,
                                                           width: 50,
                                                           height: 50,
+                                                          cacheWidth: (50 * MediaQuery.devicePixelRatioOf(context)).round(),
                                                           fit: BoxFit.cover,
                                                           errorBuilder: (_, _, _) => const Icon(Icons.campaign_rounded, color: FixKaroDesignSystem.brandOrange, size: 30),
                                                         ),

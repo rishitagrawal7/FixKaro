@@ -631,6 +631,10 @@ class BookingModel {
     return tr('cancel_notice_fee', {'fee': fee.toStringAsFixed(2), 'refund': (paid - fee).toStringAsFixed(2)});
   }
 
+  /// Paid in full, online or in cash: no "Payment due" card. The server sends 'Paid in Cash' after the
+  /// professional confirms cash (PJ-12); the other two are older labels kept for safety.
+  bool get isPaymentSettled => const {'Paid Online', 'Paid in Cash', 'Settled in Cash', 'Paid via Cash'}.contains(paymentStatus);
+
   /// The payment status in the reader's language. [paymentStatus] stays the server's value for logic.
   String get paymentStatusLabel => switch (paymentStatus) {
         'Paid Online' => tr('payment_status_paid_online'),

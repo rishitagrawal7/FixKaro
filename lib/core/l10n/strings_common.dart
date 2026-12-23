@@ -479,6 +479,8 @@ const commonStrings = <String, Map<String, String>>{
     'avatar.too_many.profile': 'Too many photos sent just now. Try again in a minute.',
     'avatar.offline.profile': 'Photo not sent: no internet. Try again when online.',
     'avatar.not_saved.profile': 'Photo not saved. Try again.',
+    'startup.failed_title': '{app} could not start',
+    'startup.failed_body': 'Please check your internet and tap Retry. If it keeps happening, send this screen to FixKaro support.',
   },
   'hi': {
     'truecaller.button': 'Truecaller से जारी रखें',
@@ -957,5 +959,7 @@ const commonStrings = <String, Map<String, String>>{
     'avatar.too_many.profile': 'अभी बहुत फ़ोटो भेजी गईं। एक मिनट बाद कोशिश करें।',
     'avatar.offline.profile': 'इंटरनेट नहीं है, फ़ोटो नहीं गई। ऑनलाइन होने पर फिर कोशिश करें।',
     'avatar.not_saved.profile': 'फ़ोटो सेव नहीं हुई। फिर कोशिश करें।',
+    'startup.failed_title': '{app} शुरू नहीं हो सका',
+    'startup.failed_body': 'कृपया इंटरनेट जांचें और फिर कोशिश करें दबाएं। बार-बार हो तो यह स्क्रीन FixKaro सपोर्ट को भेजें।',
   },
 };

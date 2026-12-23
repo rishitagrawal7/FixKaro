@@ -68,7 +68,7 @@ class CustomerFcmService {
       // 6. Retrieve initial token & sync with backend
       final token = await _fcm.getToken();
       if (token != null && token.isNotEmpty) {
-        debugPrint('[CUSTOMER-FCM] Token retrieved: ${token.substring(0, 10)}...');
+        debugPrint('[CUSTOMER-FCM] Token retrieved.');
         await registerTokenWithBackend(token);
       }
 

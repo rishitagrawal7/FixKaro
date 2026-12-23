@@ -1,3 +1,5 @@
+import '../../../core/services/storage_service.dart';
+
 /// What happened when the customer said "I paid in cash".
 enum CashRecordOutcome { recorded, failed, alreadyRunning }
 
@@ -19,7 +21,30 @@ class CashPaymentRecorder {
   int _attempts = 0;
   final Map<String, String> _keys = {};
 
+  /// Bookings whose "I paid in cash" the server accepted during this app session, so the screen shows
+  /// "waiting for the professional to confirm" instead of asking for the money again (PJ-12).
+  static const _storageKey = 'customer_cash_claimed_bookings';
+  static Set<String>? _toldCache;
+  static Set<String> get _told {
+    final cached = _toldCache;
+    if (cached != null) return cached;
+    var loaded = <String>{};
+    try {
+      loaded = (FixKaroStorageService.instance.getString(_storageKey) ?? '').split(',').where((s) => s.isNotEmpty).toSet();
+    } catch (_) {}
+    return _toldCache = loaded;
+  }
+
+  static void _saveTold() {
+    try {
+      final all = _told.toList();
+      FixKaroStorageService.instance.setString(_storageKey, (all.length > 100 ? all.sublist(all.length - 100) : all).join(','));
+    } catch (_) {}
+  }
+
   bool get isRunning => _running;
+
+  bool hasRecorded(String bookingId) => _told.contains(bookingId);
 
   Future<CashRecordOutcome> submit(String bookingId, double amount) async {
     if (_running) return CashRecordOutcome.alreadyRunning;
@@ -29,6 +54,8 @@ class CashPaymentRecorder {
       final accepted = await record(bookingId, amount, key);
       if (!accepted) return CashRecordOutcome.failed;
       _keys.remove(bookingId);
+      _told.add(bookingId);
+      _saveTold();
       onRecorded(bookingId);
       return CashRecordOutcome.recorded;
     } catch (_) {
