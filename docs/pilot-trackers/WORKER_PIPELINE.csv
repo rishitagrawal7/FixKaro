@@ -1,0 +1,3 @@
+﻿worker_name,source,category,area,phone,documents_seen_Y_N,verified_by,verified_date,training_done_Y_N,first_job_date,status,notes
+FAKE Worker A,referral,Plumbing,Morar,[[FILL]],Y,FAKE Verifier,2000-01-01,Y,2000-01-03,ACTIVE,"FAKE उदाहरण, delete करें"
+FAKE Worker B,walk-in,Electrical,Thatipur,[[FILL]],N,,,N,,LEAD,"FAKE उदाहरण, delete करें"

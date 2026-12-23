@@ -44,7 +44,7 @@ Play Console (`PLAY_STORE_CHECKLIST.md`).
 **You do**
 - [ ] Run `preflight_release.ps1`; build and install release apps on every worker's phone.
 - [ ] One real test job per worker (you or a friend as customer), cash and online. Check earnings and cash match.
-- [ ] Practise SOS, cancellation, no-show and a refund once each.
+- [ ] Practise the SOS screen (it alerts nobody: Call 112, Call FixKaro support, Share my location), cancellation, no-show and a refund once each.
 - [ ] Soft launch to **10–15 friends and family** (`PILOT_DAY1.md` §2).
 - [ ] Restore test once: `backup_now.ps1` must end in PASS.
 
@@ -87,6 +87,8 @@ Bookings, completed, completion %, cancellations, no-shows, average rating, rati
 refunds, complaints, SOS. Add in weeks 3–4: new customers today, total customers, source of each.
 
 ## Stop triggers (full list: `PILOT_DAY1.md` §3)
+
+> **App aur runbook ke thresholds alag hain: jo pehle lage, wahi maano.** (The app's and the runbook's numbers differ: use whichever trips first.) Table: [`STOP_THRESHOLDS.md`](pilot-ops/STOP_THRESHOLDS.md).
 
 Stop bookings at once for: any safety incident, money wrong, app or login down, leaked data or key.
 Pause and review for: 3+ no-shows in a day, completion under 70% for 2 days, cancellations over 25%, rating

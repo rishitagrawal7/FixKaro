@@ -40,6 +40,8 @@ Track daily in `PILOT_DAY1.md` §5 from Admin **Dashboard / Money Hub / Live Boo
 
 ## 4. Stop / Rollback Triggers & Kill Switches
 
+> **App aur runbook ke thresholds alag hain: jo pehle lage, wahi maano.** (The app's and the runbook's numbers differ: use whichever trips first.) Table: [`STOP_THRESHOLDS.md`](STOP_THRESHOLDS.md).
+
 ### Immediate STOP Triggers (`PILOT_DAY1.md:55-68`)
 - **STOP bookings immediately** if:
   1. Any P0 safety incident (assault, theft, injury, harassment, active SOS).

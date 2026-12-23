@@ -46,7 +46,8 @@
 ## 7. शिकायत (Complaint) या वारंटी दावा कैसे करें?
 - काम पूरा होने के **30 दिनों** के अंदर वही समस्या वापस आए, तो बिना अतिरिक्त मज़दूरी के दोबारा सेवा मिलती है (`PRICE_CARD_AND_FAQ.md:34`)।
 - ऐप में बुकिंग के अंदर **Support / Report Issue** से टिकट बनाएँ, या हेल्पलाइन `[[FILL: ops number]]` पर कॉल/WhatsApp करें (`COMPLAINT_SOP.md:5-6`)।
-- सुरक्षा से जुड़ी किसी भी आपात स्थिति में ऐप का **SOS** दबाएँ और **112** पर कॉल करें (`PRICE_CARD_AND_FAQ.md:38`)।
+- **आपात स्थिति:** ऐप का SOS अपने-आप किसी को अलर्ट **नहीं** करता। खतरे में सीधे **112** पर कॉल करें। SOS दबाने पर तीन बटन आते हैं: **112 पर कॉल करें**, **FixKaro सपोर्ट को कॉल करें**, **मेरी लोकेशन भेजें (WhatsApp / SMS)**। कॉल और संदेश आपको खुद करना / भेजना होता है। ग्राहक ऐप में यह बुकिंग चलने के दौरान ऊपर **सुरक्षा** (ढाल / shield) बटन में मिलता है।
+- **Hinglish:** App ka SOS khud kisi ko alert **nahi** karta. Khatre mein seedha **112** par call karo. SOS dabane par 3 button aate hain: **Call 112**, **Call FixKaro support**, **Share my location (WhatsApp / SMS)**. Call aur message khud karna / bhejna padta hai. Customer app mein ye chalu booking ki screen par **Safety** (shield) button se khulta hai.
 
 ## 8. वेबसाइट पर QR कोड से लॉगिन कैसे करें?
 *(तभी उपलब्ध जब एडमिन ने `login_qr_web_enabled` चालू किया हो — `admin.controller.ts:3357`)*

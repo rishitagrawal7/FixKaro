@@ -64,7 +64,8 @@
 
 ## 7. पेआउट (Payout) और सुरक्षा (Safety)
 - **पेआउट:** कम से कम **₹500** कमाई होने पर ऐप से पेआउट मांग सकते हैं (दिन में अधिकतम **3 बार**, `pilot_config.json:58-59`)। बैंक खाते की जानकारी बदलने या पेआउट पर **Step-Up OTP / Truecaller** जाँच आ सकती है (`worker.routes.ts:185-193`)। पेआउट साइकिल: `[[FILL: e.g. साप्ताहिक / हर शुक्रवार]]`।
-- **सुरक्षा:** किसी भी ख़तरे में ऐप का **SOS** बटन दबाएँ और **112** पर कॉल करें (`ADMIN_RUNBOOK.md:140`)। ऑफ़िस हेल्पलाइन: `[[FILL: number]]` (`[[FILL: hours]]`, `PILOT_DAY1.md:14-15`)।
+- **सुरक्षा:** ऐप का SOS अपने-आप किसी को अलर्ट **नहीं** करता। खतरे में सीधे **112** पर कॉल करें। SOS दबाने पर तीन बटन आते हैं: **112 पर कॉल करें**, **FixKaro सपोर्ट को कॉल करें**, **मेरी लोकेशन भेजें (WhatsApp / SMS)**। कॉल और संदेश आपको खुद करना / भेजना होता है। ऑफ़िस हेल्पलाइन: `[[FILL: number]]` (`[[FILL: hours]]`, `PILOT_DAY1.md:14-15`)।
+- **Hinglish:** App ka SOS khud kisi ko alert **nahi** karta. Khatre mein seedha **112** par call karo. SOS dabane par 3 button aate hain: **Call 112**, **Call FixKaro support**, **Share my location (WhatsApp / SMS)**. Call aur message khud karna / bhejna padta hai.
 
 ---
 

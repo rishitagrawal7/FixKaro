@@ -46,9 +46,12 @@ detail in other documents; it says **when** to run what, and who decides.
 
 ## First 72 hours
 
+> **App aur runbook ke thresholds alag hain: jo pehle lage, wahi maano.** (The app's and the runbook's numbers differ: use whichever trips first.) Table: [`STOP_THRESHOLDS.md`](STOP_THRESHOLDS.md).
+
 **Every morning (D1, D2, D3):**
 - [ ] `smoke.ps1` passes. `/ready` is `ready`. Backup from last night exists and is not empty (`ls -l backups/`).
-- [ ] Admin: new bookings, stuck bookings (no worker assigned yet), open complaints, open SOS (must be zero).
+- [ ] Admin: new bookings, stuck bookings (no worker assigned yet), open complaints, open SOS (must be zero). **Zero SOS ka matlab safe nahi:** app ka SOS kisi ko alert nahi karta (sirf Call 112, Call FixKaro support, Share my location); support phone ke missed calls / WhatsApp bhi dekho.
+- [ ] हिंदी: ऐप का SOS किसी को अलर्ट नहीं करता। सभी वर्कर और ग्राहक को बताएँ: खतरे में **112**।
 - [ ] Server: `docker compose --env-file staging.env ps` all healthy (from `~/fixkaro/deploy/staging`); `df -h` disk under 80%; `docker compose --env-file staging.env logs --since 24h backend | grep -ci error` noted, not zero-or-bust.
 - [ ] Payments: refunds issued vs requested; cash collected vs recorded (difference over ₹500 is a stop trigger).
 - [ ] Workers: KYC approvals waiting; anyone who cannot receive jobs.

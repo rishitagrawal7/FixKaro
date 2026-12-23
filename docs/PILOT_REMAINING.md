@@ -78,6 +78,8 @@ Both are admin or staff only; a customer or worker token is refused.
 
 ### Runbook mapping: trigger, field to read, switch to flip (`docs/pilot-ops/PILOT_WEEK1_OPS.md` section 4, `LAUNCH_DAY_RUNBOOK.md`)
 
+> **App aur runbook ke thresholds alag hain: jo pehle lage, wahi maano.** (The app's and the runbook's numbers differ: use whichever trips first.) Table: [`STOP_THRESHOLDS.md`](pilot-ops/STOP_THRESHOLDS.md).
+
 | Runbook stop trigger | `pilot-health` field | What to do |
 |---|---|---|
 | Safety, double charge, data exposed | `p0_manual` (+ `info.support.openSos`) | `maintenance_mode` ON, or `new_bookings_enabled` OFF, hard stop `emergency_disable_bookings` ON |

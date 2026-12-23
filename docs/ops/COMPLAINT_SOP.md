@@ -12,6 +12,8 @@ Every complaint is written down the moment it arrives.
 | P2 quality | work failed, late, rude, incomplete | 2 h (9–8) | 48 h | Ops |
 | P3 other | app bug, question | same day | 3 days | Ops |
 
+> **SOS:** app ka SOS button kisi ko alert nahi karta (Call 112, Call FixKaro support, Share my location). P0 safety ki khabar phone / WhatsApp se hi aayegi.
+
 **Steps**
 1. Record: booking number, who, what, when, photos. Do not argue or promise money on the first call.
 2. Read the booking timeline, chat, payment and cash record. Call the worker for their side.
