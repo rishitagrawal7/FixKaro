@@ -1,4 +1,5 @@
 ﻿import 'package:flutter/material.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -6,15 +7,19 @@ import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerSecuritySessionsScreen extends StatefulWidget {
-  const WorkerSecuritySessionsScreen({super.key});
+  const WorkerSecuritySessionsScreen({super.key, this.repository});
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerSecuritySessionsScreen> createState() => _WorkerSecuritySessionsScreenState();
 }
 
 class _WorkerSecuritySessionsScreenState extends State<WorkerSecuritySessionsScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = false;
+  bool _loadFailed = false;
   List<Map<String, dynamic>> _sessions = [];
 
   @override
@@ -25,9 +30,13 @@ class _WorkerSecuritySessionsScreenState extends State<WorkerSecuritySessionsScr
 
   Future<void> _loadSessions() async {
     setState(() => _isLoading = true);
+    _loadFailed = false;
     try {
-      _sessions = await _repository.fetchSessions();
-    } catch (_) {}
+      _sessions = await _repository.fetchSessions(throwOnError: true);
+    } catch (_) {
+      // Offline: not "no other devices"
+      _loadFailed = true;
+    }
     if (mounted) setState(() => _isLoading = false);
   }
 
@@ -116,6 +125,8 @@ class _WorkerSecuritySessionsScreenState extends State<WorkerSecuritySessionsScr
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
+          : _loadFailed
+          ? LoadFailedView(onRetry: _loadSessions)
           : RefreshIndicator(
               onRefresh: _loadSessions,
               child: ListView(

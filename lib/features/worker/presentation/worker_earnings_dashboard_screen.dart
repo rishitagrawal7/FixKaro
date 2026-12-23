@@ -6,7 +6,10 @@ import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerEarningsDashboardScreen extends StatefulWidget {
-  const WorkerEarningsDashboardScreen({super.key});
+  const WorkerEarningsDashboardScreen({super.key, this.repository});
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerEarningsDashboardScreen> createState() => _WorkerEarningsDashboardScreenState();
@@ -114,8 +117,9 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
     try {
       final range = _getDateRangeForPeriod(_selectedPeriod);
       final periodKey = _selectedPeriod.toLowerCase().replaceAll(' ', '_');
-      final repo = WorkerRepository.instance;
+      final repo = widget.repository ?? WorkerRepository.instance;
       final dash = await repo.fetchAnalyticsDashboard(
+        throwOnError: true,
         period: periodKey,
         startDate: range.start,
         endDate: range.end,

@@ -88,7 +88,9 @@ void main() {
         await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SafetySheet(bookingId: 'b1'))));
         await tester.tap(find.text('Alert the FixKaro safety team'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('could not be sent'), findsOneWidget);
+        // Never silent: the alert was not sent, with Retry and Call 112
+        expect(find.byKey(const Key('sos_not_sent')), findsOneWidget);
+        expect(find.byKey(const Key('sos_retry')), findsOneWidget);
       }));
 
   testWidgets('shows the photos there are', (tester) async {

@@ -340,8 +340,11 @@ void main() {
       });
     }
 
-    testWidgets('schedule offline: an error, never a green "updated"', (tester) async {
-      final repo = await repoIn(tester, offline);
+    testWidgets('schedule save fails: an error, never a green "updated"', (tester) async {
+      // The saved schedule loads, then saving it fails (offline loading now shows its own error screen)
+      final repo = await repoIn(tester, MockClient((req) async => req.method == 'GET'
+          ? ok({'weeklySchedules': [{'dayOfWeek': 1, 'isWorkingDay': true, 'startTime': '09:00', 'endTime': '18:00'}], 'blockedDates': [], 'customAvailabilities': []})
+          : http.Response('{"success":false}', 503)));
       await tester.pumpWidget(MaterialApp(home: WorkerScheduleCalendarScreen(repository: repo)));
       await tester.pumpAndSettle();
       final save = find.byWidgetPredicate((w) => w is ElevatedButton);
@@ -385,7 +388,9 @@ void main() {
       expect(read('lib/features/worker/presentation/worker_referrals_screen.dart'), isNot(contains("'FIX\${")));
       final profile = read('lib/features/worker/presentation/worker_profile_view.dart');
       expect(profile, isNot(contains('_showPhotoPicker')));
-      expect(profile, isNot(contains('Icons.camera_alt_rounded')));
+      // The photo button now uploads for real (kind avatar) and saves it on the profile
+      expect(profile, contains('uploadWorkerPhoto('));
+      expect(profile, contains('repository.updateProfile(avatarUrl: url)'));
       final nav = read('lib/features/worker/presentation/worker_main_navigation.dart');
       expect(nav, contains('const WorkerPendingSyncBanner()'));
     });

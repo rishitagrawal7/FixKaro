@@ -41,6 +41,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
 
   String _selectedCategory = 'SERVICE_QUALITY';
   bool _isLoading = true;
+  bool _loadFailed = false;
   bool _isSubmitting = false;
   String? _errorMessage;
   String? _descriptionError;
@@ -84,12 +85,13 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
   Future<void> _loadDisputes() async {
     setState(() {
       _isLoading = true;
+      _loadFailed = false;
       _errorMessage = null;
     });
 
     try {
       final disputes = await BookingRepository.instance
-          .fetchCustomerDisputes(widget.booking.id);
+          .fetchCustomerDisputes(widget.booking.id, throwOnError: true);
       if (mounted) {
         setState(() {
           _existingDisputes = disputes;
@@ -97,9 +99,11 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
         });
       }
     } catch (e) {
+      // Unknown whether an issue was already reported: say so and offer Retry, not a blank new form
       if (mounted) {
         setState(() {
           _isLoading = false;
+          _loadFailed = true;
         });
       }
     }
@@ -141,11 +145,13 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
       if (mounted) {
         setState(() {
           _isSubmitting = false;
+          if (res == null) _errorMessage = tr('report_issue.submit_failed');
         });
 
         if (res != null) {
+          final messenger = ScaffoldMessenger.of(context);
           Navigator.of(context).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
+          messenger.showSnackBar(
             SnackBar(
               content: Text(
                 tr('report_issue.your_issue_has_been_reported'),
@@ -266,6 +272,23 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
                   child: Padding(
                     padding: EdgeInsets.symmetric(vertical: 32),
                     child: CircularProgressIndicator(),
+                  ),
+                )
+              else if (_loadFailed)
+                Padding(
+                  key: const Key('report_issue_load_failed'),
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Column(
+                    children: [
+                      Text(tr('report_issue.load_failed'), textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        key: const Key('report_issue_retry'),
+                        onPressed: _loadDisputes,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: Text(tr('retry')),
+                      ),
+                    ],
                   ),
                 )
               else

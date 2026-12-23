@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/answering_worker_repo.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_performance_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_incentives_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_referrals_screen.dart';
@@ -49,9 +50,10 @@ void main() {
   });
 
   testWidgets('WorkerIncentivesScreen renders active targets and bonus history tabs', (tester) async {
+    final repo = await answeringWorkerRepo(tester, <Object>[]);
     await tester.pumpWidget(
-      const MaterialApp(
-        home: WorkerIncentivesScreen(),
+      MaterialApp(
+        home: WorkerIncentivesScreen(repository: repo),
       ),
     );
     await tester.pumpAndSettle();

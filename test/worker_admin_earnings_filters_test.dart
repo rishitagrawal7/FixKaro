@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/answering_worker_repo.dart';
 import 'package:fixkaro_app/core/theme/fixkaro_theme.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_earnings_dashboard_screen.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_worker_earnings_incentive_view.dart';
@@ -10,10 +11,11 @@ void main() {
 
   group('1. Worker Earnings Period Filters Tests', () {
     testWidgets('WorkerEarningsDashboardScreen renders all 7 period filters', (tester) async {
+      final repo = await answeringWorkerRepo(tester, <String, dynamic>{});
       await tester.pumpWidget(
         MaterialApp(
           theme: FixKaroTheme.lightTheme,
-          home: const WorkerEarningsDashboardScreen(),
+          home: WorkerEarningsDashboardScreen(repository: repo),
         ),
       );
       await tester.pump();

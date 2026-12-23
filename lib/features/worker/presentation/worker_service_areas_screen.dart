@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -6,15 +7,19 @@ import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerServiceAreasScreen extends StatefulWidget {
-  const WorkerServiceAreasScreen({super.key});
+  const WorkerServiceAreasScreen({super.key, this.repository});
+
+  /// Tests pass their own; the app uses WorkerRepository.instance.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerServiceAreasScreen> createState() => _WorkerServiceAreasScreenState();
 }
 
 class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = false;
+  bool _loadFailed = false;
   List<Map<String, dynamic>> _serviceAreas = [];
 
   @override
@@ -25,14 +30,18 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
 
   Future<void> _loadServiceAreas() async {
     setState(() => _isLoading = true);
+    _loadFailed = false;
     try {
-      _serviceAreas = await _repository.fetchServiceAreas();
-    } catch (_) {}
+      _serviceAreas = await _repository.fetchServiceAreas(throwOnError: true);
+    } catch (_) {
+      _loadFailed = true;
+    }
     if (mounted) setState(() => _isLoading = false);
   }
 
   void _showAddAreaSheet() {
-    final cityController = TextEditingController(text: tr('worker.service_areas.delhi'));
+    // The worker's own city, not a made-up one
+    final cityController = TextEditingController(text: _repository.profileNotifier.value.currentCity);
     final areaController = TextEditingController();
     final pincodeController = TextEditingController();
     final formKey = GlobalKey<FormState>();
@@ -206,6 +215,8 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
+          : _loadFailed
+          ? LoadFailedView(onRetry: _loadServiceAreas)
           : _serviceAreas.isEmpty
               ? Center(
                   child: Padding(
@@ -234,7 +245,7 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
                     final a = _serviceAreas[i];
                     final areaId = a['id']?.toString() ?? '$i';
                     final areaName = a['areaName'] ?? a['name'] ?? 'Locality';
-                    final city = a['city'] ?? 'Delhi';
+                    final city = a['city'] ?? '';
                     final pincode = a['pincode'] ?? '';
 
                     return Card(

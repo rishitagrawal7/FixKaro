@@ -4,6 +4,9 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
+/// Day names by the server's dayOfWeek number (0 = Sunday ... 6 = Saturday); the keys of the screen's day map.
+const scheduleDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 class WorkerScheduleCalendarScreen extends StatefulWidget {
   const WorkerScheduleCalendarScreen({super.key, this.repository});
 
@@ -19,6 +22,10 @@ class _WorkerScheduleCalendarScreenState
     extends State<WorkerScheduleCalendarScreen> {
   late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = false;
+  // Loading failed: the days and hours below would be defaults, not what is saved, so they are not shown
+  bool _loadFailed = false;
+  // Loaded, but nothing saved yet: the defaults are shown as a suggestion
+  bool _nothingSaved = false;
 
   final Map<String, bool> _workingDays = {
     'Monday': true,
@@ -40,25 +47,33 @@ class _WorkerScheduleCalendarScreenState
   }
 
   Future<void> _loadSchedule() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadFailed = false;
+    });
 
     try {
-      final res = await _repository.fetchSchedule();
-      if (res != null && res['days'] is Map) {
-        final days = res['days'] as Map<String, dynamic>;
-        days.forEach((k, v) {
-          if (_workingDays.containsKey(k) && v is bool) {
-            _workingDays[k] = v;
-          }
-        });
+      final res = await _repository.fetchSchedule(throwOnError: true);
+      // The server sends one row per day: {dayOfWeek: 0 = Sunday ... 6, isWorkingDay, startTime, endTime}
+      final rows = (res?['weeklySchedules'] as List?)?.whereType<Map>().toList() ?? const <Map>[];
+      _nothingSaved = rows.isEmpty;
+      TimeOfDay? start, end;
+      for (final row in rows) {
+        final day = (row['dayOfWeek'] as num?)?.toInt();
+        if (day == null || day < 0 || day > 6) continue;
+        final name = scheduleDayNames[day];
+        final working = row['isWorkingDay'] != false;
+        _workingDays[name] = working;
+        // One set of hours on this screen: take them from a working day (they are saved the same for all days)
+        if (working) {
+          start ??= _parseTime(row['startTime']);
+          end ??= _parseTime(row['endTime']);
+        }
       }
-      // Saved hours too, or saving again would reset them to 09:00-18:00
-      final start = _parseTime(res?['startTime']);
-      final end = _parseTime(res?['endTime']);
       if (start != null) _startTime = start;
       if (end != null) _endTime = end;
     } catch (_) {
-      // Fallback to defaults
+      _loadFailed = true;
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -79,11 +94,19 @@ class _WorkerScheduleCalendarScreenState
     if (!mounted) return;
     setState(() => _isLoading = true);
     try {
-      final saved = await _repository.updateWeeklySchedule({
-        'days': _workingDays,
-        'startTime': '${_startTime.hour.toString().padLeft(2, '0')}:${_startTime.minute.toString().padLeft(2, '0')}',
-        'endTime': '${_endTime.hour.toString().padLeft(2, '0')}:${_endTime.minute.toString().padLeft(2, '0')}',
-      });
+      // One request per day, the shape the server reads ({dayOfWeek, startTime, endTime, isWorkingDay});
+      // "saved" only when every day was saved
+      String hhmm(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+      var saved = true;
+      for (var day = 0; day < 7 && saved; day++) {
+        saved = await _repository.updateWeeklySchedule({
+          'dayOfWeek': day,
+          'startTime': hhmm(_startTime),
+          'endTime': hhmm(_endTime),
+          'isWorkingDay': _workingDays[scheduleDayNames[day]] ?? false,
+        });
+      }
+      if (saved) _nothingSaved = false;
       if (!mounted) return;
       if (!saved) {
         // Offline or refused: never a green "updated"
@@ -143,11 +166,34 @@ class _WorkerScheduleCalendarScreenState
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
+          : _loadFailed
+          ? Center(
+              key: const Key('schedule_load_failed'),
+              child: Padding(
+                padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
+                child: FixKaroEmptyState(
+                  title: tr('schedule.load_failed'),
+                  description: tr('common.check_internet'),
+                  action: ElevatedButton.icon(
+                    key: const Key('schedule_retry'),
+                    onPressed: _loadSchedule,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(tr('retry')),
+                  ),
+                ),
+              ),
+            )
           : SingleChildScrollView(
               padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_nothingSaved)
+                    Padding(
+                      key: const Key('schedule_nothing_saved'),
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(tr('schedule.not_set_yet'), style: const TextStyle(fontSize: 13)),
+                    ),
                   FixKaroSectionCard(
                     padding: const EdgeInsets.all(16),
                     child: Column(

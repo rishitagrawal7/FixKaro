@@ -142,10 +142,24 @@ adb install -r build\app\outputs\flutter-apk\app-worker-release.apk
 - Expected: an internal-testing link per app; testers can install.
 - Verify: install from the Play link on Phone A, log in with OTP, open the map.
 
-### Optional: check the stack locally first (any PC with Docker running)
-`bash deploy/staging/local_check.sh` builds the backend image, migrates a throwaway database (`fixkaro_localcheck_tmp`,
-own compose project and volume), checks `/health` and `/ready`, runs the API smoke checks and deletes it all again.
-- Expected: `LOCAL CHECK DONE`. Not run yet: no Docker on the build PC (**UNVERIFIED**).
+### Before step 5: Docker smoke test in GitHub (optional, ~10 min, uses Actions minutes only when you start it)
+Proves the backend image builds, migrations apply, `/health` and `/ready` pass and the image is safe, before the real
+server exists. It never runs by itself (manual workflow only) and uses no repository secrets.
+1. GitHub → the repo → **Actions** tab → left list: **Docker smoke (manual)** → **Run workflow** → branch `main` → **Run workflow**.
+2. Wait for the run (about 8–12 min; it stops after 20 min at most).
+3. Read the result:
+   - Green tick = PASS. Red cross = FAIL. Open the run: the **Summary** page shows the report (also downloadable as the
+     `docker-smoke-report` artifact, kept 14 days).
+   - Each line is `PASS` / `FAIL` / `NOTE`. These two are **expected** on its empty throwaway database and do not fail the
+     run: `FAIL  pincode 474001` (+ the `NOTE` under it: needs seeded pilot data) and lines starting `FAIL  customer web`
+     (no Flutter web build and no Caddy in this test).
+   - A run fails on anything else: a migration error, `/health` or `/ready`, an API smoke check (CORS, headers, public
+     flags), or an image check (`runs as root`, `found in the image: ...` = a secret/.git/test file got into the image,
+     `not readable by the image user` = files the app needs are unreadable, `publishes a port` = Postgres/Redis exposed).
+     Limit: GitHub's checkout always gives readable files, so a green run does not prove the server-side umask case
+     (LA-01); `bootstrap_server.sh` and `deploy_update.sh` handle that with umask 022 checkouts.
+   - On FAIL: send the run link to the developer; do not bootstrap a server from that commit.
+- Same check on any PC with Docker: `bash deploy/staging/local_check.sh --image-checks`.
 
 ---
 

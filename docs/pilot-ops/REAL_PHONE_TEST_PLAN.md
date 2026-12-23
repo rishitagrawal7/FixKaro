@@ -2,6 +2,9 @@
 
 **Purpose:** Pre-soft-launch verification checklist for Tier-2/3 India pilot on real Android hardware and web. Every claim below is anchored to verified `file:line` references from `origin/main` (`9e2215a`). Items not implemented or not verifiable from source alone are marked **`UNVERIFIED`** or **`NOT IMPLEMENTED`**.
 
+
+**2026-12-23:** T25-T37 added from [`PILOT_JOURNEY_AUDIT.md`](PILOT_JOURNEY_AUDIT.md) §8 (checked against `main` @ `2cd384a`). T01-T24 are unchanged. Run them in the §3b order. Daily read-only server check: `scripts\ops\pilot_daily.ps1` (it replaces running `smoke.ps1` alone).
+
 ---
 
 ## 1. Test Rig & Accounts
@@ -67,6 +70,92 @@ Mark `[x] PASS` or `[x] FAIL` and record device/OS/build + exact error in **Note
 | **T22** | **Force-Update Screen, Cart Explore & Completion Sheet Close** | Worker force-update triggered (or simulated); Customer empty Cart tab; Worker `Complete Service` sheet open. | 1. On Worker Force-Update (`worker_maintenance_screen.dart:65-90`), tap `worker_update_now` and `worker_check_again`.<br>2. On Customer Home → Cart tab (empty), tap `Explore Services` (`cart_screen.dart:223-234`, `home_screen.dart:218`).<br>3. On Worker `Complete Service` sheet, tap `completion_sheet_close` (`worker_task_details_screen.dart:2031-2036`). | 1. Force-update renders Update Now (`openStore`) and Check Again buttons.<br>2. Cart `Explore Services` switches back to Home tab (`_currentTabIndex = 0`).<br>3. Close button (`Icons.close_rounded`) dismisses sheet when idle and is disabled while `isSubmitting || isUploading`. | None | `[ ] PASS` `[ ] FAIL` | |
 | **T23** | **Payment Buttons Disabled While In Flight** | Phone A (Customer) with an unpaid booking on `ActiveBookingTrackingScreen` / `CustomerPaymentStatusView`. | 1. Tap `tracking_pay_online` (`active_booking_tracking_screen.dart:861-862`) or `tracking_retry_payment` (`:354-355`) or `payment_status_retry` (`customer_payment_status_view.dart:116-120`) on slow network and try tapping again immediately. | `_payBusy` / `_retrying` disables the button (`onPressed: null`) while the payment call is in flight (`active_booking_tracking_screen.dart:47-58`, `customer_payment_status_view.dart:20-34`), preventing duplicate order creation. | None | `[ ] PASS` `[ ] FAIL` | |
 | **T24** | **`NODE_ENV` & Feature-Flag Pre-Flight Checks** | Laptop with `scripts/release/preflight_release.ps1` and `scripts/dev/pilot_check.ps1` + server env copy (`staging.env`). | 1. Run `preflight_release.ps1 -ApiBaseUrl <url> -ServerEnvFile <path>` (`preflight_release.ps1:122-164`).<br>2. Run `pilot_check.ps1 -BaseUrl <url> -Staging` (read-only: health and flags, `pilot_check.ps1:34-47`; it writes nothing and ends `READ-ONLY PASS`, exit 2. Add `-Phone <test> -AllowWrites` only on staging if you also want the booking run). | Confirms `NODE_ENV=production`, `TRUST_PROXY` valid, `DATA_ENCRYPTION_KEY` present, `DEV_SKIP_OTP` & `ADVANCED_MODULES` not `true`, `admin_module_*` / `emergency_*` / `maintenance_mode` / `payment_youpi_enabled` OFF, and `new_bookings_enabled` ON (`production-guard.ts:41-112`, `env.ts:14,145`). | All kill-switches OFF; `new_bookings_enabled = ON` | `[ ] PASS` `[ ] FAIL` | |
+| **T25** | **New-Job Alert (FCM) on Every Worker Phone** | Server FIREBASE_* set (`FCM_SETUP_AND_T25.md` §2); APKs built with `google-services.json`; Phone B Worker online, VERIFIED, trade + pincode matching. | 1. Worker app on the dashboard, screen on. 2. Phone A books a cash job in B's trade and pincode. 3. Lock Phone B, then book a second job. | B gets the new-job alert within **30 s** in both cases and the job is in Jobs. Phone A gets "Booking Confirmed". Full steps and diagnosis: `FCM_SETUP_AND_T25.md` §4. | none | `[ ] PASS` `[ ] FAIL` | Fail → that worker is on the W-01 phone-call list (`PILOT_KNOWN_ISSUES_WORKAROUNDS.md`) |
+| **T26** | **Cancel After Arrival** | Phone B arrived (Arrived pressed within 300 m) on a booking from Phone A. | 1. On Phone A, tap Cancel. | Expected after fix PJ-02: refused ("contact support"). **Today the app allows it (known, PJ-02):** check that support gets the worker's call and records the ₹100 visit credit (`PILOT_POLICIES.md` P3). | none | `[ ] PASS` `[ ] FAIL` | Workaround W-07 |
+| **T27** | **Worker Told of Cancel / Reschedule** | Booking assigned to Phone B. | 1. Phone A cancels. 2. On a second booking, Phone A reschedules. | Expected after fix PJ-03: Phone B gets a "cancelled" alert, then a "new time" alert, within 1 min. **Today: no alert (known):** support must phone the worker (W-08). | none | `[ ] PASS` `[ ] FAIL` | |
+| **T28** | **Two Jobs on Different Days** | Phone B has accepted a job for tomorrow 10:00. | 1. Offer B a job today at 16:00 and tap Accept. 2. Try an overlapping slot. | Expected after fix PJ-04: step 1 succeeds, step 2 is refused. **Today step 1 gets `WORKER_ALREADY_BUSY` (known):** confirm Admin Dispatch board can assign it (W-10). | none | `[ ] PASS` `[ ] FAIL` | |
+| **T29** | **Auto-Offer After a Decline** | Phone A booking offered to worker 1, who declines; worker 2 (Phone B) gets the offer. | 1. Do not touch Phone B for 6 min. | Expected after fix PJ-05: B sees Accept/Decline (not "accepted"), the offer is not taken away early, and the customer gets at most one "assigned" push. **Today it shows "accepted" and is reclaimed after 5 min (known):** W-09. | none | `[ ] PASS` `[ ] FAIL` | |
+| **T30** | **Admin Assign / Unassign / Reassign** | Laptop Admin; worker A has just accepted a booking. | 1. Admin assigns worker B on the bookings screen. 2. Admin Unassign. 3. Admin Dispatch board reassign to worker C. | Expected after fixes PJ-06/07/08: step 1 refused or warns, with a push to A; step 2 works; step 3 checks C and tells both workers. **Today steps 1 and 2 misbehave (known):** use only the Dispatch board (W-11). | none | `[ ] PASS` `[ ] FAIL` | |
+| **T31** | **Cash Repair (Confirm / Void / Mark Paid)** | A completed cash booking where the worker did not tap "Cash received". | 1. Admin tries to confirm cash for the worker. 2. Admin tries to void a wrong confirmation. 3. Admin taps "Mark paid" on a cash booking. | Expected after fixes PJ-09/10: steps 1 and 2 work, with an audit entry; step 3 is refused. **Today: no admin confirm or void, and "Mark paid" falsely says success (known):** W-03, W-04. | none | `[ ] PASS` `[ ] FAIL` | Never press "Mark paid" on a live cash booking |
+| **T32** | **Money Hub vs Cash Collection** | 3 completed and cash-confirmed test bookings. | 1. Compare Admin Money Hub cash collected and commission with the Cash Collection screen. | Expected after fix PJ-13: they match to the rupee. **Today Money Hub shows ₹0 (known):** use the cash table in `DAY1_FOUNDER_SHEET.md` (W-05). | none | `[ ] PASS` `[ ] FAIL` | |
+| **T33** | **Silent Worker Flagged** | Phone B accepts a booking, then goes offline. | 1. Wait until slot start + 20 min. | Expected after fix PJ-15: Admin shows the booking as late without searching. **Today no flag (known):** check the Dispatch board every 30 min (W-09). | none | `[ ] PASS` `[ ] FAIL` | |
+| **T34** | **Slow-Network Duplicate Booking** | Phone A throttled to 2G (or with a weak signal). | 1. Book. 2. Kill the app at the spinner. 3. Reopen and book the same slot again. | Expected after fix PJ-17: exactly one booking, and the second attempt says "you already have this booking". **Today two bookings are possible (known):** W-13. | none | `[ ] PASS` `[ ] FAIL` | |
+| **T35** | **Address Edit on an Active Booking** | Booking assigned to Phone B. | 1. On Phone A, edit that address's house number or pincode. | Expected after fix PJ-18: refused while the booking is active. **Today the edit goes through (known):** W-14. | none | `[ ] PASS` `[ ] FAIL` | |
+| **T36** | **Founder 10 pm Lookup** | A booking made yesterday; you know only the customer's phone. | 1. Admin global search by phone. 2. Open that customer's booking and its history. | Found within 2 searches, and the booking detail shows the history. (Bookings search by phone is fixed by PJ-19; the general audit screen shows only 100 rows, PJ-20.) | none | `[ ] PASS` `[ ] FAIL` | W-15 |
+| **T37** | **Legal & Consent Screens** | Fresh installs of both apps. | 1. Worker registration and KYC. 2. Customer login. | Privacy and terms links open the final text, with no `[[FILL]]`. The worker gives consent before uploading ID, and the consent time is stored (after fix PJ-23). | none | `[ ] PASS` `[ ] FAIL` | W-17; founder fills `docs/legal/*` |
+
+---
+
+## 3b. Printable Pass / Fail Sheet (pilot-critical first)
+
+Print this page. "Known" tests (T26-T35) describe today's gap: they pass when the workaround in [`PILOT_KNOWN_ISSUES_WORKAROUNDS.md`](PILOT_KNOWN_ISSUES_WORKAROUNDS.md) works, until the code fix lands. Money and time rules: [`PILOT_POLICIES.md`](PILOT_POLICIES.md).
+
+**Must pass before inviting users**
+
+| ID | Test | Phone / build | PASS | FAIL | Tester, date | Notes |
+|---|---|---|---|---|---|---|
+| T25 | New-Job Alert (FCM) on Every Worker Phone | | [ ] | [ ] | | |
+| T01 | Truecaller 1-Tap Login (Customer) | | [ ] | [ ] | | |
+| T02 | Truecaller 1-Tap Login (Worker) | | [ ] | [ ] | | |
+| T03 | No-Truecaller Message | | [ ] | [ ] | | |
+| T04 | Role Rejection (Customer ↔ Worker) | | [ ] | [ ] | | |
+| T11 | Booking Happy Path (Quote → Book → Accept → Arrive → Start → Complete) | | [ ] | [ ] | | |
+| T12 | Cash Confirm (Customer & Worker, Double-Tap, Offline) | | [ ] | [ ] | | |
+| T23 | Payment Buttons Disabled While In Flight | | [ ] | [ ] | | |
+| T24 | NODE_ENV & Feature-Flag Pre-Flight Checks | | [ ] | [ ] | | |
+
+**Money and repair: pass, or run the known workaround**
+
+| ID | Test | Phone / build | PASS | FAIL | Tester, date | Notes |
+|---|---|---|---|---|---|---|
+| T31 | Cash Repair (Confirm / Void / Mark Paid) | | [ ] | [ ] | | |
+| T32 | Money Hub vs Cash Collection | | [ ] | [ ] | | |
+| T26 | Cancel After Arrival | | [ ] | [ ] | | |
+| T27 | Worker Told of Cancel / Reschedule | | [ ] | [ ] | | |
+| T29 | Auto-Offer After a Decline | | [ ] | [ ] | | |
+| T33 | Silent Worker Flagged | | [ ] | [ ] | | |
+| T28 | Two Jobs on Different Days | | [ ] | [ ] | | |
+| T30 | Admin Assign / Unassign / Reassign | | [ ] | [ ] | | |
+
+**Field reliability**
+
+| ID | Test | Phone / build | PASS | FAIL | Tester, date | Notes |
+|---|---|---|---|---|---|---|
+| T13 | Offline / Airplane Mode on Worker App (Multi-Action Queue) | | [ ] | [ ] | | |
+| T14 | Reschedule & Cancel | | [ ] | [ ] | | |
+| T19 | Worker Cold Launch Offline / Slow 3G | | [ ] | [ ] | | |
+| T34 | Slow-Network Duplicate Booking | | [ ] | [ ] | | |
+| T35 | Address Edit on an Active Booking | | [ ] | [ ] | | |
+| T16 | Home / Background Interruptions (singleTask) | | [ ] | [ ] | | |
+| T17 | Permissions Prompts (Notifications, Location, Camera) | | [ ] | [ ] | | |
+| T21 | Worker Registration Avatar Note & Photo Compression | | [ ] | [ ] | | |
+| T22 | Force-Update Screen, Cart Explore & Completion Sheet Close | | [ ] | [ ] | | |
+| T20 | Worker Honest "Unavailable" States (Tax & Job Receipt) | | [ ] | [ ] | | |
+
+**Founder tools, admin and security**
+
+| ID | Test | Phone / build | PASS | FAIL | Tester, date | Notes |
+|---|---|---|---|---|---|---|
+| T36 | Founder 10 pm Lookup | | [ ] | [ ] | | |
+| T15 | Admin Session List & Revoke (Customer, Worker, Staff) | | [ ] | [ ] | | |
+| T05 | Remembered Device / REVERIFY_REQUIRED | | [ ] | [ ] | | |
+| T06 | Step-Up on Bank Method & Payout (Worker) | | [ ] | [ ] | | |
+| T07 | Step-Up on Account Delete (Customer & Worker) | | [ ] | [ ] | | |
+| T37 | Legal & Consent Screens | | [ ] | [ ] | | |
+
+**Optional for a mobile-only pilot (QR off)**
+
+| ID | Test | Phone / build | PASS | FAIL | Tester, date | Notes |
+|---|---|---|---|---|---|---|
+| T08 | QR Web Login: Scan, Number Match, Approve | | [ ] | [ ] | | |
+| T09 | QR Web Login: Deny & Expiry | | [ ] | [ ] | | |
+| T10 | Held Web Booking (PENDING_APP_CONFIRM) | | [ ] | [ ] | | |
+
+**Language**
+
+| ID | Test | Phone / build | PASS | FAIL | Tester, date | Notes |
+|---|---|---|---|---|---|---|
+| T18 | Hindi Language Switch, Validators & Errors | | [ ] | [ ] | | |
 
 ---
 
@@ -103,3 +192,6 @@ Copy one block per failure:
 | **T13–T14, T19–T22 (Worker Offline Sync, Reschedule/Cancel, UX Fixes)** | **YES (STOP)** if offline actions are lost, startup blocks offline, fake tax/receipt numbers appear, or `Complete Service` sheet traps the worker. | Core field reliability blocker. |
 | **T15–T17, T24 (Admin Revoke, `singleTask`, `CAMERA` Manifest, `NODE_ENV`/Flags)** | **YES (STOP)** if admin session revoke fails, `worker/AndroidManifest.xml:4-5` `CAMERA` removal breaks KYC photo capture, or `T24` flags/env fail. | KYC onboarding, security & incident-response blocker. |
 | **T18 (Hindi Persistence, Validators & Errors)** | **NO (GO with minor copy fix)** if core booking/job flows work in Hindi; **YES (STOP)** if language fails to persist or crashes UI. | Core Hindi validators & error messages now wired. |
+| **T25 (Job Alert)** | **YES (STOP)** for any worker phone that fails, unless that worker is on the W-01 phone-call list and the founder accepts manual dispatch. | Without push, workers never see jobs (PJ-01). |
+| **T26–T35 (Known Gaps)** | **NO (GO with workaround)** if the matching W-workaround is briefed and works; **YES (STOP)** if T31 shows "Mark paid" moving money on a real booking or T32 cash cannot be reconciled by hand. | `PILOT_KNOWN_ISSUES_WORKAROUNDS.md`. |
+| **T36–T37 (Founder Lookup, Legal)** | **YES (STOP)** if `docs/legal/*` still has `[[FILL]]` when inviting users; T36 NO if W-15 works. | Legal readiness. |

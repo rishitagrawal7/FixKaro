@@ -788,7 +788,9 @@ class BookingRepository {
   // CUSTOMER ADDRESS BACKEND INTEGRATION
   // ------------------------------------------------------
 
-  Future<List<UserAddress>> fetchAddressesFromBackend() async {
+  /// With [throwOnError] a failed fetch throws, so the address screen can say "could not load" instead of
+  /// "no addresses saved".
+  Future<List<UserAddress>> fetchAddressesFromBackend({bool throwOnError = false}) async {
     try {
       // ApiClient._handleResponse already unwraps body['data'], so res IS the data payload.
       final res = await ApiClient().get(ApiConfig.customerAddresses);
@@ -801,6 +803,7 @@ class BookingRepository {
       }
     } catch (e) {
       debugPrint('BookingRepository: fetchAddressesFromBackend failed: $e');
+      if (throwOnError) rethrow;
     }
     return getAddresses();
   }
@@ -1436,12 +1439,15 @@ class BookingRepository {
     return null;
   }
 
-  Future<List<Map<String, dynamic>>> fetchCustomerDisputes(String bookingId) async {
+  /// With [throwOnError] a failed fetch throws, so the screen does not offer "report an issue" for a booking
+  /// that may already have one.
+  Future<List<Map<String, dynamic>>> fetchCustomerDisputes(String bookingId, {bool throwOnError = false}) async {
     try {
       final res = await ApiClient().get(ApiConfig.customerDisputes(bookingId));
       if (res is List) return res.cast<Map<String, dynamic>>();
     } catch (e) {
       debugPrint('BookingRepository: fetchCustomerDisputes failed: $e');
+      if (throwOnError) rethrow;
     }
     return [];
   }

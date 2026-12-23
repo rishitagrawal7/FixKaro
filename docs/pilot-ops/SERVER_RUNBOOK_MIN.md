@@ -12,6 +12,7 @@ Never `cat staging.env` / `backup.env` on a shared screen; never paste their lin
 | Update | `bash deploy_update.sh` (`--ref <tag>`) | `DEPLOYED ...` or `ROLLED BACK ...` |
 | Roll back | `bash rollback.sh` (`--list`, `--to <commit>`) | `ROLLED BACK ... healthy` |
 | Restore DB (data loss) | stop bookings, then `bash rollback.sh --restore-db backups/<file>.dump` | ROLLBACK_AND_RESTORE.md |
+| Server env check (go/no-go; staging.env never leaves the box) | `bash server_env_check.sh` | `SERVER ENV OK` |
 | Backup now | `bash backup.sh && bash restore-test.sh` | `backup ok`, `RESTORE TEST PASSED` |
 | Stop / resume bookings (laptop) | `scripts\ops\kill_switch.ps1 -ApiBaseUrl https://staging-api.<domain> -Action stop` / `resume` | before/after table, `DONE` |
 | Daily check (laptop) | `scripts\ops\pilot_daily.ps1 -ApiBaseUrl https://staging-api.<domain> -Login` | `ALL GOOD` |
