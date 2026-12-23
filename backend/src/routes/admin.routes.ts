@@ -336,6 +336,11 @@ export async function adminRoutes(fastify: FastifyInstance) {
       return;
     }
 
+    // Every staff account may set up its own 2-step code (the route checks it is a staff account)
+    if (/^\/api\/v1\/admin\/governance\/totp\/(status|setup|verify)$/.test(path)) {
+      return;
+    }
+
     // SUPER_ADMIN has full authority across all endpoints
     if (isSuperAdmin) {
       return;
@@ -1522,6 +1527,14 @@ export async function adminRoutes(fastify: FastifyInstance) {
       }
     }
 
+    // What staff may do next. A bank transfer is suggested only when the gateway cannot send this money at all.
+    const notPaidAdvice = (paid: any): string => {
+      if (paid.status === 'FAILED') return 'The gateway refused it. Use Money Hub Retry only. No bank transfer until Razorpay shows no refund.';
+      if (paid.reason === 'REFUND_ALREADY_PENDING') return 'A refund for this payment is in progress. Wait for it; do not pay by hand.';
+      if (paid.manualAllowed) return 'The gateway cannot send this one (UPI or no gateway payment): pay it by bank transfer.';
+      return 'Do not pay by hand. Check the payment in Money Hub and Razorpay first.';
+    };
+
     // Decide once. The request is claimed with one conditional update, so two approvals at the same moment cannot
     // both run the money effect: the second finds it already decided.
     const wantStatus = decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
@@ -1585,7 +1598,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
           if (paid.status === 'SENDING') {
             executionDetails = { action: 'REFUND_SENT_CONFIRMING', amountPaise, refundId: paid.refundId, next: 'The refund was sent to the gateway and is being confirmed. Do NOT pay it by hand; check it in Money Hub.' };
           } else
-          executionDetails = { action: 'REFUND_NOT_PAID', amountPaise, reason: paid.reason, ...(paid.status === 'FAILED' ? { refundId: paid.refundId } : {}), next: 'Pay it from Money Hub (retry) or by bank transfer' };
+          executionDetails = { action: 'REFUND_NOT_PAID', amountPaise, reason: paid.reason, ...(paid.status === 'FAILED' ? { refundId: paid.refundId } : {}), next: notPaidAdvice(paid) };
         }
       } else if (entityType === 'PAYOUT_ADJUSTMENT' || entityType === 'FINANCIAL_ADJUSTMENT') {
         const bookingId = payload.bookingId || payload.entityId;

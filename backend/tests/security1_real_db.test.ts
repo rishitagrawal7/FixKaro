@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
@@ -8,6 +8,9 @@ import { hashPassword, signJwt } from '../src/utils/crypto.js';
 import { encryptTotpSecret, generateTotpSecret } from '../src/utils/totp.helper.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 import { istDate } from '../src/utils/ist.js';
+import * as gatewayModule from '../src/services/razorpay.service.js';
+import { isOutcomeUnknown, RefundOutcomeUnknownError } from '../src/services/refund-outcome.js';
+import { totpNow } from './helpers/totp-now.js';
 import { cleanupCreatedPhones, uniquePhone } from './helpers/unique-values.js';
 
 /** Backend security 1 (SR-01..SR-07): each fix proven on the real test database; each fails on the old code. */
@@ -15,7 +18,7 @@ describe('security 1', () => {
   assertAllowedTestDatabase(process.env.DATABASE_URL ?? '');
   const prisma = new PrismaClient();
   const tag = String(Date.now()).slice(-7);
-  const pincode = `7${tag.slice(-5)}`;
+  const pincode = `1${tag.slice(-5)}`;
   let app: FastifyInstance;
   const userIds: string[] = [];
   const customerIds: string[] = [];
@@ -84,6 +87,23 @@ describe('security 1', () => {
       data: { ruleId: id, ruleName: 'Sec1 refund', category: 'APPROVAL_REQUEST', conditionJson: JSON.stringify(payload), valueJson: 'test', priority: 1, isActive: true, approvalStatus: 'PENDING_APPROVAL', approvedBy: requester },
     });
     return id;
+  };
+
+  /** Turning the flag on needs every password-holding staff account enrolled; enrol them and give back what was there. */
+  const enrolEveryoneElse = async (except: string[] = []) => {
+    const staff = await prisma.adminUser.findMany({ where: { passwordHash: { not: null }, user: { isActive: true, role: { in: ['ADMIN', 'STAFF'] } } }, select: { userId: true } });
+    const made: string[] = [];
+    const reEnabled: string[] = [];
+    for (const { userId } of staff) {
+      if (except.includes(userId)) continue;
+      const row = await prisma.adminTotp.findUnique({ where: { adminUserId: userId } });
+      if (!row) { await prisma.adminTotp.create({ data: { adminUserId: userId, secret: encryptTotpSecret(generateTotpSecret(), secret()), isEnabled: true, verifiedAt: new Date() } }); made.push(userId); }
+      else if (!row.isEnabled) { await prisma.adminTotp.update({ where: { adminUserId: userId }, data: { isEnabled: true } }); reEnabled.push(userId); }
+    }
+    return async () => {
+      await prisma.adminTotp.deleteMany({ where: { adminUserId: { in: made } } });
+      await prisma.adminTotp.updateMany({ where: { adminUserId: { in: reEnabled } }, data: { isEnabled: false } });
+    };
   };
 
   beforeAll(async () => {
@@ -317,11 +337,18 @@ describe('security 1', () => {
 
     // The founder enrols, then it turns on
     await prisma.adminTotp.create({ data: { adminUserId: founder.user.id, secret: encryptTotpSecret(generateTotpSecret(), secret()), isEnabled: true, verifiedAt: new Date() } });
+    // Still refused: an account that can sign in has not enrolled
+    const stillOff = await call('PATCH', flagUrl, founder.token, { enabled: true });
+    expect(stillOff.statusCode, stillOff.body).toBe(409);
+    expect(stillOff.json().error.code).toBe('TOTP_STAFF_NOT_ENROLLED');
+    expect(stillOff.json().error.count).toBeGreaterThanOrEqual(1);
+    const restore = await enrolEveryoneElse();
     const on = await call('PATCH', flagUrl, founder.token, { enabled: true });
     expect(on.statusCode, on.body).toBe(200);
 
-    // Now an admin who has not enrolled cannot sign in; the enrolled one is asked for the code
-    const blocked = await login(plain);
+    // An account made afterwards and not enrolled cannot sign in; the enrolled one is asked for the code
+    const late = await makeStaff('ADMIN', password);
+    const blocked = await login(late);
     expect(blocked.statusCode, blocked.body).toBe(403);
     expect(blocked.json().error.code).toBe('TOTP_ENROLMENT_REQUIRED');
     const asked = await login(founder);
@@ -330,7 +357,8 @@ describe('security 1', () => {
 
     // Turning it off restores the old behaviour
     expect((await call('PATCH', flagUrl, founder.token, { enabled: false })).statusCode).toBe(200);
-    expect((await login(plain)).statusCode).toBe(200);
+    expect((await login(late)).statusCode).toBe(200);
+    await restore();
   }, 60000);
 
   // ---- QA follow-ups ----
@@ -388,10 +416,121 @@ describe('security 1', () => {
   it('while 2-step login is required, nobody can switch off their own 2-step', async () => {
     const founder = await makeStaff('SUPER_ADMIN');
     await prisma.adminTotp.create({ data: { adminUserId: founder.user.id, secret: encryptTotpSecret(generateTotpSecret(), secret()), isEnabled: true, verifiedAt: new Date() } });
+    const restore = await enrolEveryoneElse();
     expect((await call('PATCH', '/api/v1/admin/feature-flags/admin_totp_required', founder.token, { enabled: true })).statusCode).toBe(200);
     const del = await app.inject({ method: 'DELETE', url: '/api/v1/admin/governance/totp', payload: { token: '000000' }, headers: { 'x-forwarded-for': ip(), authorization: `Bearer ${founder.token}` } });
     expect(del.statusCode, del.body).toBe(409);
     expect(del.json().error.code).toBe('TOTP_REQUIRED_BY_POLICY');
     expect((await call('PATCH', '/api/v1/admin/feature-flags/admin_totp_required', founder.token, { enabled: false })).statusCode).toBe(200);
+    await restore();
   }, 60000);
+
+  // ---- #49 review: R2 ----
+  it('every staff role can enrol its own 2-step; a customer cannot', async () => {
+    for (const role of ['OPS', 'FINANCE'] as const) {
+      const staff = await makeStaff(role);
+      const status = await call('GET', '/api/v1/admin/governance/totp/status', staff.token);
+      expect(status.statusCode, status.body).toBe(200);
+      const setup = await call('POST', '/api/v1/admin/governance/totp/setup', staff.token, {});
+      expect(setup.statusCode, setup.body).toBe(201);
+      const code = totpNow(setup.json().data.secret);
+      const verified = await call('POST', '/api/v1/admin/governance/totp/verify', staff.token, { token: code });
+      expect(verified.statusCode, verified.body).toBe(200);
+    }
+    const c = await makeCustomer();
+    expect((await call('POST', '/api/v1/admin/governance/totp/setup', c.token, {})).statusCode).toBe(403);
+  }, 60000);
+
+  // ---- #49 review: R1, unknown gateway outcome ----
+  const gatewayAnswers = (answer: () => Promise<any>) => vi.spyOn(gatewayModule, 'getPaymentGateway').mockReturnValue({ createRefund: answer } as any);
+  const timeout = async () => { throw new RefundOutcomeUnknownError('The operation was aborted due to timeout'); };
+
+  it('a timed-out refund stays pending: never FAILED, never "pay by hand", no second refund, and a re-check settles it once', async () => {
+    const c = await makeCustomer();
+    const bookingId = await makeBooking(c, 500000n);
+    const payment = await makePayment(bookingId, 500000n);
+    const admin = await makeStaff('ADMIN');
+    const founder = await makeStaff('SUPER_ADMIN');
+    const spy = gatewayAnswers(timeout);
+    const approvalId = await makeApproval(admin.user.id, payment.id, 400000);
+    const res = await call('POST', `/api/v1/admin/approvals/requests/${approvalId}/process`, founder.token, { decision: 'APPROVED' });
+    expect(res.json().data.executionDetails.action, res.body).toBe('REFUND_SENT_CONFIRMING');
+    expect(res.body).not.toMatch(/bank transfer/i);
+    const [row] = await prisma.paymentRefund.findMany({ where: { paymentId: payment.id } });
+    expect(row.status).toBe('PENDING');
+    expect(row.failureReason).toContain('PENDING_RECONCILE');
+    // Every other way of refunding the same money is refused while it is unconfirmed
+    const again = await call('POST', '/api/v1/payments/refund', admin.token, { bookingId, amountPaise: 150000, reason: 'retry' });
+    expect(again.statusCode, again.body).toBeGreaterThanOrEqual(400);
+    const retry = await call('POST', `/api/v1/admin/money-hub/refunds/${row.id}/retry`, founder.token, {});
+    expect(retry.statusCode).toBe(409);
+    // A re-check that the gateway refuses proves nothing about the first try: still pending
+    spy.mockReturnValue({ createRefund: async () => { throw new Error('Razorpay Refund API error (400): fully refunded'); } } as any);
+    const stillUnknown = await call('POST', `/api/v1/admin/money-hub/refunds/${row.id}/reconcile`, founder.token, {});
+    expect(stillUnknown.statusCode, stillUnknown.body).toBe(409);
+    expect((await prisma.paymentRefund.findUnique({ where: { id: row.id } }))?.status).toBe('PENDING');
+    // The gateway answers: the same refund (same key) is confirmed once, however often it is re-checked
+    const keys: string[] = [];
+    spy.mockReturnValue({ createRefund: async (_p: string, _a: bigint, _r: string, key: string) => { keys.push(key); return { gatewayRefundId: `rfnd_${tag}_${row.id.slice(0, 8)}` }; } } as any);
+    const url = `/api/v1/admin/money-hub/refunds/${row.id}/reconcile`;
+    await Promise.all([call('POST', url, founder.token, {}), call('POST', url, founder.token, {})]);
+    await call('POST', url, founder.token, {});
+    expect(keys.every((k) => k === row.id)).toBe(true);
+    const rows = await prisma.paymentRefund.findMany({ where: { paymentId: payment.id } });
+    expect(rows.length).toBe(1);
+    expect(rows[0].status).toBe('PROCESSED');
+    expect(await prisma.financialLedger.count({ where: { bookingId, description: { contains: rows[0].gatewayRefundId! } } })).toBe(1);
+    spy.mockRestore();
+  }, 60000);
+
+  it('the direct refund routes report an unconfirmed refund as pending, not failed', async () => {
+    const c = await makeCustomer();
+    const admin = await makeStaff('ADMIN');
+    const spy = gatewayAnswers(timeout);
+    for (const url of ['direct', 'admin']) {
+      const bookingId = await makeBooking(c, 100000n);
+      const payment = await makePayment(bookingId, 100000n);
+      const res = url === 'direct'
+        ? await call('POST', '/api/v1/payments/refund', admin.token, { bookingId, amountPaise: 100000, reason: 'r' })
+        : await call('POST', `/api/v1/admin/payments/${payment.id}/refund`, admin.token, { amountPaise: 100000, reason: 'customer request' });
+      expect(res.statusCode, res.body).toBe(409);
+      expect(res.json().error.code).toBe('REFUND_PENDING_RECONCILE');
+      expect((await prisma.paymentRefund.findFirst({ where: { paymentId: payment.id } }))?.status).toBe('PENDING');
+    }
+    spy.mockRestore();
+  }, 60000);
+
+  it('a refused refund says "Money Hub Retry only", and bank transfer is offered only when the gateway cannot send it', async () => {
+    const c = await makeCustomer();
+    const founder = await makeStaff('SUPER_ADMIN');
+    const spy = gatewayAnswers(async () => { throw new Error('Razorpay Refund API error (400): bad request'); });
+    const run = async (opts: { gatewayPaymentId?: string | null; status?: any }) => {
+      const bookingId = await makeBooking(c, 500000n);
+      const payment = await makePayment(bookingId, 500000n, opts);
+      const approvalId = await makeApproval(founder.user.id, payment.id, 400000);
+      return (await call('POST', `/api/v1/admin/approvals/requests/${approvalId}/process`, founder.token, { decision: 'APPROVED' })).json().data.executionDetails.next as string;
+    };
+    expect(await run({})).toMatch(/Money Hub Retry only.*No bank transfer until/);
+    expect(await run({ gatewayPaymentId: null })).toMatch(/pay it by bank transfer/);
+    expect(await run({ status: 'REFUNDED' })).not.toMatch(/bank transfer/i);
+    spy.mockRestore();
+  }, 60000);
+
+  it('the Razorpay gateway calls only a clear refusal a failure', async () => {
+    const gateway = new gatewayModule.RazorpayPaymentGateway();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const outcome = async (...answers: Array<() => Promise<any>>) => {
+      fetchSpy.mockReset();
+      for (const a of answers) fetchSpy.mockImplementationOnce(a);
+      return gateway.createRefund('pay_x', 100n, 'r', 'key').then(() => 'ok', (e) => (isOutcomeUnknown(e) ? 'unknown' : 'refused'));
+    };
+    const status = (code: number) => async () => new Response('x', { status: code });
+    const drop = async () => { throw new Error('timeout'); };
+    expect(await outcome(status(400))).toBe('refused');
+    expect(await outcome(drop, drop)).toBe('unknown');
+    expect(await outcome(status(502), status(502))).toBe('unknown');
+    expect(await outcome(drop, status(400))).toBe('unknown');
+    expect(await outcome(status(429), status(429))).toBe('unknown');
+    fetchSpy.mockRestore();
+  });
 });

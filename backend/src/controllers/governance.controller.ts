@@ -71,6 +71,14 @@ function isSuperOrAdmin(request: any): boolean {
   return role === 'SUPER_ADMIN' || role === 'ADMIN' || request.user?.isSuperAdmin;
 }
 
+/** Their own 2-step setup is open to every staff account the login rule applies to, not only administrators. */
+async function isStaffAccount(prisma: any, request: any): Promise<boolean> {
+  if (isSuperOrAdmin(request)) return true;
+  const userId = request.user?.userId;
+  if (!userId || !prisma?.adminUser?.findUnique) return false;
+  return Boolean(await prisma.adminUser.findUnique({ where: { userId }, select: { id: true } }));
+}
+
 function generateId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -517,8 +525,8 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
   function clearTotpFailures(adminUserId: string) { totpFailures.delete(adminUserId); }
 
   fastify.get('/api/v1/admin/governance/totp/status', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    if (!isSuperOrAdmin(req)) {
-      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'SUPER_ADMIN or ADMIN required' } });
+    if (!(await isStaffAccount((fastify as any).prisma, req))) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'A staff account is required' } });
     }
     const adminUserId = req.user?.userId ?? 'sys';
     const prisma = (fastify as any).prisma;
@@ -535,8 +543,8 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
   });
 
   fastify.post('/api/v1/admin/governance/totp/setup', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    if (!isSuperOrAdmin(req)) {
-      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'SUPER_ADMIN or ADMIN required' } });
+    if (!(await isStaffAccount((fastify as any).prisma, req))) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'A staff account is required' } });
     }
     const adminUserId = req.user?.userId ?? 'sys';
     const adminEmail = (req.user as any)?.email ?? (req.user as any)?.phone ?? adminUserId;
@@ -579,8 +587,8 @@ export async function registerGovernanceRoutes(fastify: FastifyInstance) {
   });
 
   fastify.post('/api/v1/admin/governance/totp/verify', { preHandler: [requireAuth] }, async (req: any, reply: any) => {
-    if (!isSuperOrAdmin(req)) {
-      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'SUPER_ADMIN or ADMIN required' } });
+    if (!(await isStaffAccount((fastify as any).prisma, req))) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'A staff account is required' } });
     }
     const adminUserId = req.user?.userId ?? 'sys';
     const b = (req.body as any) || {};

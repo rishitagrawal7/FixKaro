@@ -62,7 +62,7 @@ export type ApprovedRefundResult =
   | { status: 'FAILED'; refundId: string; reason: string }
   /** The gateway was called but the result is not recorded yet: money may have left. Never pay it by hand. */
   | { status: 'SENDING'; refundId: string }
-  | { status: 'NOT_REFUNDABLE'; reason: string };
+  | { status: 'NOT_REFUNDABLE'; reason: string; manualAllowed?: boolean };
 
 /** Sends an approved refund through the gateway. Never writes PROCESSED unless the gateway accepted it. */
 export async function executeApprovedRefund(
@@ -72,7 +72,9 @@ export async function executeApprovedRefund(
   const payment = await prisma.payment.findUnique({ where: { id: input.paymentId }, include: { booking: { select: { customerId: true } } } });
   if (!payment) return { status: 'NOT_REFUNDABLE', reason: 'PAYMENT_NOT_FOUND' };
   if (payment.status !== 'CAPTURED' || !payment.gatewayPaymentId || isYoupiPayment(payment)) {
-    return { status: 'NOT_REFUNDABLE', reason: 'NOT_A_CAPTURED_GATEWAY_PAYMENT' };
+    // By hand only when the money is still with us and the gateway cannot send it (UPI, or no gateway payment)
+    const manualAllowed = payment.status === 'CAPTURED' && (isYoupiPayment(payment) || !payment.gatewayPaymentId);
+    return { status: 'NOT_REFUNDABLE', reason: 'NOT_A_CAPTURED_GATEWAY_PAYMENT', manualAllowed };
   }
   let refund: { id: string; reservedBefore: bigint; processedBefore: bigint };
   try {
@@ -102,7 +104,9 @@ export async function executeApprovedRefund(
     { bookingId: payment.bookingId, actorUserId: input.actorUserId, reason: input.reason, auditPrefix: 'REFUND', ledgerLabel: 'Approved Refund' },
     [{ id: refund.id, amountPaise: input.amountPaise, paymentId: payment.id, gatewayPaymentId: payment.gatewayPaymentId, isFull: refund.processedBefore + input.amountPaise >= payment.amountPaise }]
   ).catch(() => undefined);
-  const final = await prisma.paymentRefund.findUniqueOrThrow({ where: { id: refund.id } });
+  // The money may have gone by now: a failed read must say "being confirmed", never "not paid"
+  const final = await prisma.paymentRefund.findUniqueOrThrow({ where: { id: refund.id } }).catch(() => null);
+  if (!final) return { status: 'SENDING', refundId: refund.id };
   if (final.status === 'PROCESSED') return { status: 'PROCESSED', refundId: refund.id };
   if (final.status === 'PENDING') return { status: 'SENDING', refundId: refund.id };
   return { status: 'FAILED', refundId: refund.id, reason: final.failureReason ?? 'GATEWAY_REFUSED' };

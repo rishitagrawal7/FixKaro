@@ -1,3 +1,4 @@
+import { isOutcomeUnknown, markRefundUnknown, PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
 import { isFeatureEnabled } from '../services/feature-flag.service.js';
 import { findPendingRefundApproval } from '../services/refund-approval.service.js';
 import { revokeRefreshTokensById } from './auth.controller.js';
@@ -2459,6 +2460,14 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
     gatewayRefundId = gatewayResult.gatewayRefundId;
   } catch (error) {
     const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
+    if (isOutcomeUnknown(error)) {
+      await markRefundUnknown(prisma, pendingRefund.id, failureReason);
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'REFUND_PENDING_RECONCILE', message: PENDING_RECONCILE_MESSAGE, requestId: request.id },
+        data: { refundId: pendingRefund.id, refundStatus: PENDING_RECONCILE }
+      });
+    }
     await prisma.$transaction(async (tx) => {
       const failedRefund = await tx.paymentRefund.update({
         where: { id: pendingRefund.id, status: 'PENDING' },
@@ -3363,7 +3372,7 @@ export const KNOWN_FLAG_KEYS = [
   // ── Feature Flags (Task 2) ──────────────────────────────────────────
   { key: 'login_truecaller_enabled',   label: 'Login with Truecaller',    category: 'FEATURE',   description: 'Show "Continue with Truecaller" (1-tap) in the customer and worker Android apps. The phone-number OTP login always stays.', defaultEnabled: false },
   { key: 'login_qr_web_enabled',   label: 'Log in on a computer with a QR', category: 'FEATURE', description: 'Let a customer sign in on the website by scanning a QR with the logged-in Android app. Web sessions can never change bank details, request payouts or delete the account. Off means the web QR option is hidden and the endpoints answer 404.', defaultEnabled: false },
-  { key: 'admin_totp_required', label: 'Require 2-step code for admin and staff login', category: 'FEATURE', description: 'When ON, every admin and staff login needs the 6-digit authenticator code, and anyone who has not enrolled cannot sign in. Enrol first (Governance > 2-step), then turn this on. It refuses to turn on until you have enrolled yourself.', defaultEnabled: false },
+  { key: 'admin_totp_required', label: 'Require 2-step code for admin and staff login', category: 'FEATURE', description: 'When ON, every admin and staff login needs the 6-digit authenticator code, and anyone who has not enrolled cannot sign in. Enrol first (Governance > 2-step), then turn this on. It refuses to turn on until every admin and staff account that can sign in has enrolled.', defaultEnabled: false },
   { key: 'login_step_up_enabled',   label: 'Re-verify for sensitive actions', category: 'FEATURE', description: 'Ask the person to confirm with Truecaller 1-tap or an OTP before saving bank details, requesting a payout or deleting an account. Off means no change to those actions.', defaultEnabled: false },
   { key: 'new_bookings_enabled',       label: 'New Bookings',             category: 'BOOKING',   description: 'Allow customers to create new bookings.', defaultEnabled: true },
   { key: 'online_payments_enabled',    label: 'Online Payments',          category: 'PAYMENT',   description: 'Allow customers to pay online via Razorpay.', defaultEnabled: true },
@@ -3522,6 +3531,25 @@ export async function adminUpdateFeatureFlagHandler(
       return reply.status(409).send({
         success: false,
         error: { code: 'TOTP_NOT_ENROLLED', message: 'Enrol your own authenticator app first (Governance > 2-step), then turn this on. Nobody can sign in if no one has enrolled.' }
+      });
+    }
+  }
+
+  // Every account that can sign in must be enrolled first, or turning this on locks them out
+  if (key === 'admin_totp_required' && body.enabled) {
+    const staff = await (prisma as any).adminUser.findMany({
+      where: { passwordHash: { not: null }, user: { isActive: true, role: { in: ['ADMIN', 'STAFF'] } } },
+      select: { userId: true },
+    });
+    const enrolledIds = await (prisma as any).adminTotp.findMany({
+      where: { isEnabled: true, adminUserId: { in: staff.map((s: any) => s.userId) } },
+      select: { adminUserId: true },
+    });
+    const missing = staff.length - enrolledIds.length;
+    if (missing > 0) {
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'TOTP_STAFF_NOT_ENROLLED', message: `${missing} admin or staff account(s) have not set up the 2-step code yet. Each must enrol before this can be turned on.`, count: missing }
       });
     }
   }
@@ -5064,6 +5092,14 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       ));
     } catch (error) {
       const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
+      if (isOutcomeUnknown(error)) {
+        await markRefundUnknown(prisma, pendingRefund.id, failureReason);
+        return reply.status(409).send({
+          success: false,
+          error: { code: 'REFUND_PENDING_RECONCILE', message: PENDING_RECONCILE_MESSAGE, requestId: request.id },
+          data: { refundId: pendingRefund.id, refundStatus: PENDING_RECONCILE }
+        });
+      }
       await prisma.$transaction(async (tx) => {
         const failedRefund = await tx.paymentRefund.update({
           where: { id: pendingRefund.id, status: 'PENDING' },
@@ -5476,6 +5512,14 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
       ));
     } catch (error) {
       const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed';
+      if (isOutcomeUnknown(error)) {
+        await markRefundUnknown(prisma, pendingRefund!.id, failureReason);
+        return reply.status(409).send({
+          success: false,
+          error: { code: 'REFUND_PENDING_RECONCILE', message: PENDING_RECONCILE_MESSAGE, requestId: request.id },
+          data: { refundId: pendingRefund!.id, refundStatus: PENDING_RECONCILE }
+        });
+      }
       await prisma.$transaction(async (tx) => {
         const failedRefund = await tx.paymentRefund.update({
           where: { id: pendingRefund!.id, status: 'PENDING' },

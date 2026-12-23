@@ -1,3 +1,4 @@
+import { isOutcomeUnknown, markRefundUnknown, PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
 import { refundNeedsFounder, routeRefundForApproval } from '../services/refund-approval.service.js';
 import { holdCouponForBooking } from './coupon.controller.js';
 import { isYoupiPayment } from '../services/youpi.service.js';
@@ -808,6 +809,14 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
       correlationId: request.id,
       errorCode: 'GATEWAY_ERROR'
     });
+    if (isOutcomeUnknown(gwErr)) {
+      await markRefundUnknown(prisma, pendingRefundRecord.id, failureReason);
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'REFUND_PENDING_RECONCILE', message: PENDING_RECONCILE_MESSAGE, requestId: request.id },
+        data: { refundId: pendingRefundRecord.id, refundStatus: PENDING_RECONCILE }
+      });
+    }
     await prisma.$transaction(async (tx) => {
       const failedRefund = await tx.paymentRefund.update({
         where: { id: pendingRefundRecord.id, status: 'PENDING' },
