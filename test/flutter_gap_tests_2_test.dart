@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fixkaro_app/core/l10n/strings_worker.dart';
+import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:fixkaro_app/core/services/storage_service.dart';
 import 'package:fixkaro_app/features/admin/data/admin_money_hub_repository.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_approval_engine_view.dart';
@@ -45,6 +47,7 @@ class _FakeMoneyHub extends AdminMoneyHubRepository {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  FixKaroLocalization.addStrings(workerStrings);
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -61,7 +64,7 @@ void main() {
       ];
       await withHandler((req) async {
         if (req.method == 'POST' && req.url.path.endsWith('/approvals/requests/apr-1/process')) {
-          return json(200, {'success': true, 'data': {'id': 'apr-1', 'status': 'APPROVED_PENDING', 'executed': false}});
+          return json(200, {'success': true, 'data': {'id': 'apr-1', 'status': 'APPROVED_PENDING', 'executed': false, 'executionDetails': {'action': 'REFUND_NOT_PAID', 'next': 'Do not pay by hand. Check the payment in Money Hub and Razorpay first.'}}});
         }
         if (req.url.path.endsWith('/approvals/requests')) return json(200, {'success': true, 'data': requests});
         return json(200, {'success': true, 'data': <Object>[]});
@@ -74,6 +77,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('approval_not_paid')), findsOneWidget);
         expect(find.textContaining('marked APPROVED'), findsNothing);
+        expect(find.textContaining('Do not pay by hand'), findsOneWidget, reason: "the server's own advice is shown");
       });
     });
   });
@@ -136,8 +140,7 @@ void main() {
         await tester.tap(find.byType(ElevatedButton).last);
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pump();
-        expect(find.text(otpFailureMessage(r.lastLoginErrorCode, r.lastLoginError?.statusCode)), findsOneWidget);
-        expect(otpFailureMessage(r.lastLoginErrorCode, r.lastLoginError?.statusCode), isNot(expected), reason: 'translated text, not the key');
+        expect(find.text(tr(expected)), findsOneWidget, reason: 'the exact message for $label');
         expect(r.isLoggedInNotifier.value, isFalse);
         expect(FixKaroStorageService.instance.getAccessToken(), isNull);
         await tester.pumpWidget(const SizedBox());
@@ -145,8 +148,10 @@ void main() {
     }
 
     test('message choice', () {
-      expect(otpFailureMessage('TOO_MANY_REQUESTS', 429), isNot(otpFailureMessage('OTP_EXPIRED_OR_INVALID', 400)));
-      expect(otpFailureMessage(null, 0), isNot(otpFailureMessage('OTP_EXPIRED_OR_INVALID', 400)));
+      expect(otpFailureMessage('TOO_MANY_REQUESTS', 429), tr('worker.otp.too_many_tries'));
+      expect(otpFailureMessage('MAX_ATTEMPTS_EXCEEDED', 400), tr('worker.otp.too_many_tries'));
+      expect(otpFailureMessage('NETWORK_ERROR', 0), tr('worker.otp.no_internet'));
+      expect(otpFailureMessage('OTP_EXPIRED_OR_INVALID', 400), tr('worker.otp.invalid_otp_please_try'));
     });
 
     testWidgets('a failed resend is said, never "OTP sent again"', (tester) async {
@@ -178,6 +183,14 @@ void main() {
         expect(profile.isLoggedInNotifier.value, isTrue);
       });
       expect(calls, ['DELETE']);
+      // The server sends 400 with these codes (account-erasure.service.ts): each reason is shown, never "try again"
+      for (final (code, key) in [('CASH_DUE', 'err_cash_due'), ('REFUND_PENDING', 'err_refund_pending'), ('OPEN_COMPLAINT', 'err_open_complaint')]) {
+        await withHandler((req) async => fail(400, code), () async {
+          final res = await profile.deleteAccount();
+          expect(res['message'], tr(key), reason: code);
+          expect(profile.isLoggedInNotifier.value, isTrue);
+        });
+      }
       await withHandler((req) async => throw const SocketException('offline'), () async {
         final res = await profile.deleteAccount();
         expect(res['success'], isFalse);

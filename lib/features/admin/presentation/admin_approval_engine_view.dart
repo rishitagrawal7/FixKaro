@@ -132,9 +132,12 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
     if (mounted) {
       if (status == 'APPROVED_PENDING') {
         // Approved, but the refund/payout did not go through: never shown as done (TG-26)
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          key: Key('approval_not_paid'),
-          content: Text('Approved, but NOT paid yet: the payment did not go through. It stays in the list to retry.'),
+        // The server's own advice decides what staff may do (it may say: never pay this by hand)
+        final next = _repository.lastApprovalNextStep;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          key: const Key('approval_not_paid'),
+          duration: const Duration(seconds: 12),
+          content: Text('Approved, but NOT paid yet. ${next ?? 'Check it in Money Hub before doing anything else; do not pay by hand.'}'),
           backgroundColor: FixKaroDesignSystem.warningAmber,
         ));
         _loadApprovals();

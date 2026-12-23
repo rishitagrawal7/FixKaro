@@ -372,7 +372,8 @@ class PaymentRepository {
         }
       }
 
-      final testCheckout = checkoutForTesting;
+      // Never in a release build, whatever sets it
+      final testCheckout = kReleaseMode ? null : checkoutForTesting;
       if (!kIsWeb && testCheckout == null) {
         _initRazorpay();
         if (_razorpay == null) {
