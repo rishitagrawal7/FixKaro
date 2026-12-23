@@ -62,7 +62,7 @@ Per [`PILOT_POLICIES.md`](../pilot-ops/PILOT_POLICIES.md) (`:129-132,149-153`):
   - On a **₹199** job, 20% platform gross commission = **₹39.80**. Paying the flat **₹49.60** travel credit immediately puts platform contribution at **-₹9.80** *before* any promo coupon, SMS OTP cost, or cancellation credit (`P2: ₹50`, `P3: ₹100`, `P4: ₹150`).
 - **Loss Flag 2 — Coupon on small jobs:**
   - `GWALIOR50` (₹50, first order only) needs a minimum of **₹299** (`pilot_config.json`), so it cannot apply to a ₹199 or ₹249 job.
-  - With it, contribution = 20% of price − ₹49.60 − ₹50. This is **negative from ₹299 up to ₹497** and turns positive at ₹498.
+  - With it, contribution = 20% of price − ₹49.60 − ₹50. This is **negative from ₹299 up to ₹497**, zero at ₹498 and positive from ₹499.
   - Without a coupon it is negative below ₹248.
   - GST is added on top of the price, so it raises what the customer pays but does not by itself create this loss. Whether to charge it at all is a CA question (`PILOT_POLICIES.md` P9).
 - **Action:** Either raise ₹199 services to **≥ ₹249** in Admin Catalog before launch or budget sub-₹299 losses explicitly as customer acquisition cost.
