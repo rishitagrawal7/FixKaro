@@ -38,7 +38,7 @@ Ye `GET /api/v1/admin/diagnostics/pilot-health` padhta hai aur triggers ki table
 - `*_paise` wale columns paise mein hain (100 paise = ₹1).
 - Cash report mein sirf **completed** jobs aate hain. `worker_unsettled_over_24h_paise` har row mein worker ka poora balance hai, isliye jod (sum) mat karo.
 - `info.bookings.last24h` pichhle 24 ghante hai, calendar din nahi. `first20` pehli 20 bookings hai.
-- App ke triggers aur runbook ke rules **alag** hain: jaise app cancel+fail 30% se upar par trip karta hai, runbook 25% cancellation par pause kehta hai; app complaints 3 se **zyada** par, runbook 3 ya zyada no-shows par. **Jo pehle lage, wahi maano.**
+- App ke triggers aur runbook ke rules **alag** hain (cancellation: app 30%, runbook 25%). **Jo pehle lage, wahi maano.** Poori table: [`STOP_THRESHOLDS.md`](../pilot-ops/STOP_THRESHOLDS.md).
 - Thresholds badal sakte hain. App ke response ka `threshold` aur source document hi sahi hain; sheet mein 2026-12-24 ki value hai.
 
 ## Files

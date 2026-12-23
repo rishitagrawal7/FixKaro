@@ -32,8 +32,10 @@
 
 ## 2. Stop triggers (from `PILOT_WEEK1_OPS.md` §4)
 
+> **App aur runbook ke thresholds alag hain: jo pehle lage, wahi maano.** (The app's and the runbook's numbers differ: use whichever trips first.) Table: [`STOP_THRESHOLDS.md`](STOP_THRESHOLDS.md).
+
 **STOP new bookings now if:**
-1. Any safety incident or active SOS. Call **112** first.
+1. Any safety incident or active SOS. Call **112** first. (App ka SOS kisi ko alert nahi karta; khabar phone / WhatsApp se aayegi.)
 2. Money is wrong: a double charge, a lost refund, a worker paid wrong, or a **cash mismatch over ₹500** (table §5).
 3. The app or server is down **over 30 min**, or login/OTP fails **over 15 min**. Switch to the WhatsApp fallback (`docs/PILOT_DAY1.md` §4).
 4. Customer data shown to another user, or a key or secret leaked.

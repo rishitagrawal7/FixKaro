@@ -83,6 +83,8 @@ Local test database, 360px, customer and worker apps in Hindi (the admin console
 
 ## E. Payout and safety
 
+> **Old result (before PR #67):** the SOS rows below no longer apply. The app now sends no SOS alert.
+
 | Step | UI result | DB result | Pass |
 |---|---|---|---|
 | worker adds payout destination | UPI | [{"id":"43e22cb6-91a9-41fe-836a-e08d63f3fd13","type":"UPI","maskedDetails":"te***@upi"}] | yes |

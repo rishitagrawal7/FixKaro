@@ -28,7 +28,9 @@
 - 112 के बाद FixKaro हेल्पलाइन: `[[FILL: helpline number]]` (`[[FILL: hours]]`)।
 - साथी या परिवार को अपना पता और लोकेशन फ़ोन से खुद भेजें।
 
-> **Founder note:** `fix-sos` `main` में merge हो चुका है (PR #67), पर फ़ोन पर अभी जाँचा नहीं गया। नया रिलीज़ बिल्ड सब workers के फ़ोन पर डालें और जाँचें। `WORKER_TRAINING_HI.md` §7 अभी भी "SOS दबाएँ" कहता है; training में यह पेज मानें।
+> **Founder note:** नया रिलीज़ बिल्ड सब workers के फ़ोन पर डालें और `DEVICE_TEST_PLAYBOOK.md` का **T38 SOS panel** टेस्ट चलाएँ (अभी चलाया नहीं गया)।
+
+**Hinglish:** App ka SOS khud kisi ko alert nahi karta. Khatre mein seedha **112**. Buttons: **Call 112**, **Call FixKaro support**, **Share my location**.
 
 ---
 

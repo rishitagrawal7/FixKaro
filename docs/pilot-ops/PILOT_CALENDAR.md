@@ -45,6 +45,8 @@ Koi **STOP** trigger lage to turant: bookings band, open booking wale customers 
 
 ## Worker aur customer kab badhayein
 
+> **App aur runbook ke thresholds alag hain: jo pehle lage, wahi maano.** (The app's and the runbook's numbers differ: use whichever trips first.) Table: [`STOP_THRESHOLDS.md`](STOP_THRESHOLDS.md).
+
 - Sirf tab jab **koi stop trigger nahi laga** aur completion **70% se upar** hai (`LAUNCH_DAY_RUNBOOK.md`, D1 evening).
 - Worker pehle, customer baad mein: jis trade / pincode mein backup worker nahi, wahan invite mat badhao.
 - Ek baar mein chhota batch: `[[FILL: kitne customers]]`. Phir 2 din dekho.

@@ -195,3 +195,7 @@ Copy one block per failure:
 | **T25 (Job Alert)** | **YES (STOP)** for any worker phone that fails, unless that worker is on the W-01 phone-call list and the founder accepts manual dispatch. | Without push, workers never see jobs (PJ-01). |
 | **T26–T35 (Known Gaps)** | **NO (GO with workaround)** if the matching W-workaround is briefed and works; **YES (STOP)** if T31 shows "Mark paid" moving money on a real booking or T32 cash cannot be reconciled by hand. | `PILOT_KNOWN_ISSUES_WORKAROUNDS.md`. |
 | **T36–T37 (Founder Lookup, Legal)** | **YES (STOP)** if `docs/legal/*` still has `[[FILL]]` when inviting users; T36 NO if W-15 works. | Legal readiness. |
+
+## SOS panel (T38)
+
+Run **T38** in [`DEVICE_TEST_PLAYBOOK.md`](DEVICE_TEST_PLAYBOOK.md) before inviting anyone. The SOS button alerts nobody: it offers Call 112, Call FixKaro support and Share my location.

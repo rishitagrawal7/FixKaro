@@ -53,7 +53,7 @@ You keep ownership of reviews, photos and messages. You allow us to store and sh
 
 ## 9. Safety
 
-The in-app SOS button alerts FixKaro. It is not an emergency service. In danger, call 112.
+The in-app SOS button does not alert FixKaro or anyone else by itself. It offers three actions: Call 112, Call FixKaro support, and Share my location. It is not an emergency service. In danger, call 112.
 
 ## 10. Liability
 

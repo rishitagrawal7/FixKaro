@@ -1,4 +1,4 @@
-# Device test playbook (T01-T37)
+# Device test playbook (T01-T38)
 
 For the founder. About **3 hours** with 2-3 Android phones and a laptop. The time per part is an estimate.
 
@@ -13,7 +13,7 @@ For the founder. About **3 hours** with 2-3 Android phones and a laptop. The tim
 - **Phone W:** worker app, a different real SIM. If you have only two phones, use these two.
 - **Phone N:** no Truecaller. If you do not have one, uninstall Truecaller from C for T03 and reinstall after.
 
-> **Safety first.** The worker SOS button **does not call or message anyone**, even though it says it did (tracker SOS-01, SOS-02). Do not test it expecting help to arrive. Tell every worker to **dial 112**.
+> **Safety first.** The SOS button **does not alert anyone**. It offers **Call 112**, **Call FixKaro support** and **Share my location** (T38). Do not place a real call to 112 while testing. Tell every worker to **dial 112** in danger.
 
 > **Words used:** **STOP** = do not invite users until it passes. **DEVICE-ONLY** = needs a real SIM, Truecaller, push, GPS or camera; it cannot be checked on a laptop. **BLOCKED** = you could not run it (write why).
 
@@ -36,6 +36,14 @@ For the founder. About **3 hours** with 2-3 Android phones and a laptop. The tim
 ## 2. The tests
 
 ### Part 1. Must pass before inviting anyone (about 70 minutes)
+
+#### T38 SOS panel  [DEVICE-ONLY: dialer, share, GPS]  STOP test
+Phones: C (with an active booking), W | Needs: release APKs built after PR #67; admin signed in. **Never press the dialer's call button for 112.**
+Where: worker: the **Emergency / इमरजेंसी** button in the top bar and in task details, and Profile > **Emergency SOS Protocol / इमरजेंसी SOS की जानकारी**. Customer: the shield **Safety / सुरक्षा** button on the active booking.
+Steps (both phones): 1. Open the sheet. 2. Tap **Call 112 / 112 पर कॉल करें**: the dialer shows 112; go back. 3. Tap **Call FixKaro support / FixKaro सपोर्ट को कॉल करें**: the dialer shows your number; go back. 4. Tap **Share my location / मेरी लोकेशन भेजें** and pick yourself or a test contact; read the message before sending. 5. Turn location permission off and share again. 6. Airplane mode: open the sheet and repeat 2-4.
+Pass: all three buttons work on each entry point. With permission the message has a map link; without it the app says the location was not available. Offline shows **No internet: call 112 now** and the buttons still open. **No "sent", "alert sent" or "queued" message from FixKaro anywhere, online or offline**, and nothing new appears in admin Safety/SOS.
+Fail looks like: any "alert sent / Operations notified" text; a button that does nothing; **Support number not set up yet: call 112** on the release build (set the support phone in app config, or build with `SUPPORT_PHONE`). STOP.
+Capture: screenshot of the sheet online and offline on both phones. Verifies: SOS-01, SOS-02 (app side).
 
 **STOP rule for Part 1: if any test here FAILS, do not invite users. Write the bug report (section 4) and stop.**
 
@@ -324,6 +332,7 @@ Date: ______  Server: ______  App commit: ______  Phones (model, Android): _____
 
 | # | Test | PASS | FAIL | BLOCKED | Time | Booking id / note |
 |---|---|---|---|---|---|---|
+| 0 | T38 SOS panel | [ ] | [ ] | [ ] | | |
 | 1 | T25 New job alert reaches every worker phone | [ ] | [ ] | [ ] | | |
 | 2 | T01 Truecaller login, customer | [ ] | [ ] | [ ] | | |
 | 3 | T02 Truecaller login, worker | [ ] | [ ] | [ ] | | |
