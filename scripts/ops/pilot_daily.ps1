@@ -62,7 +62,8 @@ try {
   $flags = Get-PublicFlags $base
   $mustOff = @($flags.Keys | Where-Object { $_ -match '^(emergency_|admin_module_)' -or $_ -in 'maintenance_mode', 'payment_youpi_enabled' } | Sort-Object)
   $on = @($mustOff | Where-Object { $flags[$_] })
-  if ($on.Count -eq 0) { Pass "kill switches, maintenance and non-pilot modules OFF ($($mustOff.Count) flags)" }
+  if ($mustOff.Count -eq 0) { Fail 'flags - the list holds no kill switch at all (empty or unexpected answer): nothing was checked' }
+  elseif ($on.Count -eq 0) { Pass "kill switches, maintenance and non-pilot modules OFF ($($mustOff.Count) flags)" }
   else {
     # emergency_disable_payments ON on purpose = cash-only pilot
     foreach ($k in $on) { if ($k -eq 'emergency_disable_payments') { Write-Host "INFO  $k is ON (expected only for a cash-only pilot)" -ForegroundColor Yellow } else { Fail "$k is ON" } }
@@ -93,7 +94,8 @@ else {
       Write-Host ("INFO  last 24 h bookings: {0} created, {1} completed, {2} cancelled, {3} payment failed; open tickets {4}, open SOS {5}" -f `
           $b.created, $b.completed, $b.cancelled, $b.failed, $ph.info.support.openTickets, $ph.info.support.openSos)
     }
-    if ($ph.anyBreached) { Fail "STOP TRIGGER BREACHED: $($ph.breachedKeys -join ', '). Follow PILOT_WEEK1_OPS.md section 4 (kill switch: scripts\ops\kill_switch.ps1 -Action stop)" }
+    if (@($ph.triggers | Where-Object { $_ }).Count -eq 0 -or $null -eq $ph.anyBreached) { Fail 'pilot health: the answer holds no triggers, so nothing was checked' }
+    elseif ($ph.anyBreached) { Fail "STOP TRIGGER BREACHED: $($ph.breachedKeys -join ', '). Follow PILOT_WEEK1_OPS.md section 4 (kill switch: scripts\ops\kill_switch.ps1 -Action stop)" }
     else { Pass 'no stop trigger breached' }
   } catch {
     $e = Get-ApiError $_
@@ -114,6 +116,6 @@ Step '5. By hand (2 minutes)'
 
 Write-Host ''
 if ($script:bad -gt 0) { Write-Host "ACTION NEEDED: $($script:bad) problem(s) above." -ForegroundColor Red; exit 1 }
-if ($script:skipped -gt 0) { Write-Host "OK, but $($script:skipped) part(s) skipped." -ForegroundColor Yellow; exit 2 }
+if ($script:skipped -gt 0) { Write-Host "INCOMPLETE: nothing failed, but $($script:skipped) part(s) were SKIPPED." -ForegroundColor Yellow; exit 2 }
 Write-Host 'ALL GOOD.' -ForegroundColor Green
 exit 0

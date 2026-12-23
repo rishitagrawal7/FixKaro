@@ -14,7 +14,11 @@ function Get-CiFlutterVersion([string]$repoRoot) {
   return @{ Version = $v; Source = 'scripts\ci\flutter_version.txt (ci.yml does not pin one)' }
 }
 
-function Get-CiFlutterHome([string]$version) { return "C:\FixKaro\.tools\flutter-$version" }
+# FIXKARO_TOOLS_DIR moves the install folder (used by the script tests)
+function Get-CiFlutterHome([string]$version) {
+  $tools = if ($env:FIXKARO_TOOLS_DIR) { $env:FIXKARO_TOOLS_DIR } else { 'C:\FixKaro\.tools' }
+  return (Join-Path $tools "flutter-$version")
+}
 
 # The version a Flutter install reports, or $null
 function Get-FlutterVersionOf([string]$flutterHome) {

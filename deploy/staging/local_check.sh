@@ -119,6 +119,7 @@ echo "== smoke (API only; web checks fail without the Flutter web build and Cadd
 # "|| true": smoke exits 1 for the web/TLS lines it cannot pass locally; the ERR trap must not stop us here
 bash ../../scripts/staging/smoke.sh --api "http://127.0.0.1:${PORT}" --web "http://127.0.0.1:${PORT}" --skip-tls > "${WORK}/smoke.txt" 2>&1 || true
 cat "${WORK}/smoke.txt"
+grep -qE '^Summary: [0-9]+ passed, [0-9]+ failed, [0-9]+ skipped' "${WORK}/smoke.txt" || { echo "FAIL: the smoke script did not finish (no Summary line)"; exit 1; }
 # Web, CSP, cache and TLS lines need Caddy and the Flutter build; every other FAIL counts
 # The pilot pincode is served only after seeding pilot data; this database is empty on purpose
 grep -qE '^FAIL  pincode [0-9]{6} ' "${WORK}/smoke.txt" && echo "NOTE  pilot pincode not serviceable: expected on an empty throwaway database (needs seeded data)"

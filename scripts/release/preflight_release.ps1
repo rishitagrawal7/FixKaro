@@ -11,17 +11,32 @@
   Staging API, e.g. https://staging-api.example.in (or set FIXKARO_API_BASE_URL).
 
 .PARAMETER ServerEnvFile
-  A copy of the server's env file (e.g. staging.env), to confirm DEV_SKIP_OTP is not true there.
+  Optional, REDACTED: only NODE_ENV, TRUST_PROXY, DEV_SKIP_OTP, ADVANCED_MODULES. A file with any other line (for
+  example a full staging.env) is refused: secrets stay on the server.
+
+.PARAMETER ServerEnvChecked
+  Runs deploy/staging/server_env_check.sh on the server over SSH (user@<API host>, strict host key) with a one-time
+  code, and passes only when the server answers with that code, its own API host and the expected mode. Without it the
+  server settings are SKIP, and the result is never READY. Connect once by hand first (ssh ubuntu@<api-host>).
+
+.PARAMETER ExpectMode
+  pilot (default: real users, MSG91) or staging (testers only; never a sign-off for real users).
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\release\preflight_release.ps1 -ApiBaseUrl https://staging-api.example.in -ServerEnvFile D:\staging.env
+  powershell -ExecutionPolicy Bypass -File scripts\release\preflight_release.ps1 -ApiBaseUrl https://staging-api.example.in -ServerEnvChecked
 #>
 [CmdletBinding()]
 param(
   [string]$ApiBaseUrl = $env:FIXKARO_API_BASE_URL,
   [string]$ServerEnvFile,
   [string]$RepoRoot,
-  [switch]$SkipNetwork
+  [switch]$SkipNetwork,
+  # Check the server's settings NOW, over SSH (server_env_check.sh on the API host); nothing self-reported
+  [switch]$ServerEnvChecked,
+  [string]$ServerSshKey,
+  [string]$ServerUser = 'ubuntu',
+  [ValidateSet('pilot', 'staging')][string]$ExpectMode = 'pilot',
+  [int]$SshTimeoutSeconds = 180
 )
 
 $ErrorActionPreference = 'Stop'
@@ -119,7 +134,9 @@ elseif ($ApiBaseUrl -notmatch '^https://' -or $ApiBaseUrl -match '(?i)localhost|
   if ($SkipNetwork) { Write-Result SKIP 'staging URL' 'format is fine; /health and /ready not called (-SkipNetwork)' }
   else {
     try {
-      foreach ($path in '/health', '/ready') { Invoke-RestMethod -Uri "$ApiBaseUrl$path" -TimeoutSec 15 | Out-Null }
+      $h = Invoke-RestMethod -Uri "$ApiBaseUrl/health" -TimeoutSec 15
+      $rd = Invoke-RestMethod -Uri "$ApiBaseUrl/ready" -TimeoutSec 15
+      if ($h.status -ne 'ok' -or $rd.database -ne 'connected') { throw 'unexpected body' }
       $urlOk = $true
       Write-Result PASS 'staging URL' '/health and /ready answer'
     } catch { Write-Result FAIL 'staging URL' '/health or /ready did not answer' }
@@ -147,76 +164,73 @@ else {
   } catch { Write-Result FAIL 'flags on server' 'could not read /api/v1/config/flags' }
 }
 
-# 6. Server env checks (DEV_SKIP_OTP, ADVANCED_MODULES, NODE_ENV, TRUST_PROXY, DATA_ENCRYPTION_KEY; never print values)
+# 6. Server settings. Secrets are checked on the server (deploy/staging/server_env_check.sh), never here.
 $otpPattern = '^\s*-?\s*DEV_SKIP_OTP\s*[=:]\s*["'']?true'
 $compose = Join-Path $RepoRoot 'deploy\staging\docker-compose.yml'
 if ($env:DEV_SKIP_OTP -eq 'true') { Write-Result FAIL 'DEV_SKIP_OTP' 'is true in this shell' }
-elseif ((Test-Path $compose) -and (Select-String -Path $compose -Pattern $otpPattern -Quiet)) { Write-Result FAIL 'DEV_SKIP_OTP' 'is true in deploy/staging/docker-compose.yml' }
-elseif (-not $ServerEnvFile) {
-  Write-Result SKIP 'DEV_SKIP_OTP' 'not true here or in docker-compose; pass -ServerEnvFile to check the server env'
-  Write-Result SKIP 'server env security' 'pass -ServerEnvFile to check NODE_ENV, TRUST_PROXY, DATA_ENCRYPTION_KEY, ADVANCED_MODULES'
-}
-elseif (-not (Test-Path -LiteralPath $ServerEnvFile)) { Write-Result FAIL 'server env' "server env file not found: $ServerEnvFile" }
-else {
-  $serverVars = Read-Properties $ServerEnvFile
-  if (Select-String -LiteralPath $ServerEnvFile -Pattern $otpPattern -Quiet) { Write-Result FAIL 'DEV_SKIP_OTP' 'is true in the server env file' }
-  else { Write-Result PASS 'DEV_SKIP_OTP' 'not true in this shell, docker-compose or the server env file' }
+elseif (-not (Test-Path -LiteralPath $compose)) { Write-Result FAIL 'DEV_SKIP_OTP' 'deploy/staging/docker-compose.yml is missing' }
+elseif (Select-String -Path $compose -Pattern $otpPattern -Quiet) { Write-Result FAIL 'DEV_SKIP_OTP' 'is true in deploy/staging/docker-compose.yml' }
+else { Write-Result PASS 'DEV_SKIP_OTP' 'not true here or in docker-compose' }
 
-  if ($serverVars['ADVANCED_MODULES'] -eq 'true') { Write-Result FAIL 'server ADVANCED_MODULES' 'is true in the server env file' }
-  else { Write-Result PASS 'server ADVANCED_MODULES' 'not true in the server env file' }
-
-  if ($serverVars.ContainsKey('NODE_ENV') -and $serverVars['NODE_ENV'] -ne 'production') {
-    Write-Result FAIL 'server NODE_ENV' 'present in server env file but not set to production'
-  } else {
-    Write-Result PASS 'server NODE_ENV' 'production (or forced by docker-compose.yml)'
-  }
-
-  $tp = $serverVars['TRUST_PROXY']
-  if ($tp -eq 'true') { Write-Result FAIL 'server TRUST_PROXY' 'must not be true; set hop count (e.g. 1) or CIDR allowlist' }
-  elseif ($tp -and $tp -notmatch '^\d+$' -and $tp -notmatch '^\d+\.\d+\.\d+\.\d+(/\d+)?(\s*,\s*\d+\.\d+\.\d+\.\d+(/\d+)?)*$') {
-    Write-Result FAIL 'server TRUST_PROXY' 'must be a numeric hop count (e.g. 1) or IP/CIDR allowlist'
-  } else {
-    Write-Result PASS 'server TRUST_PROXY' 'valid hop count / CIDR (or forced to 1 by docker-compose.yml)'
-  }
-
-  # Same rule as the backend (parseDataKey): 64 hex characters, or base64/base64url of exactly 32 bytes. Value never printed.
-  function Test-DataKey([string]$value) {
-    $text = $value.Trim().Trim('"').Trim("'")
-    if ($text -match '^[0-9a-fA-F]{64}$') { return $true }
-    if ($text -notmatch '^[A-Za-z0-9+/_-]{43}=?$') { return $false }
-    $b64 = $text.Replace('-', '+').Replace('_', '/')
-    if (-not $b64.EndsWith('=')) { $b64 += '=' }
-    try { return ([Convert]::FromBase64String($b64).Length -eq 32) } catch { return $false }
-  }
-  $dek = $serverVars['DATA_ENCRYPTION_KEY']
-  if ([string]::IsNullOrWhiteSpace($dek) -or $dek -match '^(CHANGE_ME|<|YOUR_)') {
-    Write-Result FAIL 'server DATA_ENCRYPTION_KEY' 'missing or placeholder in server env file'
-  } elseif (-not (Test-DataKey $dek)) {
-    Write-Result FAIL 'server DATA_ENCRYPTION_KEY' 'is not 32 bytes (64 hex characters or 44-character base64): create it with openssl rand -base64 32'
-  } else {
-    Write-Result PASS 'server DATA_ENCRYPTION_KEY' 'present and exactly 32 bytes (value not printed)'
+if ($ServerEnvFile) {
+  $allowed = 'NODE_ENV', 'TRUST_PROXY', 'DEV_SKIP_OTP', 'ADVANCED_MODULES'
+  if (-not (Test-Path -LiteralPath $ServerEnvFile)) { Write-Result FAIL 'server env file' "not found: $ServerEnvFile" }
+  else {
+    $keyLine = '^\s*(' + ($allowed -join '|') + ')\s*='
+    $extra = @(Get-Content -LiteralPath $ServerEnvFile | Where-Object { $_.Trim() -and $_ -notmatch '^\s*#' -and $_ -notmatch $keyLine })
+    if ($extra.Count -gt 0) { Write-Result FAIL 'server env file' "holds $($extra.Count) line(s) besides $($allowed -join ', ') (not shown). Delete that copy from this PC." }
+    else {
+      $v = @{}
+      foreach ($line in Get-Content -LiteralPath $ServerEnvFile) {
+        if ($line -match '^\s*([A-Za-z_]+)\s*=(.*)$') { $v[$Matches[1]] = ($Matches[2] -replace '\s+#.*$', '').Trim().Trim('"', "'").Trim().ToLowerInvariant() }
+      }
+      $envBad = @()
+      if ($v.ContainsKey('NODE_ENV') -and $v['NODE_ENV'] -ne 'production') { $envBad += 'NODE_ENV is not production' }
+      if ($v.ContainsKey('TRUST_PROXY') -and $v['TRUST_PROXY'] -notmatch '^[1-9]$') { $envBad += 'TRUST_PROXY is not a hop count' }
+      if ($v['DEV_SKIP_OTP'] -eq 'true') { $envBad += 'DEV_SKIP_OTP is true' }
+      if ($v['ADVANCED_MODULES'] -eq 'true') { $envBad += 'ADVANCED_MODULES is true' }
+      if ($envBad.Count) { Write-Result FAIL 'server env file' ($envBad -join '; ') } else { Write-Result PASS 'server env file' 'the non-secret settings are fine' }
+    }
   }
 }
-
-# 7. Server mode and proxy trust (values are never printed)
-if (-not $ServerEnvFile) { Write-Result SKIP 'server mode and proxy' 'pass -ServerEnvFile to check NODE_ENV and TRUST_PROXY' }
-elseif (-not (Test-Path -LiteralPath $ServerEnvFile)) { Write-Result FAIL 'server mode and proxy' "server env file not found: $ServerEnvFile" }
-else {
-  $server = Read-Properties $ServerEnvFile
-  # The compose file may force a value (staging does); a value in the env file must still not contradict it
-  $composeText = if (Test-Path $compose) { Get-Content -Raw $compose } else { '' }
-  $nodeEnv = "$($server['NODE_ENV'])".Trim('"', "'")
-  if ($nodeEnv) {
-    if ($nodeEnv -cne 'production') { Write-Result FAIL 'NODE_ENV' 'must be production in the server env file' } else { Write-Result PASS 'NODE_ENV' 'is production' }
-  } elseif ($composeText -match '(?m)^\s*NODE_ENV:\s*"?production"?\s*$') { Write-Result PASS 'NODE_ENV' 'forced to production by docker-compose' }
-  else { Write-Result FAIL 'NODE_ENV' 'not set to production in the server env file or docker-compose' }
-  # A hop count (1, 2) or a list of addresses / CIDR ranges; "true" trusts anyone, unset or "false" hides every client behind the proxy
-  $trust = "$($server['TRUST_PROXY'])".Trim('"', "'")
-  if (-not $trust -and $composeText -match '(?m)^\s*TRUST_PROXY:\s*"?([^"\r\n]+?)"?\s*$') { $trust = $matches[1].Trim() }
-  $cidrList = '^\s*[0-9a-fA-F:\.]+(/\d{1,3})?(\s*,\s*[0-9a-fA-F:\.]+(/\d{1,3})?)*\s*$'
-  if ($trust -match '^[1-9]$' -or ($trust -match '[\.:]' -and $trust -match $cidrList)) { Write-Result PASS 'TRUST_PROXY' 'is a hop count or address list' }
-  else { Write-Result FAIL 'TRUST_PROXY' 'must be a hop count or a CIDR list' }
+function Test-ServerEnvOverSsh {
+  $name = 'server settings and secrets'
+  if (-not $ApiBaseUrl -or $ApiBaseUrl -notmatch '^https://([A-Za-z0-9.-]+)') { Write-Result FAIL $name 'needs a valid -ApiBaseUrl (the server is reached by that host name)'; return }
+  $apiHost = $Matches[1].ToLowerInvariant()
+  if ($ServerUser -cnotmatch '^[a-z_][a-z0-9_-]{0,31}$') { Write-Result FAIL $name 'bad -ServerUser'; return }
+  $ssh = Get-Command ssh -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $ssh) { Write-Result FAIL $name 'ssh is not installed'; return }
+  $nonce = [Guid]::NewGuid().ToString('N')
+  $a = @('-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=15')
+  if ($ServerSshKey) {
+    if (-not (Test-Path -LiteralPath $ServerSshKey)) { Write-Result FAIL $name '-ServerSshKey file not found'; return }
+    $a += @('-i', "`"$ServerSshKey`"")
+  }
+  $a += @("$ServerUser@$apiHost", "`"bash fixkaro/deploy/staging/server_env_check.sh --proof $nonce`"")
+  $outFile = [IO.Path]::GetTempFileName()
+  try {
+    $p = Start-Process -FilePath $ssh.Source -ArgumentList ($a -join ' ') -NoNewWindow -PassThru -RedirectStandardOutput $outFile
+    $null = $p.Handle
+    if (-not $p.WaitForExit($SshTimeoutSeconds * 1000)) {
+      $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & taskkill /T /F /PID $p.Id 2>&1 | Out-Null; $ErrorActionPreference = $prev
+      Write-Result FAIL $name "no answer from $apiHost within $SshTimeoutSeconds s"; return
+    }
+    $lines = @(Get-Content -LiteralPath $outFile)
+    $rc = $p.ExitCode
+  } finally { Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue }
+  # The server script prints no values, so its FAIL lines are safe to show
+  $lines | Where-Object { $_ -cmatch '^FAIL  ' } | ForEach-Object { Write-Host "      server: $_" -ForegroundColor Red }
+  if ($rc -ne 0) { Write-Result FAIL $name "the server check did not pass (ssh exit $rc)"; return }
+  $proof = @($lines | Where-Object { $_ -cmatch '^SERVER-ENV-PROOF ' })
+  if ($proof.Count -ne 1 -or $proof[0] -cnotmatch '^SERVER-ENV-PROOF v1 nonce=([0-9a-f]{32}) api=(\S+) mode=(staging|pilot) commit=(\S+)\s*$') { Write-Result FAIL $name 'the server sent no valid proof line (is its checkout up to date?)'; return }
+  $gotNonce = $Matches[1]; $gotApi = $Matches[2].ToLowerInvariant(); $gotMode = $Matches[3]; $commit = $Matches[4]
+  if ($gotNonce -cne $nonce) { Write-Result FAIL $name 'the proof is not for this run (stale or copied)'; return }
+  if ($gotApi -cne $apiHost) { Write-Result FAIL $name "the answering server serves '$gotApi', not '$apiHost'"; return }
+  if ($gotMode -cne $ExpectMode) { Write-Result FAIL $name "the server is in $gotMode mode, expected $ExpectMode$(if ($gotMode -eq 'staging') { ' (no real SMS: not for real users)' })"; return }
+  Write-Result PASS $name "checked now on $apiHost ($gotMode mode, commit $commit)"
 }
+if ($ServerEnvChecked) { Test-ServerEnvOverSsh }
+else { Write-Result SKIP 'server settings and secrets' 'pass -ServerEnvChecked (with SSH access to the server) to check them' }
 
 Write-Host ''
 if ($script:failed) { Write-Host "NOT READY: $($script:failed) failed, $($script:skipped) not checked." -ForegroundColor Red; exit 1 }

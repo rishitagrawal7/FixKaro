@@ -62,7 +62,14 @@ function Invoke-AwsJson([string[]]$arguments, [int]$attempts = 1) {
 function Invoke-AwsRead([string[]]$arguments, [switch]$Quiet) {
   if ($arguments.Count -lt 2 -or $arguments[1] -cnotmatch '^(get|describe)-') { throw "not a read-only command: $($arguments -join ' ')" }
   if (-not $Quiet) { Write-Host "  read : $(Format-AwsCommand $arguments)" -ForegroundColor DarkGray }
-  return Invoke-AwsJson $arguments 3
+  $answer = Invoke-AwsJson $arguments 3
+  if ($null -eq $answer) { Stop-Cloud "aws answered nothing to '$($arguments[0]) $($arguments[1])': the current state is unknown" }
+  $lists = @{ 'get-instances' = 'instances'; 'get-static-ips' = 'staticIps'; 'get-key-pairs' = 'keyPairs'; 'get-bundles' = 'bundles'
+    'get-blueprints' = 'blueprints'; 'get-instance-port-states' = 'portStates'; 'get-instance-snapshots' = 'instanceSnapshots'; 'describe-budgets' = 'Budgets' }
+  $want = $lists[$arguments[1]]
+  # describe-budgets leaves the list out when there is no budget at all
+  if ($want -and $want -ne 'Budgets' -and -not ($answer.PSObject.Properties.Name -ccontains $want)) { Stop-Cloud "aws answer to '$($arguments[1])' has no '$want': the current state is unknown" }
+  return $answer
 }
 
 function Enable-Changes { $script:ChangesAllowed = $true }

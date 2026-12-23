@@ -76,16 +76,21 @@ powershell -ExecutionPolicy Bypass -File scripts\release\make_keystore.ps1 -Writ
   details in the app, KYC approval in admin, one practice booking each.
 
 ## 6. Go or no-go
-- [ ] **18. Run it** — **[go_nogo]**. On your PC. On staging, with the booking run, the SMS stand-in must be reachable through SSH
-  (`ssh -L 8025:127.0.0.1:8025 ubuntu@<static-ip>` in a second window):
+- [ ] **18. Run it** — **[go_nogo]**. On your PC. The server's settings are checked **live over SSH** by the script itself:
+  it runs `deploy/staging/server_env_check.sh` on the server with a one-time code. No `staging.env` is copied to the PC.
+  Once: let SSH know the server by its API name and load your key (so it does not stop to ask):
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.<your-domain> -WebUrl https://staging.<your-domain> -ServerEnvFile D:\staging.env -Phone +91XXXXXXXXXX -AllowWrites -ServerRestoreTested 2026-12-20
+ssh -i $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging ubuntu@staging-api.<your-domain> "bash fixkaro/deploy/staging/server_env_check.sh"
 ```
-  `D:\staging.env` is a copy of the server's env file (keep it out of the repository and delete it after).
-  The date is the day step 7 passed. `-AllowWrites` creates a test customer and a cancelled booking; it works only on a local or staging host
-  (on any other host it refuses unless you type the exact host name). Every line must say PASS; only the local database backup may say SKIP.
-- On the **live** server run it without `-AllowWrites` and `-Phone` (read-only, the default): it ends `GO (READ-ONLY)` and lists what it did not
-  verify. A `localhost` address always ends NO-GO, because the preflight needs a real https address.
+  It must end `SERVER ENV OK`. Then, for **staging** (testers, with the booking run; the SMS stand-in needs
+  `ssh -L 8025:127.0.0.1:8025 ubuntu@<static-ip>` in a second window):
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.<your-domain> -WebUrl https://staging.<your-domain> -AdminUrl https://staging-admin.<your-domain> -ServerEnvChecked -ServerSshKey $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging -ExpectMode staging -Phone +91XXXXXXXXXX -AllowWrites -ServerRestoreTested <date of step 7>
+```
+  A staging-mode result says `GO for STAGING tests only, NOT for real users`. `-AllowWrites` creates a test customer and a
+  cancelled booking. Every line must say PASS; only the local database backup may say SKIP.
+- On the **live** server (real users: bootstrap `--mode pilot`) run it without `-AllowWrites`, `-Phone` and `-ExpectMode`
+  (the default is `pilot`): it ends `GO (READ-ONLY)` and lists what it did not verify. A `localhost` address never gives GO.
 
 ## Blocking go_nogo today
 Keystore and `key.properties` (8), Maps key (9), a staging server with https API and web addresses (4, 6) and

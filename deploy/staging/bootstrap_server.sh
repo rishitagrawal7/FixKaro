@@ -265,10 +265,10 @@ for k in RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET; do
     NEWVAL=""
   else ok "${k} already set: kept"; fi
 done
-grep -q '^YOUPI_' staging.env && die "staging.env contains YOUPI_* settings: staging takes no UPI money, remove them"
-grep -qiE '^AUTO_MIGRATE_ON_BOOT=["'"'"']?true' staging.env && die "AUTO_MIGRATE_ON_BOOT=true in staging.env: remove it (migrations run only through migrate.sh after a backup)"
-grep -qiE '^DEV_SKIP_OTP=["'"'"']?true' staging.env && die "DEV_SKIP_OTP=true in staging.env: remove it"
-grep -qiE '^TRUST_PROXY=["'"'"']?true' staging.env && die "TRUST_PROXY=true in staging.env: use 1"
+grep -qE '^[[:space:]]*(export[[:space:]]+)?YOUPI_' staging.env && die "staging.env contains YOUPI_* settings: staging takes no UPI money, remove them"
+grep -qiE '^[[:space:]]*(export[[:space:]]+)?AUTO_MIGRATE_ON_BOOT=["'"'"']?true' staging.env && die "AUTO_MIGRATE_ON_BOOT=true in staging.env: remove it (migrations run only through migrate.sh after a backup)"
+grep -qiE '^[[:space:]]*(export[[:space:]]+)?DEV_SKIP_OTP=["'"'"']?true' staging.env && die "DEV_SKIP_OTP=true in staging.env: remove it"
+grep -qiE '^[[:space:]]*(export[[:space:]]+)?TRUST_PROXY=["'"'"']?true' staging.env && die "TRUST_PROXY=true in staging.env: use 1"
 
 # SMS: staging = stand-in gateway; pilot = MSG91 with every value (DEPLOY_REVIEW_2 D-01)
 MSG91_KEYS="SMS_TEMPLATE_ID SMS_SENDER_ID SMS_DLT_ENTITY_ID SMS_DLT_TEMPLATE_ID"
@@ -418,7 +418,7 @@ ok "backend healthy: /health ok, /ready database connected"
 
 # ---- 6. backups -----------------------------------------------------------------------------------------------
 say "6/7 Backup cron, restore test, monitoring"
-RESTORE_RESULT=skipped
+RESTORE_RESULT=skipped; MONITORING=ok
 {
   CRON_BACKUP="30 21 * * * cd ${STAGING} && bash ./backup.sh >> backups/backup.log 2>&1 # fixkaro-backup"
   CRON_RESTORE="30 22 * * 0 cd ${STAGING} && bash ./restore-test.sh >> backups/restore-test.log 2>&1 # fixkaro-restore-test"
@@ -431,7 +431,7 @@ RESTORE_RESULT=skipped
 # Monitoring (health, disk >= 80 %, restarts, certificate, backup age) as a root systemd timer; alert token root-only
 if sudo bash "${STAGING}/monitoring/install_monitoring.sh" --staging-dir "${STAGING}" $( [ "${ASSUME_YES}" = true ] && echo --yes ); then
   ok "monitoring installed (systemctl list-timers 'fixkaro-*')"
-else warn "monitoring install failed: sudo bash ${STAGING}/monitoring/install_monitoring.sh"; fi
+else MONITORING=FAILED; warn "monitoring install failed: sudo bash ${STAGING}/monitoring/install_monitoring.sh"; fi
 
 # ---- 7. smoke --------------------------------------------------------------------------------------------------
 say "7/7 Smoke test"
@@ -463,8 +463,10 @@ gn "staging.env and backup.env are mode 600" '[ "$(stat -c %a staging.env)" = 60
 gn "no live Razorpay key" '! grep -q "rzp_live_" staging.env'
 [ "${MODE}" = pilot ] && gn "pilot: SMS_ADAPTER=msg91" '[ "$(get_env SMS_ADAPTER)" = msg91 ]'
 gn "restore test passed" '[ "${RESTORE_RESULT}" = passed ]'
-echo "Laptop next step (no -ServerEnvFile; the checks above replace it):"
-echo "  powershell -ExecutionPolicy Bypass -File scripts\\release\\go_nogo.ps1 -ApiBaseUrl https://staging-api.${DOMAIN}"
+gn "monitoring installed" '[ "${MONITORING}" = ok ]'
+gn "Lightsail firewall confirmed" '[ -f "${STATE_DIR}/firewall_confirmed" ]'
+echo "Laptop next step (checks this server again over SSH; docs/pilot-ops/LAUNCH_DAY_RUNBOOK.md T-1):"
+echo "  powershell -ExecutionPolicy Bypass -File scripts\\release\\go_nogo.ps1 -ApiBaseUrl https://staging-api.${DOMAIN} -WebUrl https://staging.${DOMAIN} -AdminUrl https://staging-admin.${DOMAIN} -ServerEnvChecked -ExpectMode ${MODE} -ServerRestoreTested <date>"
 
 say "Summary"
 echo "Checkout:   ${APP_DIR} @ $(git -C "${APP_DIR}" rev-parse --short HEAD)"
@@ -475,4 +477,8 @@ echo "Backups:    ${STAGING}/backups (latest uploaded: ${DUMP}); restore test: $
 echo "Smoke:      ${SMOKE_RC} (0 = all passed)"
 echo "Re-run this script any time: finished steps are skipped and set secrets are kept."
 [ "${GN_FAIL}" -eq 0 ] || { echo "GO/NO-GO: ${GN_FAIL} check(s) failed (see NO-GO lines)"; exit 1; }
-case "${SMOKE_RC}" in 0|skipped) exit 0;; *) exit 1;; esac
+case "${SMOKE_RC}" in
+  0) echo "GO/NO-GO: all server checks and the smoke test passed."; exit 0;;
+  skipped) echo "GO/NO-GO: NOT COMPLETE - the smoke test was SKIPPED. Do not go live on this result: run scripts/staging/smoke.sh --domain ${DOMAIN}"; exit 2;;
+  *) echo "GO/NO-GO: NO - the smoke test did not pass (exit ${SMOKE_RC})."; exit 1;;
+esac
