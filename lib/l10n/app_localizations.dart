@@ -572,18 +572,6 @@ abstract class AppLocalizations {
   /// **'SOS Alert'**
   String get sosAlert;
 
-  /// No description provided for @sosConfirmBody.
-  ///
-  /// In en, this message translates to:
-  /// **'This will alert FixKaro admin and your emergency contact immediately.'**
-  String get sosConfirmBody;
-
-  /// No description provided for @sendSos.
-  ///
-  /// In en, this message translates to:
-  /// **'Send SOS'**
-  String get sendSos;
-
   /// No description provided for @callSupport.
   ///
   /// In en, this message translates to:

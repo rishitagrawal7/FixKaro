@@ -1088,31 +1088,6 @@ class WorkerApiClient {
   }
 
   // Emergency SOS Safety
-  Future<Map<String, dynamic>> triggerSos({
-    double? latitude,
-    double? longitude,
-    double? accuracy,
-    String? bookingId,
-    String? reason,
-  }) async {
-    final Map<String, dynamic> body = {};
-    if (latitude != null) body['latitude'] = latitude;
-    if (longitude != null) body['longitude'] = longitude;
-    if (accuracy != null) body['accuracy'] = accuracy;
-    if (bookingId != null) body['bookingId'] = bookingId;
-    if (reason != null) body['reason'] = reason;
-
-    final response = await _post(ApiConfig.workerSos, body: body);
-    return response as Map<String, dynamic>;
-  }
-
-  Future<Map<String, dynamic>> resolveSos(String incidentId, {String? resolutionNotes}) async {
-    final Map<String, dynamic> body = {};
-    if (resolutionNotes != null) body['resolutionNotes'] = resolutionNotes;
-
-    final response = await _post(ApiConfig.workerSosResolve(incidentId), body: body);
-    return response as Map<String, dynamic>;
-  }
 
   // =========================================================================
   // 5 COMPLETELY NEW OPERATIONAL FEATURES

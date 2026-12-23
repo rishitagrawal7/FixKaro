@@ -249,13 +249,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get sosAlert => 'SOS अलर्ट';
 
   @override
-  String get sosConfirmBody =>
-      'यह तुरंत FixKaro एडमिन और आपके आपातकालीन संपर्क को सूचित करेगा।';
-
-  @override
-  String get sendSos => 'SOS भेजें';
-
-  @override
   String get callSupport => 'सहायता को कॉल करें';
 
   @override

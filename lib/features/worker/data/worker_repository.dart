@@ -15,7 +15,6 @@ import '../domain/worker_validators.dart';
 import '../services/worker_fcm_service.dart';
 import '../services/worker_location_service.dart';
 import '../services/worker_offline_sync_service.dart';
-import '../services/worker_connectivity_service.dart';
 import 'worker_api_client.dart';
 
 class WorkerRepository {
@@ -2245,71 +2244,8 @@ class WorkerRepository {
     }
   }
 
-  // Emergency SOS Safety
-  final ValueNotifier<Map<String, dynamic>?> activeSosNotifier =
-      ValueNotifier<Map<String, dynamic>?>(null);
-
-  Future<Map<String, dynamic>?> triggerSos({
-    double? latitude,
-    double? longitude,
-    double? accuracy,
-    String? bookingId,
-    String? reason,
-  }) async {
-    if (!isLoggedInNotifier.value) return null;
-    if (!WorkerConnectivityService.instance.isOnlineNotifier.value) {
-      await WorkerOfflineSyncService.instance.enqueueAction(
-        actionType: 'TRIGGER_SOS',
-        targetId: bookingId ?? 'general_sos',
-        payload: {
-          'latitude': ?latitude,
-          'longitude': ?longitude,
-          'accuracy': ?accuracy,
-          'bookingId': ?bookingId,
-          'reason': ?reason,
-        },
-      );
-      return {'queuedOffline': true, 'offline': true};
-    }
-    try {
-      final res = await _api.triggerSos(
-        latitude: latitude,
-        longitude: longitude,
-        accuracy: accuracy,
-        bookingId: bookingId,
-        reason: reason,
-      );
-      final data = res['data'] as Map<String, dynamic>?;
-      activeSosNotifier.value = data;
-      return data;
-    } catch (e) {
-      debugPrint('WorkerRepository: triggerSos failed, queueing offline: $e');
-      await WorkerOfflineSyncService.instance.enqueueAction(
-        actionType: 'TRIGGER_SOS',
-        targetId: bookingId ?? 'general_sos',
-        payload: {
-          'latitude': ?latitude,
-          'longitude': ?longitude,
-          'accuracy': ?accuracy,
-          'bookingId': ?bookingId,
-          'reason': ?reason,
-        },
-      );
-      return {'queuedOffline': true, 'offline': true};
-    }
-  }
-
-  Future<bool> resolveSos(String incidentId, {String? resolutionNotes}) async {
-    if (!isLoggedInNotifier.value) return false;
-    try {
-      await _api.resolveSos(incidentId, resolutionNotes: resolutionNotes);
-      activeSosNotifier.value = null;
-      return true;
-    } catch (e) {
-      debugPrint('WorkerRepository: resolveSos failed: $e');
-      return false;
-    }
-  }
+  // SOS: the app sends no alert from here (see core/widgets/emergency_actions.dart); the server-side alert
+  // reaches nobody yet, so there is nothing to trigger or resolve.
 
   // =========================================================================
   // 5 NEW OPERATIONAL FEATURES:

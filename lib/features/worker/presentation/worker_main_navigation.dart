@@ -130,38 +130,6 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> with Widget
     return (task?.taskNumber.isNotEmpty ?? false) ? task!.taskNumber : null;
   }
 
-  void _showResolveSosDialog(BuildContext context, String incidentId) {
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Text(FixKaroLocalization.tr('worker_sos_resolve')),
-        content: Text(FixKaroLocalization.tr('worker_sos_resolve_confirm')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: Text(FixKaroLocalization.tr('cancel')),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.successGreen),
-            onPressed: () async {
-              Navigator.of(dialogCtx).pop();
-              final success = await _repository.resolveSos(incidentId);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(success ? tr('worker.main_navigation.sos_emergency_marked_resolved') : tr('worker.main_navigation.failed_to_resolve_sos')),
-                    backgroundColor: success ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
-                  ),
-                );
-              }
-            },
-            child: Text(tr('worker.main_navigation.confirm_safe')),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
@@ -195,35 +163,19 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> with Widget
               // SOS Emergency One-Tap Button
               Padding(
                 padding: const EdgeInsets.only(right: 4),
-                child: ValueListenableBuilder<Map<String, dynamic>?>(
-                  valueListenable: _repository.activeSosNotifier,
-                  builder: (context, activeSos, _) {
-                    final isSosActive = activeSos != null;
-                    return IconButton(
-                      tooltip: isSosActive ? tr('worker.main_navigation.sos_active_tap_to') : tr('worker.task_details.emergency_sos_alert'),
-                      icon: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: isSosActive
-                              ? FixKaroDesignSystem.errorRose
-                              : FixKaroDesignSystem.errorRose.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.emergency_rounded,
-                          color: isSosActive ? Colors.white : FixKaroDesignSystem.errorRose,
-                          size: 20,
-                        ),
-                      ),
-                      onPressed: () {
-                        if (isSosActive) {
-                          _showResolveSosDialog(context, activeSos['incidentId'] ?? activeSos['id']);
-                        } else {
-                          _showSosDialog(context);
-                        }
-                      },
-                    );
-                  },
+                // Opens the honest emergency sheet (call 112 / support / share location); there is no "active SOS" state
+                child: IconButton(
+                  key: const Key('worker_sos_button'),
+                  tooltip: tr('worker.task_details.emergency_sos_alert'),
+                  icon: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.emergency_rounded, color: FixKaroDesignSystem.errorRose, size: 20),
+                  ),
+                  onPressed: () => _showSosDialog(context),
                 ),
               ),
               if (_currentIndex == 0)

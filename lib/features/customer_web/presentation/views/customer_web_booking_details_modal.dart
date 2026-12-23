@@ -111,7 +111,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
     final res = await BookingRepository.instance.reportWorkerNoShowOnBackend(_booking.id);
     messenger.showSnackBar(SnackBar(
       content: Text(res != null
-          ? tr('booking_tracking.no_show_recorded')
+          ? tr(BookingRepository.noShowMessageKey(res))
           : BookingRepository.instance.lastNoShowError ?? tr('booking_tracking.no_show_failed')),
     ));
     if (!mounted) return;
