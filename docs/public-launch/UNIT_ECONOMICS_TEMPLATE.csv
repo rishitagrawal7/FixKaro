@@ -1,0 +1,14 @@
+metric_or_assumption,unit,pilot_policy_or_code_default,founder_input_fill,example_fake_only,notes
+avg_order_value_service_price,INR,[[FILL]],,549.00,FAKE example; code has services from 199 (P11)
+platform_commission_pct,%,20% (GWALIOR_LAUNCH_PLAN.md:14),,,Worker receives 80% share
+gst_pct,%,18% in code; 0% recommended if unregistered (P9),,,"Ask CA (Section 9(5) / 52)"
+travel_credit_per_job,INR,49.60 flat in code; 0 for <=299 recommended (P11),,,6.2 km x 8/km (worker-earnings.service.ts:15-21)
+avg_coupon_cost_per_booking,INR,[[FILL]],,25.00,FAKE example (e.g. GWALIOR50 x redemption %)
+sms_otp_per_booking,count,[[FILL]],,3,FAKE example (login + start/complete/step-up)
+sms_cost_per_msg_incl_gst,INR,0.21-0.30 (MSG91 0.18-0.25 + 18% GST),,,DLT PE fee 5900 is fixed upfront
+pg_fee_pct,%,0% (cash-only pilot),,,Update if online_payments_enabled=ON
+cancel_noshow_reserve_per_booking,INR,[[FILL]],,10.00,"Reserve for P2(50)/P3(100)/P4(150)/P5(50)"
+support_cost_per_booking,INR,[[FILL]],,20.00,FAKE example (Ops hours / monthly bookings)
+customer_acquisition_cost_cac,INR,[[FILL]],,80.00,FAKE example (posters / referral cost)
+cash_collection_variance_loss,INR,[[FILL]],,0.00,Target 0 (daily 20:30 settlement; 5000 cap)
+net_contribution_per_booking,INR,=20%*AOV - travel - coupon - sms - pg - reserve - support,,5.17,FAKE example output; verify > 0 on AOV >= 249

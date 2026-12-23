@@ -1,0 +1,20 @@
+# Legal & Compliance Readiness Checklist (Draft for CA / Lawyer)
+
+> **DISCLAIMER:** This document is an **operational checklist for review by a qualified Chartered Accountant and Lawyer**, **not legal advice**.
+> **Rule:** External statutory points cite official/verified sources (**2026-12-23**); local MP/Gwalior fees, timelines, and legal applicability are marked **`UNVERIFIED`**.
+> **Linked repo docs:** [`docs/legal/OPEN_QUESTIONS.md`](../legal/OPEN_QUESTIONS.md) · [`docs/legal/PRIVACY_POLICY.md`](../legal/PRIVACY_POLICY.md) · [`docs/legal/TERMS.md`](../legal/TERMS.md) · [`docs/legal/DATA_DELETION.md`](../legal/DATA_DELETION.md) · [`docs/pilot-ops/PILOT_POLICIES.md`](../pilot-ops/PILOT_POLICIES.md)
+
+---
+
+| # | Area & Specific Items | Owner | Cost Range | Lead Time | Source / Verification Status |
+|---|---|---|---|---|---|
+| 1 | **Business Entity (Sole Prop / LLP / Pvt Ltd)** — Bank current account, PAN/TAN, Udyam registration (MSME) | Founder + CA | `UNVERIFIED` | `UNVERIFIED` | Required for Razorpay/DLT/Play Org (`PAYMENTS_READINESS.md`) |
+| 2 | **MP Shops & Establishment Registration (Gumasta, Gwalior)** — Local business proof if not GST-registered | Founder + CA | `UNVERIFIED` | `UNVERIFIED` | Accepted business proof for Razorpay/DLT (`razorpay.com`, 2026-12-23) |
+| 3 | **GST Registration + Section 9(5) / Section 52 Analysis** — Confirm whether home services trigger **Section 9(5)** platform tax liability or **Section 52 (0.5% TCS)** (`PILOT_POLICIES.md` P9) | CA | `UNVERIFIED` | `UNVERIFIED` | `VERIFIED` statutory rules (`cbic.gov.in`, 2026-12-23); applicability `UNVERIFIED` |
+| 4 | **Income Tax Section 194-O (0.1% TDS)** — Track gross worker payouts; **₹5L/FY exemption** for individual/HUF with PAN/Aadhaar | CA | `UNVERIFIED` | Before online/bank payouts | `VERIFIED` (`Sec 194-O`, 2026-12-23) |
+| 5 | **DPDP Act 2023 Obligations** — Lawful consent notice, breach reporting to **DPBI**, erasure on purpose completion, Grievance Officer/DPO contact (`https://www.meity.gov.in`, 2026-12-23). Resolve all 9 code gaps in [`OPEN_QUESTIONS.md`](../legal/OPEN_QUESTIONS.md):9-19 (Aadhaar image retention, invoice name erasure, OTP/audit log purge, worker consent capture, 18+ customer gate). | Lawyer + Founder | `UNVERIFIED` | `UNVERIFIED` (incl. code fixes) | `VERIFIED` framework (`meity.gov.in`, 2026-12-23); code gaps `VERIFIED` (`OPEN_QUESTIONS.md`) |
+| 6 | **Gig-Worker / Independent Contractor Agreement** — Hindi/English terms clarifying independent technician status, 80%/20% split, no employment guarantee, equipment/safety responsibility | Lawyer | `UNVERIFIED` | `UNVERIFIED` | Draft scope; social security cess applicability `UNVERIFIED` |
+| 7 | **Worker KYC & Police Verification** — In-person Aadhaar/PAN/bank match, Aadhaar masking (`XXXXXXXX1234`); decide **police verification** (MP Police portal / station NOC) and whether to stop storing Aadhaar images (`OPEN_QUESTIONS.md:10`) | Founder + Lawyer | `UNVERIFIED` | `UNVERIFIED` | `OPEN_QUESTIONS.md:10`, [`WORKER_ONBOARDING_CHECKLIST.md`](../pilot-ops/WORKER_ONBOARDING_CHECKLIST.md) |
+| 8 | **Home-Service Liability & Insurance** — Public liability / property damage / technician accident cover options; clarify FixKaro's liability cap in `TERMS.md` | Founder + Lawyer | `UNVERIFIED` | `UNVERIFIED` | `UNVERIFIED` |
+| 9 | **Consumer Protection (E-Commerce) Rules, 2020** — Prominent **Grievance Officer** name/email/phone/address; **48-hour acknowledgement** & **30-day resolution** SLA (`consumerprotection.in`, 2026-12-23). Confirm `support@fixkaro.in` & `privacy@fixkaro.in` mailboxes exist (`OPEN_QUESTIONS.md:23`). | Founder + Lawyer | `UNVERIFIED` | `UNVERIFIED` | `VERIFIED` 48h/30d rules (accessed 2026-12-23) |
+| 10 | **Platform T&C, Privacy Policy & Public URLs** — Replace outdated `web/privacy-policy.html` (wrongly says 30-day deletion vs. immediate in code; `OPEN_QUESTIONS.md:13`), remove all `[[FILL]]`, publish synced `PRIVACY_POLICY.md`, `TERMS.md`, `DATA_DELETION.md` | Lawyer + Founder | `UNVERIFIED` | `UNVERIFIED` | `VERIFIED` (`OPEN_QUESTIONS.md:13-14`) |
