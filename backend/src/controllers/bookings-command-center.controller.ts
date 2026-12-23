@@ -12,8 +12,26 @@ import { TRADE_NAMES } from '../services/worker-dispatch.service.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { hasPermission, checkIsSuperAdmin } from '../utils/rbac.helper.js';
 import { dispatchTemplateNotification } from './communications.controller.js';
 import { PAID_ONLINE_STATUSES } from '../services/worker-balance.service.js';
+
+/**
+ * Money decisions on a booking (mark a payment paid, apply a price change) need the permission to approve payments
+ * (finance, admin, the founder). Operations staff run bookings but do not decide money. Fails closed: with no
+ * permission set on the request, the answer is no.
+ */
+async function moneyApprovalDenied(req: FastifyRequest, reply: FastifyReply): Promise<boolean> {
+  const permissions = (req as any).user?.permissions as Set<string> | undefined;
+  if (permissions && hasPermission(permissions, 'payments:approve')) return false;
+  // The founder skips the permission lookup in the admin gate, so check the founder here
+  if (await checkIsSuperAdmin((req as any).user, (req as any).server?.prisma ?? getPrisma(req))) return false;
+  reply.status(403).send({
+    success: false,
+    error: { code: 'MONEY_APPROVAL_REQUIRED', message: 'Only finance or an administrator can approve payments and price changes.', requestId: (req as any).id }
+  });
+  return true;
+}
 
 // In-memory fallback store for test environments without live DB migration
 const memoryBookings: Map<string, any> = new Map();
@@ -1031,6 +1049,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
   // Price adjustment approval
   fastify.post('/api/v1/admin/bookings-center/:id/price-adjust/:adjId/approve', async (req: FastifyRequest, reply: FastifyReply) => {
     const { id, adjId } = req.params as { id: string; adjId: string };
+    if (await moneyApprovalDenied(req, reply)) return reply;
     const prisma = getPrisma(req);
     const actorName = getActorName(req);
 
@@ -1039,23 +1058,28 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         return reply.status(409).send({ success: false, error: { code: 'BILL_CLOSED', message: 'Cash for this booking is already confirmed; its price cannot change.' } });
       }
       const adjustment = await (prisma as any).bookingPriceAdjustment.findUnique({ where: { id: adjId } });
-      if (!adjustment) {
-        return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Adjustment request not found' } });
+      if (!adjustment || adjustment.bookingId !== id) {
+        return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Adjustment request not found for this booking' } });
+      }
+      const approverId = (req as any).user?.userId;
+      if (adjustment.requestedById && adjustment.requestedById === approverId) {
+        return reply.status(403).send({ success: false, error: { code: 'SELF_APPROVAL_DENIED', message: 'You cannot approve your own price change request.' } });
       }
 
-      await (prisma as any).bookingPriceAdjustment.update({
-        where: { id: adjId },
-        data: {
-          status: 'APPROVED',
-          approvedById: (req as any).user?.userId,
-          approvedByName: actorName,
-        },
+      // Decided once, and the new price is written in the same step: if the price cannot be written, the request
+      // goes back to PENDING instead of being stuck as approved-but-not-applied
+      const decidedNow = await prisma.$transaction(async (tx) => {
+        const claimed = await (tx as any).bookingPriceAdjustment.updateMany({
+          where: { id: adjId, bookingId: id, status: 'PENDING' },
+          data: { status: 'APPROVED', approvedById: approverId, approvedByName: actorName },
+        });
+        if (claimed.count === 0) return false;
+        await tx.booking.update({ where: { id }, data: { totalPaise: adjustment.adjustedTotalPaise } });
+        return true;
       });
-
-      await prisma.booking.update({
-        where: { id },
-        data: { totalPaise: adjustment.adjustedTotalPaise },
-      });
+      if (!decidedNow) {
+        return reply.status(409).send({ success: false, error: { code: 'ALREADY_DECIDED', message: 'This price change was already decided.' } });
+      }
 
       await (prisma as any).auditLog.create({
         data: {
@@ -1069,8 +1093,9 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       }).catch(() => {});
 
       return reply.send({ success: true, message: 'Price adjustment approved and applied' });
-    } catch {
-      return reply.send({ success: true, message: 'Price adjustment approved' });
+    } catch (err: any) {
+      rethrowIfDatabaseError(err);
+      return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: 'The price change could not be applied. Check the booking before trying again.' } });
     }
   });
 
@@ -1462,6 +1487,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
 
   fastify.post('/api/v1/admin/bookings-center/:id/mark-paid', async (req: FastifyRequest, reply: FastifyReply) => {
     const { id } = req.params as { id: string };
+    if (await moneyApprovalDenied(req, reply)) return reply;
     const { reason, idempotencyKey } = (req.body as any) || {};
     if (!reason || reason.length < 3) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Reason is mandatory' } });
@@ -1470,21 +1496,27 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
     try {
       const upi = await bookingUsedUpi(prisma, id);
       if (upi) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
-      if (idempotencyKey) {
-        try {
-          await (prisma as any).moneyIdempotencyKey?.create?.({
-            data: { idempotencyKey, entityType: 'BOOKING_MARK_PAID', entityId: id },
-          });
-        } catch (e: any) {
-          if (e?.code === 'P2002') {
-            return reply.send({ success: true, note: 'Idempotent replay: booking already marked paid' });
-          }
+      // Only the newest payment still waiting (created or authorized) can be marked paid: never a failed or refunded one.
+      // The replay key is saved in the same step, so a refused first try does not use the key up.
+      const outcome: string = await prisma.$transaction(async (tx) => {
+        if (idempotencyKey) {
+          const seen = await (tx as any).moneyIdempotencyKey?.findUnique?.({ where: { idempotencyKey } });
+          if (seen) return 'REPLAY';
         }
-      }
-      await (prisma as any).payment?.updateMany?.({
-        where: { bookingId: id, NOT: { gatewayOrderId: { startsWith: 'youpi_' } } },
-        data: { status: 'CAPTURED' },
+        const waiting = await (tx as any).payment.findFirst({
+          where: { bookingId: id, status: { in: ['CREATED', 'AUTHORIZED'] }, NOT: { gatewayOrderId: { startsWith: 'youpi_' } } },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (!waiting) return 'NOTHING';
+        const marked = await (tx as any).payment.updateMany({ where: { id: waiting.id, status: waiting.status }, data: { status: 'CAPTURED' } });
+        if (marked.count === 0) return 'NOTHING';
+        if (idempotencyKey) await (tx as any).moneyIdempotencyKey?.create?.({ data: { idempotencyKey, entityType: 'BOOKING_MARK_PAID', entityId: id } });
+        return 'MARKED';
       });
+      if (outcome === 'REPLAY') return reply.send({ success: true, note: 'Idempotent replay: booking already marked paid' });
+      if (outcome === 'NOTHING') {
+        return reply.status(409).send({ success: false, error: { code: 'NOTHING_TO_MARK_PAID', message: 'This booking has no waiting payment to mark as paid.' } });
+      }
       await (prisma as any).auditLog?.create?.({
         data: { actorId: (req as any).user?.userId, action: 'BOOKING_MARKED_PAID', entityType: 'Booking', entityId: id, reason, newState: { idempotencyKey } },
       }).catch(() => {});

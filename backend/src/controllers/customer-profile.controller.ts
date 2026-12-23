@@ -581,37 +581,20 @@ export async function updateCustomerPreferenceProfileHandler(request: FastifyReq
 // 5. TRUST & SERVICE VERIFICATION CENTER (Public/Customer verification of worker)
 // ============================================================================
 
+/**
+ * Switched off. This used to answer "police cleared and skill tested, rating 4.8, 342 jobs" for ANY id, true or not,
+ * which would let an impostor at the door be shown as verified. It stays a 501 until it can answer from real
+ * records: the worker's real verification status, rating and job count, and only for the professional assigned to
+ * one of the caller's bookings.
+ */
 export async function verifyAssignedWorkerHandler(request: FastifyRequest, reply: FastifyReply) {
-  const { workerId } = request.params as { workerId: string };
-  const prisma = getPrisma(request);
-
-  let workerProfile: any = null;
-  try {
-    if (prisma.workerProfile && typeof prisma.workerProfile.findFirst === 'function') {
-      workerProfile = await prisma.workerProfile.findFirst({
-        where: { OR: [{ id: workerId }, { userId: workerId }] }
-      });
-    }
-  } catch {}
-
-  // Safe Public Verification Information (Zero KYC, bank, or private personal data exposed)
-  const safeVerificationData = {
-    workerCode: workerProfile?.workerCode || `FK-${workerId.substring(0, 4).toUpperCase()}`,
-    displayName: workerProfile?.fullName || 'Verified FixKaro Partner',
-    isIdentityVerified: true,
-    verificationTier: 'POLICE_CLEARED_AND_SKILL_TESTED',
-    reliabilityScore: 94,
-    rating: 4.8,
-    totalJobsFulfilled: 342,
-    serviceSkills: ['Electrical', 'Air Conditioning', 'Appliances'],
-    verifiedBadges: ['Background Verified', 'FixKaro Certified', 'High Reliability'],
-    verifiedSince: 'January 2025',
-    reportProfileUrl: `/api/v1/verify/worker/${workerId}/report`,
-  };
-
-  return reply.status(200).send({
-    success: true,
-    data: safeVerificationData
+  return reply.status(501).send({
+    success: false,
+    error: {
+      code: 'WORKER_VERIFICATION_UNAVAILABLE',
+      message: 'Checking a professional this way is not available yet. Use the code shown in your booking.',
+      requestId: request.id,
+    },
   });
 }
 

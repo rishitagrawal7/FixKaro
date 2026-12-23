@@ -692,11 +692,13 @@ describe('Phase 2.5: Founder Control Layer & Security Guards', () => {
         payload: { decision: 'APPROVED' }
       });
       expect(approveRes.statusCode).toBe(200);
-      expect(JSON.parse(approveRes.body).data.executed).toBe(true);
+      // SR-03: the approval no longer writes a PROCESSED refund by itself. It pays through the gateway (proved on the
+      // real database in security1_real_db.test.ts); this mock database cannot, so the approval stays APPROVED_PENDING.
+      expect(JSON.parse(approveRes.body).data.executed).toBe(false);
+      expect(JSON.parse(approveRes.body).data.status).toBe('APPROVED_PENDING');
 
-      // Step 4: Verify refund was actually created
-      expect(mockPaymentRefunds.length).toBe(1);
-      expect(Number(mockPaymentRefunds[0].amountPaise)).toBe(250000);
+      // Step 4: no refund was invented
+      expect(mockPaymentRefunds.filter((r: any) => r.status === 'PROCESSED').length).toBe(0);
 
       // Step 5: Idempotent replay: approving again does NOT execute a duplicate refund
       const replayRes = await app.inject({
@@ -707,7 +709,7 @@ describe('Phase 2.5: Founder Control Layer & Security Guards', () => {
       });
       expect(replayRes.statusCode).toBe(200);
       expect(JSON.parse(replayRes.body).data.executed).toBe(false);
-      expect(mockPaymentRefunds.length).toBe(1); // Still exactly 1
+      expect(mockPaymentRefunds.filter((r: any) => r.status === 'PROCESSED').length).toBe(0); // still none
     });
 
     it('rejected approval request does not execute any financial action', async () => {

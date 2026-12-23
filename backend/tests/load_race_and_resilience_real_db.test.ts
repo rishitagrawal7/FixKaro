@@ -332,7 +332,7 @@ describe('Load Race Conditions & Resilience (Real DB)', () => {
       }
     }
     expect(ids.size, responses.map((r) => `${r.statusCode} ${r.statusCode >= 300 ? r.body.slice(0, 160) : ''}`).join(' | ')).toBe(1);
-    const dbCount = await prisma.booking.count({ where: { idempotencyKey: idemKey } });
+    const dbCount = await prisma.booking.count({ where: { idempotencyKey: { endsWith: idemKey } } });
     expect(dbCount).toBe(1);
   });
 

@@ -1,4 +1,5 @@
 let _supportsPlatformFeeCols: boolean | null = null;
+import { isOutcomeUnknown, markRefundUnknown } from '../services/refund-outcome.js';
 import { istDate } from '../utils/ist.js';
 import { createWithUniqueReference } from '../services/booking-reference.service.js';
 import { pendingFeeDues, pendingLateFeePaise, recordCashLateFee } from '../services/late-fee.service.js';
@@ -1948,11 +1949,20 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
       ({ gatewayRefundId } = await getPaymentGateway().createRefund(
         capturedPayment.gatewayPaymentId!,
         pendingRefundRecord.amountPaise,
-        `Customer Cancellation: ${reason}`,
+        // Exactly the stored reason: a later re-check re-sends it under the same key
+        pendingRefundRecord.reason ?? `Customer Cancellation: ${reason}`,
         pendingRefundRecord.id
       ));
     } catch (error) {
       const failureReason = error instanceof Error ? error.message : 'Payment gateway refund failed during booking cancellation';
+      if (isOutcomeUnknown(error)) {
+        await markRefundUnknown(prisma, pendingRefundRecord.id, failureReason);
+        return reply.status(409).send({
+          success: false,
+          error: { code: 'REFUND_PENDING_RECONCILE', message: 'Your booking is cancelled. The refund is being confirmed with the bank; you do not need to do anything.', requestId: request.id },
+          data: { bookingId: updatedBooking.id, status: updatedBooking.status, refundStatus: 'PENDING' }
+        });
+      }
       await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
         const failedRefund = await tx.paymentRefund.update({
           where: { id: pendingRefundRecord!.id, status: 'PENDING' },

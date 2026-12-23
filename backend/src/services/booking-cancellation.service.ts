@@ -1,3 +1,4 @@
+import { isOutcomeUnknown, markRefundUnknown } from './refund-outcome.js';
 import { recordCashLateFee } from './late-fee.service.js';
 import { BookingStatus, Prisma, PrismaClient } from '@prisma/client';
 import { isYoupiPayment, oweUpiRefund } from './youpi.service.js';
@@ -13,6 +14,8 @@ export interface RefundContext {
   /** Audit prefix and ledger wording; a cancellation's unless given. */
   auditPrefix?: string;
   ledgerLabel?: string;
+  /** A re-check of an unconfirmed refund: nothing the gateway says short of success may mark it FAILED. */
+  recheck?: boolean;
 }
 
 export interface PendingRefund {
@@ -84,6 +87,11 @@ export async function sendRefunds(prisma: PrismaClient, ctx: RefundContext, pend
       ({ gatewayRefundId } = await getPaymentGateway().createRefund(refund.gatewayPaymentId, refund.amountPaise, ctx.reason, refund.id));
     } catch (err) {
       const failureReason = err instanceof Error ? err.message : 'Payment gateway refund failed';
+      if (ctx.recheck || isOutcomeUnknown(err)) {
+        await markRefundUnknown(prisma, refund.id, failureReason);
+        await auditRefund(prisma, ctx, `${ctx.auditPrefix ?? 'BOOKING_CANCELLATION_REFUND'}_UNCONFIRMED`, refund.id, { reason: failureReason });
+        continue;
+      }
       const failed = await prisma.paymentRefund.updateMany({
         where: { id: refund.id, status: 'PENDING' },
         data: { status: 'FAILED', failureReason }
@@ -93,7 +101,10 @@ export async function sendRefunds(prisma: PrismaClient, ctx: RefundContext, pend
       continue;
     }
     await prisma.$transaction(async (tx) => {
-      await tx.paymentRefund.update({ where: { id: refund.id }, data: { status: 'PROCESSED', gatewayRefundId } });
+      // The update takes the row lock, so of two confirmations only the first writes the ledger entry
+      await tx.paymentRefund.update({ where: { id: refund.id }, data: { status: 'PROCESSED', gatewayRefundId, failureReason: null } });
+      const booked = await tx.financialLedger.findFirst?.({ where: { bookingId: ctx.bookingId, description: { contains: `Refund ID: ${gatewayRefundId})` } } });
+      if (booked) return;
       if (refund.isFull) await tx.payment.update({ where: { id: refund.paymentId }, data: { status: 'REFUNDED' } });
       await tx.financialLedger.create({
         data: {

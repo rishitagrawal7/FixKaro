@@ -336,6 +336,11 @@ export async function adminRoutes(fastify: FastifyInstance) {
       return;
     }
 
+    // Every staff account may set up its own 2-step code (the route checks it is a staff account)
+    if (/^\/api\/v1\/admin\/governance\/totp\/(status|setup|verify)$/.test(path)) {
+      return;
+    }
+
     // SUPER_ADMIN has full authority across all endpoints
     if (isSuperAdmin) {
       return;
@@ -1493,18 +1498,83 @@ export async function adminRoutes(fastify: FastifyInstance) {
       }
     }
 
-    // Idempotency: if already approved, return without re-executing
-    const currentStatus = target?.status || dbRule?.approvalStatus;
-    if (currentStatus === 'APPROVED' && decision === 'APPROVED') {
-      return reply.status(200).send({
-        success: true,
-        message: `Approval request ${id} is already approved (Idempotent replay).`,
-        data: { id, status: 'APPROVED', executed: false }
+    // Money over the founder's limits is the founder's decision: any other admin may reject it but not approve it
+    const approvalEntityType = payload.entityType || 'PAYMENT_REFUND';
+    const approvalIsRefund = approvalEntityType === 'PAYMENT_REFUND' || approvalEntityType === 'REFUND';
+    const approvalIsAdjustment = approvalEntityType === 'PAYOUT_ADJUSTMENT' || approvalEntityType === 'FINANCIAL_ADJUSTMENT';
+    // A booking price change over the payout-adjustment limit is the founder's too
+    const approvalIsPriceChange = approvalEntityType === 'ADJUST_PRICE';
+    if (decision === 'APPROVED' && approvalIsPriceChange && !userIsSuperAdmin) {
+      const { getPlatformControls } = await import('../services/platform-control.service.js');
+      const controls = await getPlatformControls(prisma);
+      const change = Math.abs(Number(payload.newTotalPaise ?? 0) - Number(payload.oldTotalPaise ?? 0));
+      if (BigInt(Math.round(change)) > BigInt(controls.payoutAdjustmentLimitPaise)) {
+        return reply.status(403).send({
+          success: false,
+          error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'This price change is over the founder approval limit. Only the founder can approve it.', requestId: request.id }
+        });
+      }
+    }
+    if (decision === 'APPROVED' && (approvalIsRefund || approvalIsAdjustment) && !userIsSuperAdmin) {
+      const { getPlatformControls } = await import('../services/platform-control.service.js');
+      const controls = await getPlatformControls(prisma);
+      const limit = Number(approvalIsRefund ? controls.refundApprovalLimitPaise : controls.payoutAdjustmentLimitPaise);
+      if (Number(payload.amountPaise || 0) > limit) {
+        return reply.status(403).send({
+          success: false,
+          error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'This amount is over the founder approval limit. Only the founder can approve it.', requestId: request.id }
+        });
+      }
+    }
+
+    // What staff may do next. A bank transfer is suggested only when the gateway cannot send this money at all.
+    const notPaidAdvice = (paid: any): string => {
+      if (paid.status === 'FAILED') return 'The gateway refused it. Use Money Hub Retry only. No bank transfer until Razorpay shows no refund.';
+      if (paid.reason === 'REFUND_ALREADY_PENDING') return 'A refund for this payment is in progress. Wait for it; do not pay by hand.';
+      if (paid.manualAllowed) return 'The gateway cannot send this one (UPI or no gateway payment): pay it by bank transfer.';
+      return 'Do not pay by hand. Check the payment in Money Hub and Razorpay first.';
+    };
+
+    // Decide once. The request is claimed with one conditional update, so two approvals at the same moment cannot
+    // both run the money effect: the second finds it already decided.
+    const wantStatus = decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
+    let claimed = false;
+    if (dbRule && prisma?.platformRuleDefinition?.updateMany) {
+      const result = await prisma.platformRuleDefinition.updateMany({
+        where: { ruleId: id, category: 'APPROVAL_REQUEST', approvalStatus: 'PENDING_APPROVAL' },
+        data: { approvalStatus: wantStatus, approvedBy: currentUserId || 'admin' }
+      });
+      claimed = result.count === 1;
+    } else if (target && (target.status === 'PENDING' || target.status === 'PENDING_APPROVAL')) {
+      claimed = true;
+    }
+    if (target && claimed) {
+      target.status = wantStatus;
+      if (rejectionReason) target.rejectionReason = rejectionReason;
+    }
+    if (!claimed) {
+      if (!dbRule && !target) {
+        return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Approval request not found.', requestId: request.id } });
+      }
+      const latest = dbRule && prisma?.platformRuleDefinition?.findFirst
+        ? (await prisma.platformRuleDefinition.findFirst({ where: { ruleId: id, category: 'APPROVAL_REQUEST' } }))?.approvalStatus
+        : target?.status;
+      if (decision === 'APPROVED' && (latest === 'APPROVED' || latest === 'APPROVED_PENDING')) {
+        return reply.status(200).send({
+          success: true,
+          message: `Approval request ${id} is already approved (Idempotent replay).`,
+          data: { id, status: latest, executed: false }
+        });
+      }
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'ALREADY_DECIDED', message: `This request was already decided (${latest ?? 'unknown'}).`, requestId: request.id }
       });
     }
 
     let executed = false;
     let executionDetails: any = null;
+    let finalApprovalStatus: string = wantStatus;
 
     if (decision === 'APPROVED') {
       const entityType = payload.entityType || 'PAYMENT_REFUND';
@@ -1512,37 +1582,24 @@ export async function adminRoutes(fastify: FastifyInstance) {
         const paymentId = payload.paymentId || payload.entityId;
         const amountPaise = Number(payload.amountPaise || 0);
         const reason = payload.reason || 'Approved refund';
-        if (paymentId && prisma?.payment?.findUnique) {
-          const payment = await prisma.payment.findUnique({ where: { id: paymentId }, include: { refunds: true } }).catch(() => null);
-          if (payment) {
-            if (prisma.paymentRefund?.create) {
-              await prisma.paymentRefund.create({
-                data: {
-                  paymentId: payment.id,
-                  bookingId: payment.bookingId,
-                  customerId: (payment as any).booking?.customerId || payment.bookingId,
-                  amountPaise: BigInt(amountPaise),
-                  reason: `Approved authorization: ${reason}`,
-                  gatewayRefundId: `appr_rfnd_${Date.now()}`,
-                  status: 'PROCESSED'
-                }
-              }).catch(() => {});
-            }
-            if (prisma.financialLedger?.create) {
-              await prisma.financialLedger.create({
-                data: {
-                  bookingId: payment.bookingId,
-                  accountType: 'REFUND',
-                  entryType: 'DEBIT',
-                  amountPaise: BigInt(amountPaise),
-                  description: `Approved Refund: ${reason}`
-                }
-              }).catch(() => {});
-            }
-          }
+        // The refund really goes to the customer through the gateway, or the approval stays APPROVED_PENDING.
+        // Nothing is ever written as PROCESSED without a gateway refund behind it.
+        const { executeApprovedRefund } = await import('../services/refund-approval.service.js');
+        // Any failure while paying leaves the approval APPROVED_PENDING (already claimed, never paid twice, never lost)
+        const paid: any = paymentId && amountPaise > 0
+          ? await executeApprovedRefund(prisma, { paymentId, amountPaise: BigInt(amountPaise), reason: `Approved authorization: ${reason}`, actorUserId: currentUserId })
+              .catch((err: any) => ({ status: 'NOT_REFUNDABLE' as const, reason: 'EXECUTION_ERROR', detail: String(err?.message ?? err).slice(0, 120) }))
+          : { status: 'NOT_REFUNDABLE' as const, reason: 'NO_PAYMENT_OR_AMOUNT' };
+        if (paid.status === 'PROCESSED') {
+          executed = true;
+          executionDetails = { action: 'REFUND_EXECUTED', amountPaise, refundId: paid.refundId };
+        } else {
+          finalApprovalStatus = 'APPROVED_PENDING';
+          if (paid.status === 'SENDING') {
+            executionDetails = { action: 'REFUND_SENT_CONFIRMING', amountPaise, refundId: paid.refundId, next: 'The refund was sent to the gateway and is being confirmed. Do NOT pay it by hand; check it in Money Hub.' };
+          } else
+          executionDetails = { action: 'REFUND_NOT_PAID', amountPaise, reason: paid.reason, ...(paid.status === 'FAILED' ? { refundId: paid.refundId } : {}), next: notPaidAdvice(paid) };
         }
-        executed = true;
-        executionDetails = { action: 'REFUND_EXECUTED', amountPaise };
       } else if (entityType === 'PAYOUT_ADJUSTMENT' || entityType === 'FINANCIAL_ADJUSTMENT') {
         const bookingId = payload.bookingId || payload.entityId;
         const amountPaise = Number(payload.amountPaise || 0);
@@ -1574,21 +1631,14 @@ export async function adminRoutes(fastify: FastifyInstance) {
       }
     }
 
-    if (target) {
-      target.status = decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
-      if (rejectionReason) target.rejectionReason = rejectionReason;
-    }
-
-    if (prisma?.platformRuleDefinition?.updateMany) {
-      try {
+    if (finalApprovalStatus !== wantStatus) {
+      if (target) target.status = finalApprovalStatus;
+      if (prisma?.platformRuleDefinition?.updateMany) {
         await prisma.platformRuleDefinition.updateMany({
-          where: { ruleId: id, category: 'APPROVAL_REQUEST' },
-          data: {
-            approvalStatus: decision === 'APPROVED' ? 'APPROVED' : 'REJECTED',
-            approvedBy: currentUserId || 'admin'
-          }
-        });
-      } catch (_) {}
+          where: { ruleId: id, category: 'APPROVAL_REQUEST', approvalStatus: wantStatus },
+          data: { approvalStatus: finalApprovalStatus }
+        }).catch(() => {});
+      }
     }
 
     if (prisma?.auditLog?.create) {
@@ -1606,7 +1656,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
     return reply.send({
       success: true,
       message: `Approval request ${id} ${decision.toLowerCase()}.`,
-      data: { id, status: decision, executed, executionDetails }
+      data: { id, status: finalApprovalStatus, executed, executionDetails }
     });
   });
 
