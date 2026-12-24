@@ -94,7 +94,8 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
       read('Server alerts', () async {
         final data = await _get(ApiConfig.adminAlerts);
         final rows = data['alerts'];
-        if (rows is! List) throw const FormatException('alerts missing');
+        // A row that cannot be read must not vanish into an empty, "Normal" list
+        if (rows is! List || rows.any((r) => r is! Map)) throw const FormatException('alerts unreadable');
         alerts.addAll(rows.whereType<Map>().map((a) => _safe(Map<String, dynamic>.from(a))));
         // The route answers 200 even when one of its queries failed, so only an empty list clears it
         final failed = data['failedSources'];
@@ -109,7 +110,7 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
         // /admin/alerts lists partner SOS tickets only: a customer's SOS is counted here
         final openSos = ((health['info'] as Map?)?['support'] as Map?)?['openSos'];
         final triggers = health['triggers'];
-        if (triggers is! List || openSos is! num) throw const FormatException('pilot health incomplete');
+        if (triggers is! List || triggers.any((t) => t is! Map) || openSos is! num) throw const FormatException('pilot health incomplete');
         if (openSos > 0) {
           alerts.add({
             'type': 'OPEN_SOS',

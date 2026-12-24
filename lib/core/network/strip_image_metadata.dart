@@ -30,7 +30,7 @@ bool _has(Uint8List bytes, List<int> signature, [int offset = 0]) {
 
 bool _mayHoldMetadata(Uint8List bytes) {
   final markers = [
-    for (final m in const ['Exif\u0000', 'ns.adobe.com/', '<x:xmpmeta', 'eXIf', 'tEXt', 'zTXt', 'iTXt', 'EXIF', 'XMP '])
+    for (final m in const ['Exif\u0000', 'Photoshop 3.0', 'ns.adobe.com/', '<x:xmpmeta', 'eXIf', 'tEXt', 'zTXt', 'iTXt', 'EXIF', 'XMP '])
       m.codeUnits,
   ];
   for (var i = 0; i < bytes.length; i++) {
@@ -108,7 +108,7 @@ bool _keepJpegSegment(Uint8List b, int marker, int payload) {
   if (marker < 0xE0 || marker > 0xEF) return true;
   if (marker == 0xE0) return _has(b, 'JFIF\u0000'.codeUnits, payload);
   if (marker == 0xE2) return _has(b, 'ICC_PROFILE\u0000'.codeUnits, payload);
-  return marker == 0xEE;
+  return marker == 0xEE && _has(b, 'Adobe'.codeUnits, payload);
 }
 
 /// The orientation tag of an APP1 EXIF payload, or null.

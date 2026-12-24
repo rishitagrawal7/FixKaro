@@ -139,7 +139,8 @@ class WorkerFcmService {
             ? channelNewJob
             : channelGeneral);
 
-    if (jobId != null && jobId.isNotEmpty) {
+    // A job taken away has no details screen for this worker any more
+    if (jobId != null && jobId.isNotEmpty && type != 'JOB_REMOVED') {
       return WorkerNotificationRoute(
         target: WorkerNotificationTarget.jobDetails,
         jobId: jobId,
