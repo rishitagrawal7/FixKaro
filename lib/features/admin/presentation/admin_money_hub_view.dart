@@ -569,8 +569,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                               status == 'CAPTURED' ? Icons.check_circle : (status == 'FAILED' ? Icons.cancel : Icons.pending),
                               color: status == 'CAPTURED' ? Colors.green : (status == 'FAILED' ? Colors.red : Colors.orange),
                             ),
-                            title: Text('${p['customerName'] ?? 'Customer'} — ${_formatPaise(p['amountPaise'])} (${p['paymentMode'] ?? 'ONLINE'})'),
-                            subtitle: Text('Booking: ${p['bookingId'] ?? ''} · Gateway ID: ${p['gatewayId'] ?? ''} · Fee: ${_formatPaise(p['feePaise'])}'),
+                            title: Text('${_formatPaise(p['amountPaise'])} — ${p['gatewayOrderId'] ?? ''}'),
+                            subtitle: Text('Booking: ${p['bookingId'] ?? ''} · Gateway ID: ${p['gatewayPaymentId'] ?? '—'}'),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -649,7 +649,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Gateway ID: ${p['gatewayId'] ?? 'N/A'}'),
+              Text('Gateway ID: ${p['gatewayPaymentId'] ?? 'N/A'}'),
               Text('Amount: ${_formatPaise(p['amountPaise'])}'),
               const Divider(),
               const Text('Timeline Events:', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -709,9 +709,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     final failedCount = _refunds.where((r) => r['status'] == 'FAILED').length;
     final filtered = _refundStatusFilter == 'ALL'
         ? _refunds
-        : _refunds.where((r) => _refundStatusFilter == 'PENDING_APPROVAL'
-            ? (r['status'] == 'PENDING_APPROVAL' || r['status'] == 'PENDING')
-            : r['status'] == _refundStatusFilter).toList();
+        // PENDING is already with the gateway, not awaiting approval
+        : _refunds.where((r) => r['status'] == _refundStatusFilter).toList();
 
     return Column(
       children: [
@@ -1078,7 +1077,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                           child: Icon(isBonus ? Icons.arrow_upward : Icons.arrow_downward, color: isBonus ? Colors.green : Colors.red),
                         ),
                         title: Text('${a['workerName'] ?? 'Worker'} — $amt (${a['type']})'),
-                        subtitle: Text('${a['reasonCode']}: ${a['reason']} · Approved by: ${a['approvedBy']}'),
+                        subtitle: Text('${a['reasonCode']}: ${a['reason']} · Approved by: ${a['approvedByName'] ?? '—'}'),
                         trailing: _statusBadge(a['status'] ?? 'APPROVED'),
                       ),
                     );
@@ -1473,7 +1472,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                       child: ListTile(
                         leading: const Icon(Icons.receipt, color: Colors.blue),
                         title: Text('${inv['invoiceNumber'] ?? 'INV-001'} — $amt'),
-                        subtitle: Text('Customer: ${inv['customerName'] ?? 'Customer'} · Taxable: ${_formatPaise(inv['taxableAmountPaise'])} · CGST+SGST: ${_formatPaise((inv['cgstAmountPaise'] ?? 0) + (inv['sgstAmountPaise'] ?? 0))}'),
+                        subtitle: Text('Customer: ${inv['customerName'] ?? 'Customer'} · Taxable: ${_formatPaise(inv['taxableAmountPaise'])} · CGST+SGST: ${_formatPaise((inv['cgstAmountPaise'] ?? 0) + (inv['sgstAmountPaise'] ?? 0))}${(inv['igstAmountPaise'] ?? 0) > 0 ? ' · IGST: ${_formatPaise(inv['igstAmountPaise'])}' : ''}'),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [

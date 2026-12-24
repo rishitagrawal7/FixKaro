@@ -288,7 +288,7 @@ class _BookingsListViewState extends State<BookingsListView> {
 
                             // Server confirmed or offline handled — sync local state.
                             BookingRepository.instance
-                                .cancelBooking(booking.id, reason: reason);
+                                .cancelBooking(booking.id, reason: reason, refundFailed: backendResult?['refundFailed'] == true);
                             BookingRepository.instance.syncBookingsFromBackend();
                             AnalyticsService.instance.logBookingCancelled(booking.id);
 
@@ -300,7 +300,15 @@ class _BookingsListViewState extends State<BookingsListView> {
                                   ? backendResult['refund'] as Map<String, dynamic>?
                                   : null;
 
-                              if (backendResult?['refundPending'] == true) {
+                              if (backendResult?['refundFailed'] == true) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(tr('bookings_list.cancelled_refund_failed')),
+                                    backgroundColor: FixKaroDesignSystem.errorRose,
+                                    duration: const Duration(seconds: 8),
+                                  ),
+                                );
+                              } else if (backendResult?['refundPending'] == true) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(tr('bookings_list.cancelled_refund_confirming')),

@@ -1352,6 +1352,9 @@ class WorkerRepository {
   String? _lastPayoutError;
   String? get lastPayoutError => _lastPayoutError;
 
+  /// One key per amount until that payout is accepted, so a retry after a lost answer cannot ask twice.
+  static final Map<int, String> _payoutKeys = {};
+
   Future<bool> requestPayout({
     required double amountInRupees,
     String? idempotencyKey,
@@ -1363,8 +1366,9 @@ class WorkerRepository {
     }
     try {
       final amountPaise = (amountInRupees * 100).round();
-      final key = idempotencyKey ?? 'payout_${amountPaise}_${DateTime.now().millisecondsSinceEpoch ~/ 10000}';
+      final key = idempotencyKey ?? _payoutKeys.putIfAbsent(amountPaise, () => 'payout_${amountPaise}_${DateTime.now().microsecondsSinceEpoch}');
       await _api.requestPayout(amountPaise: amountPaise, idempotencyKey: key);
+      _payoutKeys.remove(amountPaise);
       return true;
     } catch (e) {
       _lastPayoutError = e is ApiException ? e.message : tr('err_generic');

@@ -55,7 +55,10 @@ const _known = {
   'UNAUTHORIZED': 'err_signed_out',
   'INVALID_TOKEN': 'err_signed_out',
   'INVALID_REFRESH_TOKEN': 'err_signed_out',
-  'COD_SUSPENDED': 'err_service_paused',
+  'COD_SUSPENDED': 'err_cash_paused',
+  'COUPONS_SUSPENDED': 'err_coupons_paused',
+  'BOOKINGS_SUSPENDED': 'err_service_paused',
+  'MAINTENANCE_MODE_ACTIVE': 'err_service_paused',
 };
 
 /// A short, plain message for an error, in the customer's language. Never the server's own text,

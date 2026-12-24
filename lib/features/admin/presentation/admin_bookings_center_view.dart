@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/save_text_file.dart';
+import '../../../core/utils/money_text.dart';
 import '../data/admin_bookings_center_repository.dart';
 
 class AdminBookingsCenterView extends StatefulWidget {
@@ -354,6 +355,19 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     );
   }
 
+  /// Online money the server's payment rows say was received.
+  num _capturedPaise(Map<String, dynamic> booking) => ((booking['payments'] as List?) ?? const [])
+      .whereType<Map>()
+      .where((p) => p['status'] == 'CAPTURED')
+      .fold<num>(0, (sum, p) => sum + (num.tryParse('${p['amountPaise']}') ?? 0));
+
+  String _paidLabel(Map<String, dynamic> booking) {
+    final paise = _capturedPaise(booking);
+    if (paise > 0) return 'Total Paid: Rs ${rupeeText(paise / 100)}';
+    final refunded = ((booking['payments'] as List?) ?? const []).any((p) => p is Map && p['status'] == 'REFUNDED');
+    return refunded ? 'Online payment refunded' : 'No online payment received';
+  }
+
   Future<void> _showCancelDialog(Map<String, dynamic> booking) async {
     final reasonCtrl = TextEditingController();
     final feeCtrl = TextEditingController(text: '99');
@@ -367,9 +381,12 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) {
-          final totalRupees = (booking['totalRupees'] ?? 0).toDouble();
+          // The detail reply carries the total inside moneyBreakdown
+          final totalRupees = ((booking['totalRupees'] ?? (booking['moneyBreakdown'] as Map?)?['totalRupees'] ?? 0) as num).toDouble();
           final feeRupees = applyFee ? (double.tryParse(feeCtrl.text) ?? 99) : 0;
-          final estRefund = (totalRupees - feeRupees).clamp(0, totalRupees);
+          // Only money received online can go back
+          final refundable = booking['payments'] is List ? _capturedPaise(booking) / 100 : totalRupees;
+          final estRefund = (refundable - feeRupees).clamp(0, refundable);
 
           return AlertDialog(
             backgroundColor: const Color(0xFF1E293B),
@@ -390,7 +407,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(color: Colors.white.withAlpha(15), borderRadius: BorderRadius.circular(8)),
                       child: Text(
-                        'Fee Preview: Total Rs ${totalRupees.toStringAsFixed(0)} | Fee Rs ${feeRupees.toStringAsFixed(0)} | Refund Rs ${estRefund.toStringAsFixed(0)}',
+                        'Fee Preview: Total Rs ${rupeeText(totalRupees)} | Fee Rs ${rupeeText(feeRupees)} | Refund Rs ${rupeeText(estRefund)}',
                         style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
                       ),
                     ),
@@ -769,7 +786,8 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                               Text('Subtotal: Rs ${money['subtotalRupees'] ?? detail['subtotalRupees'] ?? 0}', style: const TextStyle(color: Colors.white)),
                               Text('Discount: Rs ${money['discountRupees'] ?? detail['discountRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
                               Text('GST / Tax: Rs ${money['taxRupees'] ?? detail['taxRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
-                              Text('Total Paid: Rs ${money['totalRupees'] ?? detail['totalRupees'] ?? 0}', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+                              Text('Booking Total: Rs ${money['totalRupees'] ?? detail['totalRupees'] ?? 0}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                              Text(_paidLabel(detail), style: TextStyle(color: _capturedPaise(detail) > 0 ? Colors.greenAccent : Colors.amberAccent, fontWeight: FontWeight.bold)),
                               const SizedBox(height: 12),
                               Wrap(
                                 spacing: 8,

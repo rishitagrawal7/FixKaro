@@ -490,7 +490,7 @@ class BookingRepository {
     return true;
   }
 
-  bool cancelBooking(String bookingId, {String reason = 'Customer request'}) {
+  bool cancelBooking(String bookingId, {String reason = 'Customer request', bool refundFailed = false}) {
     final currentBookings = List<BookingModel>.from(bookingsNotifier.value);
     final index = currentBookings.indexWhere((b) => b.id == bookingId);
     if (index != -1) {
@@ -501,7 +501,8 @@ class BookingRepository {
           status: BookingStatus.cancelled.displayName,
           cancellationReason: reason,
           cancelledAt: now,
-          paymentStatus: existing.paymentStatus == 'Paid Online'
+          // A refused refund is not "processing"
+          paymentStatus: existing.paymentStatus == 'Paid Online' && !refundFailed
               ? 'Refund Processing'
               : existing.paymentStatus,
         );
@@ -1081,6 +1082,8 @@ class BookingRepository {
     } catch (e) {
       // This 409 means the booking IS cancelled; only the refund is still being confirmed
       if (e is ApiException && e.code == 'REFUND_PENDING_RECONCILE') return {'status': 'CANCELLED', 'refundPending': true};
+      // This 502 too: the server cancels first, then the gateway refused the refund
+      if (e is ApiException && e.code == 'REFUND_FAILED_BOOKING_CANCELLED') return {'status': 'CANCELLED', 'refundFailed': true};
       debugPrint('BookingRepository: cancelBookingOnBackend failed: $e');
       // Never claim a cancellation the server did not make: the job would still go ahead (TG-23)
       rethrow;

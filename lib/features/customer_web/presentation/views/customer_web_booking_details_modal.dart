@@ -316,6 +316,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                   BookingRepository.instance.cancelBooking(
                                     _booking.id,
                                     reason: finalReason,
+                                    refundFailed: result?['refundFailed'] == true,
                                   );
 
                                   if (!mounted) return;
@@ -328,12 +329,16 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
 
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
-                                      content: Text(result?['refundPending'] == true
+                                      content: Text(result?['refundFailed'] == true
+                                          ? tr('web.booking_details.cancelled_refund_failed')
+                                          : result?['refundPending'] == true
                                           ? tr('web.booking_details.cancelled_refund_confirming')
                                           : isPaid
                                           ? tr('web.booking_details.booking_cancelled_your_refund_will')
                                           : tr('web.booking_details.booking_cancelled_successfully')),
-                                      backgroundColor: FixKaroDesignSystem.successGreen,
+                                      backgroundColor: result?['refundFailed'] == true
+                                          ? FixKaroDesignSystem.errorRose
+                                          : FixKaroDesignSystem.successGreen,
                                     ),
                                   );
                                 },

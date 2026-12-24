@@ -5345,74 +5345,14 @@ class AdminRepository {
   }
 
   // Step 84: Financial Operations & Settlement Platform
-  Future<List<Map<String, dynamic>>> fetchFinancialLedgerEntries({
-    String? entryType,
-    String? entityId,
-  }) async {
-    try {
-      final queryParams = <String>[];
-      if (entryType != null && entryType.isNotEmpty) {
-        queryParams.add('entryType=${Uri.encodeComponent(entryType)}');
-      }
-      if (entityId != null && entityId.isNotEmpty) {
-        queryParams.add('entityId=${Uri.encodeComponent(entityId)}');
-      }
-      final qStr = queryParams.isNotEmpty ? '?${queryParams.join("&")}' : '';
-      final res = await ApiClient().get(
-        '${ApiConfig.baseUrl}/api/v1/admin/financial/ledger$qStr',
-      );
-      if (res is List) {
-        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && apiData(res) is List) {
-        return (apiData(res) as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-      }
-    } catch (e) {
-      debugPrint('AdminRepository: fetchFinancialLedgerEntries failed: $e');
-    }
-    return [];
-  }
-
-  Future<List<Map<String, dynamic>>> fetchSettlementCycles({
-    String? status,
-    String? workerId,
-  }) async {
-    try {
-      final queryParams = <String>[];
-      if (status != null && status.isNotEmpty) {
-        queryParams.add('status=${Uri.encodeComponent(status)}');
-      }
-      if (workerId != null && workerId.isNotEmpty) {
-        queryParams.add('workerId=${Uri.encodeComponent(workerId)}');
-      }
-      final qStr = queryParams.isNotEmpty ? '?${queryParams.join("&")}' : '';
-      final res = await ApiClient().get(
-        '${ApiConfig.baseUrl}/api/v1/admin/financial/settlement-cycles$qStr',
-      );
-      if (res is List) {
-        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && apiData(res) is List) {
-        return (apiData(res) as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-      }
-    } catch (e) {
-      debugPrint('AdminRepository: fetchSettlementCycles failed: $e');
-    }
-    return [];
-  }
-
-  Future<bool> approveSettlementCycle(String cycleId, {String? notes}) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/financial/settlement-cycles/$cycleId/approve',
-        body: {'notes': ?notes},
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: approveSettlementCycle failed: $e');
-      return false;
+  /// The Money Hub ledger, every page of it. Throws when it cannot be read, so it never looks empty.
+  Future<List<Map<String, dynamic>>> fetchFinancialLedgerEntries() async {
+    final all = <Map<String, dynamic>>[];
+    for (var page = 1;; page++) {
+      final data = apiData(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/money-hub/ledger?page=$page&limit=200'));
+      final rows = data is Map ? (data['entries'] as List? ?? const []) : const [];
+      all.addAll(rows.map((e) => Map<String, dynamic>.from(e as Map)));
+      if (rows.length < 200) return all;
     }
   }
 
@@ -8887,13 +8827,12 @@ class AdminRepository {
   // Phase 3: Coupons Endpoints
   Future<List<Map<String, dynamic>>> fetchAdminCoupons() async {
     try {
-      final res = await ApiClient().get(ApiConfig.adminCoupons);
-      if (res is List) {
-        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && apiData(res) is List) {
-        return (apiData(res) as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
+      // The server sends 20 a page unless asked (100 at most): read them all
+      final all = <Map<String, dynamic>>[];
+      for (var page = 1;; page++) {
+        final rows = _unwrapList(await ApiClient().get('${ApiConfig.adminCoupons}?page=$page&limit=100'));
+        all.addAll(rows);
+        if (rows.length < 100) return all;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchAdminCoupons failed: ');
@@ -9647,8 +9586,10 @@ class AdminRepository {
 
   // ── B17 EXTENDED APP CONTROL ──────────────────────────────────────────────
   List<Map<String, dynamic>> _unwrapList(dynamic res) {
-    if (res is Map && apiData(res) is List) {
-      return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    // ApiClient already hands back the `data` list; a raw {data: [...]} envelope is accepted too
+    final data = apiData(res);
+    if (data is List) {
+      return data.map((e) => Map<String, dynamic>.from(e as Map)).toList();
     }
     return [];
   }
