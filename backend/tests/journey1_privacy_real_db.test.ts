@@ -7,7 +7,7 @@ import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
-import { isOldEnough } from '../src/services/privacy.service.js';
+import { isOldEnough, maskUrlForLog } from '../src/services/privacy.service.js';
 import { cleanupCreatedPhones, uniquePhone } from './helpers/unique-values.js';
 
 /** Review findings 6-8 (phone in logs, age check, consent withdrawal). */
@@ -39,6 +39,11 @@ describe('journey 1 privacy', () => {
     }
   });
 
+  it('masks a phone number searched in a URL, and leaves ids alone', () => {
+    expect(maskUrlForLog('/api/v1/admin/customers-360?search=9876543210&page=1')).toBe('/api/v1/admin/customers-360?search=********10&page=1');
+    expect(maskUrlForLog('/api/v1/bookings/12345678-0000-4000-a000-000000000000')).toBe('/api/v1/bookings/12345678-0000-4000-a000-000000000000');
+  });
+
   it('refuses a professional under 18 and keeps the date out', async () => {
     const worker = await workerToken();
     await prisma.workerProfile.create({ data: { userId: worker.userId, fullName: 'Young' } });
@@ -59,6 +64,9 @@ describe('journey 1 privacy', () => {
   it('records consent withdrawal and takes the professional offline', async () => {
     const worker = await workerToken();
     await prisma.workerProfile.create({ data: { userId: worker.userId, fullName: 'Leaving', isOnline: true } });
+    await app.inject({ method: 'PATCH', url: '/api/v1/worker/profile', headers: worker.headers, payload: { dateOfBirth: '1990-01-01' } });
+    await app.inject({ method: 'PATCH', url: '/api/v1/worker/profile', headers: worker.headers, payload: { dateOfBirth: null } });
+    expect((await prisma.workerProfile.findUniqueOrThrow({ where: { userId: worker.userId } })).dateOfBirth).not.toBeNull();
     const res = await app.inject({ method: 'POST', url: '/api/v1/consent/withdraw', headers: worker.headers, payload: {} });
     expect(res.statusCode, res.body).toBe(200);
     expect((await prisma.workerProfile.findUniqueOrThrow({ where: { userId: worker.userId } })).isOnline).toBe(false);

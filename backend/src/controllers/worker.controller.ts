@@ -821,8 +821,8 @@ export async function updateWorkerProfileHandler(request: FastifyRequest, reply:
   const dataToUpdate: any = {};
   if (parseResult.data.fullName !== undefined) dataToUpdate.fullName = parseResult.data.fullName;
   if (parseResult.data.avatarUrl !== undefined) dataToUpdate.avatarUrl = parseResult.data.avatarUrl;
-  if (parseResult.data.dateOfBirth !== undefined) {
-    dataToUpdate.dateOfBirth = parseResult.data.dateOfBirth ? new Date(parseResult.data.dateOfBirth) : null;
+  if (parseResult.data.dateOfBirth) {
+    dataToUpdate.dateOfBirth = new Date(parseResult.data.dateOfBirth);
   }
   if (parseResult.data.gender !== undefined) dataToUpdate.gender = parseResult.data.gender;
   if (parseResult.data.address !== undefined) dataToUpdate.address = parseResult.data.address;

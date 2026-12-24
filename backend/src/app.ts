@@ -1,3 +1,4 @@
+import { maskUrlForLog } from './services/privacy.service.js';
 import { registerUnsavedToolsGuard } from './config/memory-only-routes.js';
 import { registerStorageUrls } from './utils/storage-urls.js';
 import { setBusinessRulesPrismaClient } from './config/businessRules.config.js';
@@ -87,6 +88,9 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
     bodyLimit: 1048576, // 1MB payload ceiling
     logger: {
       level: env.LOG_LEVEL,
+      serializers: {
+        req: (req: any) => ({ method: req.method, url: maskUrlForLog(req.url), host: req.host, remoteAddress: req.ip })
+      },
       redact: [
         // Auth & tokens — never log raw credentials
         'req.headers.authorization',
