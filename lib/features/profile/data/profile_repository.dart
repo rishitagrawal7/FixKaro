@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/network/user_message.dart';
+import '../../../core/services/localization_service.dart';
 import '../../../core/network/auth_repository.dart';
 import '../../../core/services/storage_service.dart';
 import '../../booking/data/booking_repository.dart';
@@ -166,13 +168,12 @@ class ProfileRepository {
     try {
       await ApiClient().delete(ApiConfig.customerProfile);
       logout();
-      return {'success': true, 'message': 'Your account has been deleted.'};
+      return {'success': true, 'message': tr('profile.account_deleted')};
     } catch (e) {
       debugPrint('ProfileRepository: deleteAccount error: $e');
-      return {
-        'success': false,
-        'message': e is ApiException ? e.message : 'Could not delete your account. Please try again.',
-      };
+      // Refused (open bookings, cash due) or offline: the customer stays signed in and is told why, in
+      // their language (TG-30)
+      return {'success': false, 'message': userMessage(e, fallbackKey: 'profile.account_delete_failed')};
     }
   }
 
