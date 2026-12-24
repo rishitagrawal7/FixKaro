@@ -285,8 +285,6 @@ class ApiConfig {
   static String get customerPreferenceProfile => '$baseUrl/api/v1/customer/preference-profile';
 
   // 50. Customer Worker Verification & Trust
-  static String customerVerifyWorker(String workerId) => '$baseUrl/api/v1/customer/verify-worker/$workerId';
-  static String customerReportSuspiciousWorker(String workerId) => '$baseUrl/api/v1/customer/verify-worker/$workerId/report-suspicious';
 
   // 51. Admin Operations Command Center
   static String get adminOperationsCommandCenter => '$baseUrl/api/v1/admin/operations/command-center';

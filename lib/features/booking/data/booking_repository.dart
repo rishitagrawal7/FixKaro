@@ -1562,24 +1562,6 @@ class BookingRepository {
       debugPrint('BookingRepository: updatePreferenceProfile failed: $e');
     }
   }
-
-  // ============================================================================
-  // 5. TRUST & SERVICE VERIFICATION CENTER
-  // ============================================================================
-  Future<Map<String, dynamic>> verifyAssignedWorker(String workerId) async {
-    return await ApiClient().get(ApiConfig.customerVerifyWorker(workerId)) as Map<String, dynamic>;
-  }
-
-  Future<void> reportSuspiciousWorker(String workerId, {required String reason, required String description}) async {
-    try {
-      await ApiClient().post(
-        ApiConfig.customerReportSuspiciousWorker(workerId),
-        body: {'reason': reason, 'description': description},
-      );
-    } catch (e) {
-      debugPrint('BookingRepository: reportSuspiciousWorker failed: $e');
-    }
-  }
 }
 
 

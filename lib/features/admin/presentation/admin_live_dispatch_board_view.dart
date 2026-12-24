@@ -78,17 +78,16 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                   hint: const Text('Select eligible worker (no default)', style: TextStyle(color: Colors.white54)),
                   dropdownColor: const Color(0xFF0F172A),
                   style: const TextStyle(color: Colors.white),
-                  items: workers.where((w) {
-                    final currentJobs = int.tryParse((w['currentJobs'] ?? w['activeJobCount'] ?? 0).toString()) ?? 0;
-                    final maxJobs = int.tryParse((w['maxConcurrentJobs'] ?? 0).toString()) ?? 0;
-                    return maxJobs > currentJobs;
-                  }).map<DropdownMenuItem<String>>((w) {
+                  // Busy workers stay listed: the server knows whether the times overlap, the job count does not
+                  isExpanded: true,
+                  items: workers.map<DropdownMenuItem<String>>((w) {
+                    final busy = (int.tryParse((w['currentJobs'] ?? w['activeJobCount'] ?? 0).toString()) ?? 0) > 0;
                     final wid = (w['workerId'] ?? w['id'] ?? '').toString();
                     final distance = w['distanceKm'] == null ? '' : ' • ${(w['distanceKm'] as num).toStringAsFixed(1)} km';
                     return DropdownMenuItem(
                       value: wid,
                       child: Text(
-                        '${w['fullName'] ?? 'Technician'} • ${w['currentJobs'] ?? w['activeJobCount'] ?? 0}/${w['maxConcurrentJobs']} jobs • ${w['isOnline'] == true ? 'online' : 'offline'} • ★ ${w['ratingAvg'] ?? 0}$distance',
+                        '${w['fullName'] ?? 'Technician'} • ${busy ? 'has a job • ' : ''}${w['currentJobs'] ?? w['activeJobCount'] ?? 0}/${w['maxConcurrentJobs']} jobs • ${w['isOnline'] == true ? 'online' : 'offline'} • ★ ${w['ratingAvg'] ?? 0}$distance',
                         overflow: TextOverflow.ellipsis,
                       ),
                     );
@@ -114,8 +113,8 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                         setD(() => err = 'Select a worker first');
                         return;
                       }
-                      if (reasonCtrl.text.trim().length < 2) {
-                        setD(() => err = 'Reason is mandatory');
+                      if (reasonCtrl.text.trim().length < 3) {
+                        setD(() => err = 'Reason is mandatory (at least 3 characters)');
                         return;
                       }
                       setD(() {
@@ -124,7 +123,7 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                       });
                       try {
                         final ok = await _repository.assignWorkerToBooking(bookingId, workerId: selectedWorkerId!, reason: reasonCtrl.text.trim());
-                        if (!ok) throw Exception('Assignment failed');
+                        if (!ok) throw _repository.lastAssignError ?? 'Assignment failed';
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Booking assigned')));

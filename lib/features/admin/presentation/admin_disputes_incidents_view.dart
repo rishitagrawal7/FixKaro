@@ -76,6 +76,48 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
     }
   }
 
+  /// The list has no messages; only the detail route does.
+  void _showMessages(String disputeId) {
+    final detail = _repository.fetchDisputeDetail(disputeId);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Messages'),
+        content: SizedBox(
+          width: 480,
+          child: FutureBuilder<Map<String, dynamic>?>(
+            future: detail,
+            builder: (ctx, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const SizedBox(height: 80, child: Center(child: CircularProgressIndicator()));
+              }
+              final messages = snapshot.data?['messages'];
+              if (messages is! List) return const Text('Could not load the messages.');
+              if (messages.isEmpty) return const Text('No messages on this ticket.');
+              return SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final m in messages.whereType<Map>())
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(m['messageText']?.toString() ?? ''),
+                        subtitle: Text([
+                          m['senderRole']?.toString(),
+                          DateTime.tryParse(m['createdAt']?.toString() ?? '')?.toLocal().toString().substring(0, 16),
+                        ].whereType<String>().join(' · ')),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Close'))],
+      ),
+    );
+  }
+
   Future<void> _handleDisputeResolution(String disputeId, String newStatus) async {
     final notesController = TextEditingController();
     final confirmed = await showDialog<bool>(
@@ -440,6 +482,7 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                   final warrantyClaimId = d['warrantyClaimId']?.toString();
                                   final ticketId = d['ticketId']?.toString();
                                   final adminReply = d['adminReply']?.toString();
+                                  final description = d['description']?.toString() ?? '';
                                   final timeline = (d['timeline'] as List? ?? []);
 
                                   Color statusColor = FixKaroDesignSystem.errorRose;
@@ -486,6 +529,10 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                                 'Booking: #${bookingId ?? id} • Assigned: $assignedStaff • Timeline: ${timeline.length} events',
                                                 style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
                                               ),
+                                              if (description.isNotEmpty) ...[
+                                                const SizedBox(height: 6),
+                                                Text(description, style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 13)),
+                                              ],
                                               if (d['payoutHold'] == true) ...[
                                                 const SizedBox(height: 4),
                                                 const Text(
@@ -527,6 +574,11 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                                 runSpacing: 8,
                                                 alignment: WrapAlignment.end,
                                                 children: [
+                                                OutlinedButton.icon(
+                                                  icon: const Icon(Icons.forum_outlined, size: 14),
+                                                  label: const Text('Messages'),
+                                                  onPressed: () => _showMessages(id),
+                                                ),
                                                 OutlinedButton.icon(
                                                   icon: const Icon(Icons.note_add_rounded, size: 14),
                                                   label: const Text('Note'),
