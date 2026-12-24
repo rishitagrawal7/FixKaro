@@ -103,6 +103,7 @@ void main() {
       // The card shows the amount the guard checked, never Rs 0 for a paise-only row
       expect(approvalDisplayRupees({'amountRupees': 0, 'amountPaise': 250000}), 2500);
       expect(approvalDisplayRupees({'amountRupees': 500}), 500);
+      expect(approvalAmountProblem({'entityType': 'REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 1e307, 'amountPaise': 5}), 'mismatch');
     });
 
     testWidgets('a blocked request shows the warning, Approve is disabled, and no approve is sent', (tester) async {
@@ -150,8 +151,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(posts.last, '/api/v1/admin/approvals/requests/r-paise/process');
         // Reject still works on a blocked row
-        final rejects = find.widgetWithText(ElevatedButton, 'Reject');
-        expect(tester.widget<ElevatedButton>(rejects.at(0)).onPressed, isNotNull);
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Reject').at(0));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'no amount');
+        await tester.tap(find.text('Confirm Rejection'));
+        await tester.pumpAndSettle();
+        expect(posts.last, '/api/v1/admin/approvals/requests/r-missing/process');
       });
     });
   });

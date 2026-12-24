@@ -4,8 +4,6 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../../core/services/localization_service.dart';
 import '../data/admin_repository.dart';
 
-/// Money approvals (refund, payout, price) need a real amount: missing, zero, not a number, or rupees and
-/// paise from the server that disagree all block Approve. Returns null when the request may be approved.
 /// The rupee amount the guard checked (paise / 100 when the server sends only paise); what the card shows.
 num approvalDisplayRupees(Map<String, dynamic> req) {
   num? asNum(Object? v) => v is num ? v : num.tryParse('${v ?? ''}'.trim());
@@ -17,6 +15,8 @@ num approvalDisplayRupees(Map<String, dynamic> req) {
   return value == value.truncateToDouble() ? value.toInt() : value;
 }
 
+/// Money approvals (refund, payout, price) need a real amount: missing, zero, not a number, or rupees and
+/// paise from the server that disagree all block Approve. Returns null when the request may be approved.
 String? approvalAmountProblem(Map<String, dynamic> req) {
   final kind = '${req['entityType'] ?? ''} ${req['actionType'] ?? ''}'.toUpperCase();
   final isMoney = RegExp('REFUND|PAYOUT|PRICE|COMPENSATION|WALLET|CREDIT').hasMatch(kind);
@@ -32,6 +32,7 @@ String? approvalAmountProblem(Map<String, dynamic> req) {
   final value = rupees ?? paise! / 100;
   if (!value.isFinite || value <= 0) return 'missing';
   if (paise != null && !paise.isFinite) return 'mismatch';
+  if (rupees != null && paise != null && !(rupees * 100).isFinite) return 'mismatch';
   if (rupees != null && paise != null && (rupees * 100).round() != paise.round()) return 'mismatch';
   return null;
 }

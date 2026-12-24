@@ -13,17 +13,13 @@ row arrives as `amountRupees: 0` → blocked.
 
 ## Row shape the app reads (each item of `data[]`)
 ```json
-{
-  "id": "APR-REF-…",
-  "entityType": "PAYMENT_REFUND",
-  "actionType": "EXCEPTIONAL_REFUND",
-  "status": "PENDING_APPROVAL",
-  "amountRupees": 2500,
-  "amountPaise": 250000,
-  "differencePaise": -5000,
-  "diffPaise": -5000
-}
+{ "id": "APR-REF-…", "entityType": "PAYMENT_REFUND", "actionType": "EXCEPTIONAL_REFUND",
+  "status": "PENDING_APPROVAL", "amountRupees": 0, "amountPaise": 250000 }
+{ "id": "…", "entityType": "SERVICE_PRICE_CHANGE", "status": "PENDING_APPROVAL",
+  "amountRupees": 0, "diffPaise": -5000 }
 ```
+A real row carries one paise field: `amountPaise` (refund / payout adjustment), `differencePaise`
+(ADJUST_PRICE, already positive) or `diffPaise` (SERVICE_PRICE_CHANGE, may be negative; the app uses its absolute value).
 - Money row = `entityType` + `actionType` (upper-cased) contains `REFUND`, `PAYOUT`, `PRICE`,
   `COMPENSATION`, `WALLET` or `CREDIT`. Other rows are never blocked.
 - Paise field, first one present wins: `amountPaise` → `differencePaise` (absolute) → `diffPaise` (absolute).
