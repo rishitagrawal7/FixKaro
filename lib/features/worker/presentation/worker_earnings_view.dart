@@ -153,8 +153,8 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                     _buildPeriodSelector(),
                     const SizedBox(height: 16),
 
-                    // Primary Hero Card
-                    _buildHeroEarningsCard(earned: earned),
+                    // Primary Hero Card: no figure, not even ₹0, before a read has succeeded
+                    if (_loaded) _buildHeroEarningsCard(earned: earned),
                     const SizedBox(height: 16),
 
                     // 3-Way Financial Status Grid

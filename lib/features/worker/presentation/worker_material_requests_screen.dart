@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
@@ -26,6 +27,7 @@ class WorkerMaterialRequestsScreen extends StatefulWidget {
 class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScreen> {
   late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = true;
+  bool _loadFailed = false;
   List<Map<String, dynamic>> _requests = [];
 
   @override
@@ -37,15 +39,21 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
   Future<void> _loadRequests() async {
     setState(() => _isLoading = true);
     try {
-      final list = await _repository.fetchMaterialRequests(widget.jobId);
+      final list = await _repository.fetchMaterialRequests(widget.jobId, throwOnError: true);
       if (mounted) {
         setState(() {
           _requests = list;
           _isLoading = false;
+          _loadFailed = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      }
     }
   }
 
@@ -234,7 +242,9 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : _requests.isEmpty
+          : _requests.isEmpty && _loadFailed
+              ? LoadFailedView(onRetry: _loadRequests)
+              : _requests.isEmpty
               ? Center(
                   child: FixKaroEmptyState(
                     title: tr('worker.material_requests.no_material_requests'),

@@ -1061,9 +1061,9 @@ const commonStrings = <String, Map<String, String>>{
     'err_cash_due': 'आपकी किसी बुकिंग का भुगतान अभी बाकी है या पक्का नहीं हुआ। कृपया पहले उसे निपटाएं।',
     'approval.amount_missing': 'राशि नहीं है या मेल नहीं खाती: मंज़ूर न करें। पहले अनुरोध जांचें।',
     'code_status_pending': 'बाकी',
-    'code_status_processing': 'जारी है',
-    'code_status_processed': 'हो गया',
-    'code_status_requested': 'अनुरोध भेजा',
+    'code_status_processing': 'प्रोसेस हो रहा है', // native check
+    'code_status_processed': 'प्रोसेस हो गया', // native check
+    'code_status_requested': 'मांगा गया', // native check
     'code_status_paid': 'भुगतान हो गया',
     'code_status_failed': 'नहीं हो पाया',
     'code_status_cancelled': 'रद्द',
@@ -1074,7 +1074,7 @@ const commonStrings = <String, Map<String, String>>{
     'code_status_verified': 'सत्यापित',
     'code_status_active': 'चालू',
     'code_status_credited': 'जमा हो गया',
-    'code_status_submitted': 'भेज दिया',
+    'code_status_submitted': 'भेज दिया गया', // native check
     'code_status_not_uploaded': 'अपलोड नहीं हुआ',
     'code_status_bank': 'बैंक',
   },

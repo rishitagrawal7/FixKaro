@@ -922,7 +922,7 @@ const workerStrings = <String, Map<String, String>>{
     'worker.earnings_dashboard.transaction': 'Transaction',
     'worker.earnings_payout.upi_id': 'UPI ID',
     'worker.earnings_payout.bank_account': 'Bank account',
-    'worker.earnings_payout.verified_destination': 'Verified destination',
+    'worker.earnings_payout.verified_destination': 'Saved payout account',
     'worker.extra_work.additional_work': 'Additional work',
     'worker.incentives.milestone_target': 'Milestone target',
     'worker.incentives.complete_jobs': 'Complete assigned jobs to earn cash bonus',
@@ -1882,11 +1882,11 @@ const workerStrings = <String, Map<String, String>>{
     'worker.earnings_dashboard.transaction': 'लेन-देन',
     'worker.earnings_payout.upi_id': 'UPI ID',
     'worker.earnings_payout.bank_account': 'बैंक खाता',
-    'worker.earnings_payout.verified_destination': 'सत्यापित खाता',
+    'worker.earnings_payout.verified_destination': 'सेव किया हुआ भुगतान खाता', // native check
     'worker.extra_work.additional_work': 'अतिरिक्त काम',
     'worker.incentives.milestone_target': 'लक्ष्य',
     'worker.incentives.complete_jobs': 'नकद बोनस पाने के लिए दिए गए काम पूरे करें',
-    'worker.incentives.no_expiry': 'अभी चालू',
+    'worker.incentives.no_expiry': 'कोई आख़िरी तारीख नहीं', // native check
     'worker.incentives.bonus_achieved': 'लक्ष्य बोनस मिल गया',
     'worker.common.date_unknown': 'तारीख उपलब्ध नहीं',
     'worker.job_receipt.service_job': 'सर्विस का काम',
@@ -1895,7 +1895,7 @@ const workerStrings = <String, Map<String, String>>{
     'worker.kyc.pan_hint': '10 अक्षरों का PAN (जैसे ABCDE1234F)',
     'worker.material_requests.part': 'पार्ट',
     'worker.referrals.partner_technician': 'पार्टनर तकनीशियन',
-    'worker.referrals.reward_unlocked': '₹500 इनाम मिल गया',
+    'worker.referrals.reward_unlocked': '₹500 इनाम अनलॉक हो गया', // native check
     'worker.referrals.jobs_left': '{count} काम बाकी',
     'worker.sessions.mobile_device': 'मोबाइल फ़ोन',
     'worker.sessions.location_unknown': 'जगह की जानकारी नहीं',
@@ -1905,10 +1905,10 @@ const workerStrings = <String, Map<String, String>>{
     'worker.support.ticket_discussion': 'टिकट पर बातचीत',
     'worker.tasks.full_address_after_accept': '{place} (पूरा पता स्वीकार करने के बाद)',
     'worker.checklist.step_1': '1. जांच और ग्राहक से बातचीत',
-    'worker.checklist.step_2': '2. सुरक्षा और बिजली/प्रेशर की जांच',
+    'worker.checklist.step_2': '2. सुरक्षा जांच, और बिजली या पानी/गैस के दबाव की जांच', // native check
     'worker.checklist.step_3': '3. पार्ट/सामान की जांच और फ़िटिंग',
     'worker.checklist.step_4': '4. काम पूरा करके क्वालिटी टेस्ट',
-    'worker.checklist.step_5': '5. जगह की सफ़ाई और ग्राहक की सहमति',
+    'worker.checklist.step_5': '5. जगह की सफ़ाई और ग्राहक से काम पूरा होने की पुष्टि', // native check
     'worker.tax.not_linked': 'लिंक नहीं है',
     'worker.tax.partner': 'पार्टनर',
     'worker.tax.month': 'महीना',
@@ -1917,10 +1917,10 @@ const workerStrings = <String, Map<String, String>>{
     'worker.verification_summary.document': 'दस्तावेज़',
     'worker.verification_summary.upload_to_begin': 'सत्यापन शुरू करने के लिए दस्तावेज़ अपलोड करें।',
     'worker.gps.notification_title': 'FixKaro पार्टनर रास्ते में',
-    'worker.gps.notification_text': 'ग्राहक को आपकी लाइव लोकेशन दिख रही है',
+    'worker.gps.notification_text': 'आपकी लाइव लोकेशन ग्राहक के साथ साझा की जा रही है', // native check
     'worker.gps.permission_revoked': 'लोकेशन की अनुमति हटा दी गई है।',
     'worker.gps.hardware_off': 'फ़ोन का GPS बंद कर दिया गया है।',
-    'worker.sync.conflict': 'टकराव: सर्वर की जानकारी मानी गई — {message}',
+    'worker.sync.conflict': 'आपका बदलाव सर्वर से मेल नहीं खाया, इसलिए सर्वर की जानकारी रखी गई — {message}', // native check
     'worker.earnings.payout_data_failed': 'आपका बैलेंस और पेआउट लोड नहीं हो पाए।',
   },
 };

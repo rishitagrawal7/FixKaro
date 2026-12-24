@@ -704,11 +704,15 @@ class WorkerRepository {
   bool _tasksLoaded = false;
   bool _taskFetchFailed = false;
   bool _historyFetchFailed = false;
+  // Start-up refreshes twice at once: only the last one to finish says how it went
+  int _refreshesRunning = 0;
 
   Future<void> refreshTasksFromBackend() async {
     if (!isLoggedInNotifier.value) return;
-    _taskFetchFailed = false;
-    _historyFetchFailed = false;
+    if (_refreshesRunning++ == 0) {
+      _taskFetchFailed = false;
+      _historyFetchFailed = false;
+    }
     // A retry after a failure is loading too: the empty list on screen says nothing yet
     final before = tasksLoadNotifier.value;
     tasksLoadNotifier.value = (
@@ -720,6 +724,7 @@ class WorkerRepository {
     await fetchActiveJobFromBackend();
     await fetchEligibleJobsFromBackend();
     await _mergeHistory();
+    if (--_refreshesRunning > 0) return;
     if (!_taskFetchFailed) _tasksLoaded = true;
     tasksLoadNotifier.value = (loading: false, failed: _taskFetchFailed, historyFailed: _historyFetchFailed);
   }
@@ -1699,18 +1704,19 @@ class WorkerRepository {
   }
 
   // Ratings & Reviews
-  Future<Map<String, dynamic>?> fetchRatingsSummary() async {
+  Future<Map<String, dynamic>?> fetchRatingsSummary({bool throwOnError = false}) async {
     if (!isLoggedInNotifier.value) return null;
     try {
       final res = await _api.fetchRatingsSummary();
       return res['data'] as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('WorkerRepository: fetchRatingsSummary failed: $e');
+      if (throwOnError) rethrow;
       return null;
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchRatingsList() async {
+  Future<List<Map<String, dynamic>>> fetchRatingsList({bool throwOnError = false}) async {
     if (!isLoggedInNotifier.value) return [];
     try {
       final res = await _api.fetchRatingsList();
@@ -1718,6 +1724,7 @@ class WorkerRepository {
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchRatingsList failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }
@@ -2037,7 +2044,7 @@ class WorkerRepository {
   }
 
   // Certificates & Licenses
-  Future<List<Map<String, dynamic>>> fetchCertificates() async {
+  Future<List<Map<String, dynamic>>> fetchCertificates({bool throwOnError = false}) async {
     if (!isLoggedInNotifier.value) return [];
     try {
       final res = await _api.fetchCertificates();
@@ -2045,6 +2052,7 @@ class WorkerRepository {
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchCertificates failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }
@@ -2401,7 +2409,7 @@ class WorkerRepository {
     return null; // not signed in: nothing was sent, so nothing is reported as sent
   }
 
-  Future<List<Map<String, dynamic>>> fetchExtraWorkQuotes(String jobId) async {
+  Future<List<Map<String, dynamic>>> fetchExtraWorkQuotes(String jobId, {bool throwOnError = false}) async {
     if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
       try {
         final res = await _api.fetchExtraWorkQuotes(jobId);
@@ -2409,6 +2417,7 @@ class WorkerRepository {
         return list;
       } catch (e) {
         debugPrint('WorkerRepository: fetchExtraWorkQuotes failed: $e');
+        if (throwOnError) rethrow;
       }
     }
     return [];
@@ -2456,7 +2465,7 @@ class WorkerRepository {
     return null; // the server did not accept it: the screen says so, nothing is shown as requested
   }
 
-  Future<List<Map<String, dynamic>>> fetchMaterialRequests(String jobId) async {
+  Future<List<Map<String, dynamic>>> fetchMaterialRequests(String jobId, {bool throwOnError = false}) async {
     if (_api.accessToken != null && _api.accessToken!.isNotEmpty) {
       try {
         final res = await _api.fetchMaterialRequests(jobId);
@@ -2464,6 +2473,7 @@ class WorkerRepository {
         return list;
       } catch (e) {
         debugPrint('WorkerRepository: fetchMaterialRequests failed: $e');
+        if (throwOnError) rethrow;
       }
     }
     return [];

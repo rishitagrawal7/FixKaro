@@ -2,6 +2,7 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../data/worker_repository.dart';
 import '../../../core/l10n/status_labels.dart';
 import '../../../core/services/localization_service.dart';
@@ -21,6 +22,7 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
   late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = false;
   List<Map<String, dynamic>> _certificates = [];
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -31,8 +33,11 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
   Future<void> _loadCertificates() async {
     setState(() => _isLoading = true);
     try {
-      _certificates = await _repository.fetchCertificates();
-    } catch (_) {}
+      _certificates = await _repository.fetchCertificates(throwOnError: true);
+      _loadFailed = false;
+    } catch (_) {
+      _loadFailed = true;
+    }
     if (mounted) setState(() => _isLoading = false);
   }
 
@@ -190,7 +195,9 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : _certificates.isEmpty
+          : _certificates.isEmpty && _loadFailed
+              ? LoadFailedView(onRetry: _loadCertificates)
+              : _certificates.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
