@@ -99,6 +99,6 @@ void main() {
 
     expect(find.text('Performance'), findsOneWidget);
     expect(find.text('Incentives'), findsOneWidget);
-    expect(find.text('Refer & Earn Partner Rewards'), findsOneWidget);
+    expect(find.text('Refer a Partner'), findsOneWidget);
   });
 }
