@@ -16,6 +16,49 @@ class WorkerProfile {
   final String currentCity;
   final double todayEarnings;
   final double weekEarnings;
+
+  /// When [todayEarnings] and [weekEarnings] were counted. Without it they belong to no known day or week.
+  final DateTime? earningsDate;
+
+  /// Replaced in tests.
+  static DateTime Function() clock = DateTime.now;
+
+  static bool _sameDay(DateTime? a, DateTime b) {
+    final d = a?.toLocal();
+    return d != null && d.year == b.year && d.month == b.month && d.day == b.day;
+  }
+
+  /// Weeks start on Monday.
+  static bool _sameWeek(DateTime? a, DateTime b) {
+    DateTime monday(DateTime d) => DateTime(d.year, d.month, d.day - (d.weekday - 1));
+    return a != null && monday(a.toLocal()) == monday(b);
+  }
+
+  // The figures to show: null when unknown, including one counted on an earlier day, week or month
+  double? get earnedToday => todayEarnings > 0 && _sameDay(earningsDate, clock()) ? todayEarnings : null;
+  double? get earnedThisWeek => weekEarnings > 0 && _sameWeek(earningsDate, clock()) ? weekEarnings : null;
+  double? get earnedThisMonth {
+    final read = lastCacheUpdatedAt?.toLocal();
+    final now = clock();
+    return monthEarnings > 0 && read != null && read.year == now.year && read.month == now.month ? monthEarnings : null;
+  }
+
+  /// This profile after a finished job: a new day or week starts from zero.
+  WorkerProfile addEarnings(double amount) => copyWith(
+        todayEarnings: (earnedToday ?? 0) + amount,
+        weekEarnings: (earnedThisWeek ?? 0) + amount,
+        earningsDate: clock(),
+      );
+
+  /// This profile without a job the server refused, taken only from the day and week it was counted in.
+  WorkerProfile removeEarnings(double amount, DateTime? countedAt) {
+    double less(double total) => (total - amount).clamp(0, double.infinity).toDouble();
+    final dated = countedAt != null && earningsDate != null;
+    return copyWith(
+      todayEarnings: !dated || _sameDay(earningsDate, countedAt.toLocal()) ? less(todayEarnings) : todayEarnings,
+      weekEarnings: !dated || _sameWeek(earningsDate, countedAt.toLocal()) ? less(weekEarnings) : weekEarnings,
+    );
+  }
   final double cashInHand;
 
   /// False until the server has sent a cash figure: the 0 in [cashInHand] is then only a placeholder.
@@ -52,6 +95,7 @@ class WorkerProfile {
     this.currentCity = '',
     this.todayEarnings = 0,
     this.weekEarnings = 0,
+    this.earningsDate,
     this.cashInHand = 0,
     this.cashInHandLoaded = false,
     this.cashLimit = 5000,
@@ -103,6 +147,7 @@ class WorkerProfile {
     String? currentCity,
     double? todayEarnings,
     double? weekEarnings,
+    DateTime? earningsDate,
     double? cashInHand,
     bool? cashInHandLoaded,
     double? cashLimit,
@@ -132,6 +177,7 @@ class WorkerProfile {
       currentCity: currentCity ?? this.currentCity,
       todayEarnings: todayEarnings ?? this.todayEarnings,
       weekEarnings: weekEarnings ?? this.weekEarnings,
+      earningsDate: earningsDate ?? this.earningsDate,
       cashInHand: cashInHand ?? this.cashInHand,
       cashInHandLoaded: cashInHandLoaded ?? this.cashInHandLoaded,
       cashLimit: cashLimit ?? this.cashLimit,
@@ -164,6 +210,7 @@ class WorkerProfile {
         'currentCity': currentCity,
         'todayEarnings': todayEarnings,
         'weekEarnings': weekEarnings,
+        'earningsDate': earningsDate?.toIso8601String(),
         'cashInHand': cashInHand,
         'cashInHandLoaded': cashInHandLoaded,
         'cashLimit': cashLimit,
@@ -205,6 +252,8 @@ class WorkerProfile {
       isOnline: json['isOnline'] as bool? ?? false,
       todayEarnings: (json['todayEarnings'] as num?)?.toDouble() ?? 0,
       weekEarnings: (json['weekEarnings'] as num?)?.toDouble() ?? 0,
+      // A figure the server sends is as of now
+      earningsDate: json['todayEarnings'] != null || json['weekEarnings'] != null ? clock() : null,
       cashInHand: cashPaise / 100.0,
       cashInHandLoaded: json['cashInHandPaise'] != null || json['cash_in_hand_paise'] != null,
       cashLimit: limitPaise / 100.0,
@@ -253,6 +302,7 @@ class WorkerProfile {
       currentCity: json['currentCity'] as String? ?? '',
       todayEarnings: (json['todayEarnings'] as num?)?.toDouble() ?? 0,
       weekEarnings: (json['weekEarnings'] as num?)?.toDouble() ?? 0,
+      earningsDate: DateTime.tryParse(json['earningsDate']?.toString() ?? ''),
       cashInHand: (json['cashInHand'] as num?)?.toDouble() ?? 0,
       cashInHandLoaded: json['cashInHandLoaded'] as bool? ?? false,
       cashLimit: (json['cashLimit'] as num?)?.toDouble() ?? 5000,

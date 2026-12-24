@@ -823,9 +823,11 @@ class WorkerRepository {
       if (status == 'COMPLETED' && task.status == WorkerTaskStatus.completed) {
         final p = profileNotifier.value;
         final earned = task.estimatedEarnings;
-        final updated = p.copyWith(
-          todayEarnings: (p.todayEarnings - earned).clamp(0, double.infinity).toDouble(),
-          weekEarnings: (p.weekEarnings - earned).clamp(0, double.infinity).toDouble(),
+        final completedAt = task.timeline
+            .where((entry) => entry.status == WorkerTaskStatus.completed)
+            .lastOrNull
+            ?.timestamp;
+        final updated = p.removeEarnings(earned, completedAt).copyWith(
           totalJobsCompleted: p.totalJobsCompleted > 0 ? p.totalJobsCompleted - 1 : 0,
         );
         profileNotifier.value = updated;
@@ -1130,7 +1132,7 @@ class WorkerRepository {
       return true;
     }
     try {
-      final now = DateTime.now();
+      final now = WorkerProfile.clock();
       double earnedAmount = 0.0;
 
       if (isLoggedInNotifier.value) {
@@ -1178,9 +1180,7 @@ class WorkerRepository {
 
       if (!isAlreadyCompletedLocally && earnedAmount > 0) {
         final current = profileNotifier.value;
-        final updatedProfile = current.copyWith(
-          todayEarnings: current.todayEarnings + earnedAmount,
-          weekEarnings: current.weekEarnings + earnedAmount,
+        final updatedProfile = current.addEarnings(earnedAmount).copyWith(
           totalJobsCompleted: current.totalJobsCompleted + 1,
         );
         profileNotifier.value = updatedProfile;

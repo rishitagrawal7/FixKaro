@@ -70,24 +70,24 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
 
         // Authoritative figures from backend account if loaded, else fallback to profile
         if (_paymentAccount != null) {
-          final earnedPaise = _paymentAccount!['totalEarnedPaise'] as num? ?? 0;
           final pendingPaise = _paymentAccount!['pendingPayoutPaise'] as num? ?? 0;
           final withdrawnPaise = _paymentAccount!['totalWithdrawnPaise'] as num? ?? 0;
 
           switch (_selectedPeriod) {
             case EarningsPeriod.today:
               // The account has no figure for today, and the balance waiting to be paid out is not one
-              earned = profile.todayEarnings > 0 ? profile.todayEarnings : null;
+              earned = profile.earnedToday;
               pending = pendingPaise / 100.0;
               paid = withdrawnPaise / 100.0;
               break;
             case EarningsPeriod.week:
-              earned = profile.weekEarnings > 0 ? profile.weekEarnings : (earnedPaise / 100.0);
+              // The account's total is for all time, so it is never a week's or a month's figure
+              earned = profile.earnedThisWeek;
               pending = pendingPaise / 100.0;
               paid = withdrawnPaise / 100.0;
               break;
             case EarningsPeriod.month:
-              earned = (earnedPaise > 0 ? earnedPaise / 100.0 : profile.weekEarnings * 4);
+              earned = profile.earnedThisMonth;
               pending = pendingPaise / 100.0;
               paid = withdrawnPaise / 100.0;
               break;
@@ -95,17 +95,17 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
         } else {
           switch (_selectedPeriod) {
             case EarningsPeriod.today:
-              earned = profile.todayEarnings > 0 ? profile.todayEarnings : null;
+              earned = profile.earnedToday;
               pending = 0;
               paid = 0;
               break;
             case EarningsPeriod.week:
-              earned = profile.weekEarnings;
+              earned = profile.earnedThisWeek;
               pending = 0;
               paid = 0;
               break;
             case EarningsPeriod.month:
-              earned = profile.weekEarnings * 4;
+              earned = profile.earnedThisMonth;
               pending = 0;
               paid = 0;
               break;
