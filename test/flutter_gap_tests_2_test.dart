@@ -92,6 +92,11 @@ void main() {
       expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 1200}), isNull);
       expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': '1200', 'amountPaise': 120000}), isNull);
       expect(approvalAmountProblem({'actionType': 'KYC_OVERRIDE', 'amountRupees': 0}), isNull, reason: 'not a money request');
+      // A real over-limit refund as the list sends it TODAY (stored in paise, mapper sends amountRupees 0): blocked
+      expect(approvalAmountProblem({'entityType': 'PAYMENT_REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 0}), 'missing');
+      // ...and once the backend list adds the paise figure: allowed
+      expect(approvalAmountProblem({'entityType': 'PAYMENT_REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 0, 'amountPaise': 250000}), isNull);
+      expect(approvalAmountProblem({'entityType': 'SERVICE', 'actionType': 'SERVICE_PRICE_CHANGE', 'amountRupees': 0, 'diffPaise': -5000}), isNull);
     });
 
     testWidgets('a blocked request shows the warning, Approve is disabled, and no approve is sent', (tester) async {

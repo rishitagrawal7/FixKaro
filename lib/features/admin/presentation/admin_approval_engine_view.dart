@@ -11,8 +11,12 @@ String? approvalAmountProblem(Map<String, dynamic> req) {
   final isMoney = RegExp('REFUND|PAYOUT|PRICE|COMPENSATION|WALLET|CREDIT').hasMatch(kind);
   if (!isMoney) return null;
   num? asNum(Object? v) => v is num ? v : num.tryParse('${v ?? ''}'.trim());
-  final rupees = asNum(req['amountRupees']);
-  final paise = asNum(req['amountPaise']);
+  // The server stores money approvals in paise (amountPaise; price changes: differencePaise / diffPaise).
+  // Its list still sends amountRupees: 0 for them until the backend adds the paise figure (Agent 2).
+  final rawRupees = asNum(req['amountRupees']);
+  final paise = asNum(req['amountPaise']) ?? asNum(req['differencePaise'])?.abs() ?? asNum(req['diffPaise'])?.abs();
+  // A 0 next to a real paise figure is the mapper's default, not a second amount
+  final rupees = (rawRupees == 0 && paise != null) ? null : rawRupees;
   if (rupees == null && paise == null) return 'missing';
   final value = rupees ?? paise! / 100;
   if (!value.isFinite || value <= 0) return 'missing';
