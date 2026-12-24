@@ -1464,6 +1464,17 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
     });
   }
 
+  // A reschedule makes the recorded arrival stale, which would then allow a cancel (PJ-02)
+  if (request.user!.role !== 'ADMIN' && booking.workerId && prisma.auditLog?.findFirst) {
+    const worker = await prisma.workerProfile?.findUnique?.({ where: { id: booking.workerId }, select: { userId: true } });
+    if (worker && await findArrival(prisma, booking.id, worker.userId)) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'RESCHEDULE_NOT_ALLOWED', message: 'Your professional has already arrived. Please contact FixKaro Support.', requestId: request.id }
+      });
+    }
+  }
+
   // Validate not in past
   const targetDay = String(newScheduledDate).slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(targetDay) && targetDay < istDate()) {

@@ -502,6 +502,8 @@ export async function customerRequestCashCollectionHandler(request: FastifyReque
 
   try {
     await prisma.$transaction(async (tx: any) => {
+      // Two taps at once record one handover
+      if (tx.$executeRaw) await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
       await tx.cashCollection.upsert({
         where: { bookingId },
         update: { amountPaise, status: 'PENDING_CONFIRMATION' },
@@ -512,6 +514,7 @@ export async function customerRequestCashCollectionHandler(request: FastifyReque
           status: 'PENDING_CONFIRMATION'
         }
       });
+      if (await tx.auditLog.findFirst?.({ where: { entityId: bookingId, action: 'CUSTOMER_CASH_HANDOVER_REQUESTED' } })) return;
       await tx.auditLog.create({
         data: {
           actorId: request.user!.userId,
