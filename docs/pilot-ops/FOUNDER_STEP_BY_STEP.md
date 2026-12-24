@@ -135,7 +135,7 @@ Follow [`docs/STAGING_RUNBOOK.md`](../STAGING_RUNBOOK.md) in this exact order. E
    chmod +x backup.sh restore-test.sh migrate.sh
    mkdir -p backups && chmod 750 backups
    docker compose --env-file staging.env up -d postgres redis sms-stub
-   ./backup.sh && ./migrate.sh && ./migrate.sh --dry-run
+   ./backup.sh && ./migrate.sh --yes-destructive && ./migrate.sh --dry-run   # --yes-destructive: first install, empty database
    docker compose --env-file staging.env up -d --build
    ```
    - *Verify:* `curl -fsS https://staging-api.<your-domain>/ready` returns `200` (`{"status":"ready",...}`).

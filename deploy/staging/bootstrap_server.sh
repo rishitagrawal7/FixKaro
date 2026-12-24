@@ -295,7 +295,8 @@ MSG91_KEYS="SMS_TEMPLATE_ID SMS_SENDER_ID SMS_DLT_ENTITY_ID SMS_DLT_TEMPLATE_ID"
 if [ "${MODE}" = staging ]; then
   if [ -z "$(get_env SMS_ADAPTER)" ]; then NEWVAL=gateway; set_env SMS_ADAPTER; fi
   # The backend posts OTPs to the stub with SMS_API_KEY, so both must hold the same throwaway key
-  NEWVAL="$(get_env SMS_API_KEY)"; set_env SMS_STUB_API_KEY; NEWVAL=""
+  # (not when staging.env is set for MSG91: a pilot box re-run as staging must not hand the stub the real key)
+  if [ "$(get_env SMS_ADAPTER)" = gateway ]; then NEWVAL="$(get_env SMS_API_KEY)"; set_env SMS_STUB_API_KEY; NEWVAL=""; fi
   [ "$(get_env SMS_ADAPTER)" = gateway ] && ok "SMS: stand-in gateway (testers read codes on the server; no real SMS)" \
     || ok "SMS: $(get_env SMS_ADAPTER)"
 else

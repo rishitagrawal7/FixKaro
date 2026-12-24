@@ -66,6 +66,8 @@ EOF
   sed -i 's/^SMS_ADAPTER=.*/SMS_ADAPTER=msg91/' "${G}/staging.env"; grep -q ^SMS_ADAPTER= "${G}/staging.env" || echo SMS_ADAPTER=msg91 >> "${G}/staging.env"
   for k in SMS_TEMPLATE_ID SMS_SENDER_ID SMS_DLT_ENTITY_ID SMS_DLT_TEMPLATE_ID; do sed -i "/^${k}=/d" "${G}/staging.env"; echo "${k}=fake" >> "${G}/staging.env"; done
   bs MODE_FLAG=pilot; check 'bootstrap: pilot gives the SMS stub a key that is not the MSG91 key' '[ "${RC}" = 0 ] && [ "$(grep ^SMS_STUB_API_KEY= "${G}/staging.env" | cut -d= -f2)" != "$(grep ^SMS_API_KEY= "${G}/staging.env" | cut -d= -f2)" ]'
+  sed -i 's/^SMS_API_KEY=.*/SMS_API_KEY=real-msg91-key-fake/' "${G}/staging.env"; bs X=1
+  check 'bootstrap: a pilot box re-run as staging never hands the stub the MSG91 key' '! grep -qx "SMS_STUB_API_KEY=real-msg91-key-fake" "${G}/staging.env"'
   cp "${G}/keep.env" "${G}/staging.env"
   # ---- the sshd section, with fake sudo and sshd
   sed -n '/^# SSH: keys only, no root/,/^sudo tee \/etc\/apt/p' "${ROOT}/deploy/staging/bootstrap_server.sh" | sed '$d' | sed 's#/etc/ssh/sshd_config.d#./sshd.d#g' > "${G}/ssh.sh"
