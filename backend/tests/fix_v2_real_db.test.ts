@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaClient } from '@prisma/client';
+import { isUnacceptedOffer } from '../src/services/worker-dispatch.service.js';
+import * as gatewayModule from '../src/services/razorpay.service.js';
 import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
@@ -152,6 +154,8 @@ describe('fix v2', () => {
     const override = await call(`/api/v1/admin/bookings/${moved}/override`, { action: 'REASSIGN_WORKER', reason: 'v2 test', payload: { workerId: second.id } });
     expect(override.statusCode, override.body).toBe(200);
     expect(told()).toEqual([[first.userId, 'JOB_REMOVED'], [second.userId, 'JOB_ASSIGNED']]);
+    // The offer timer must not take it back
+    expect(await isUnacceptedOffer(prisma, moved)).toBe(false);
 
     const cancelled = await call(`/api/v1/admin/bookings-center/${moved}/cancel`, { reason: 'v2 test', refundChoice: 'NONE' });
     expect(cancelled.statusCode, cancelled.body).toBe(200);
@@ -165,6 +169,16 @@ describe('fix v2', () => {
     const res = await app.inject({ method: 'POST', url: `/api/v1/bookings/${own}/cancel`, payload: { reason: 'v2 test' }, headers: { authorization: `Bearer ${token}` } });
     expect(res.statusCode, res.body).toBe(200);
     expect(told()).toEqual([[first.userId, 'JOB_CANCELLED']]);
+
+    // ...also when the refund then fails at the gateway
+    const paid = await makeBooking('ASSIGNED', first.id);
+    await prisma.payment.create({ data: { bookingId: paid, amountPaise: 50000n, status: 'CAPTURED', gateway: 'RAZORPAY', gatewayOrderId: `v2o_${tag}`, gatewayPaymentId: `v2p_${tag}` } });
+    const gateway = vi.spyOn(gatewayModule, 'getPaymentGateway').mockReturnValue({ createRefund: async () => { throw new Error('timeout'); } } as any);
+    const failed = await app.inject({ method: 'POST', url: `/api/v1/bookings/${paid}/cancel`, payload: { reason: 'v2 test' }, headers: { authorization: `Bearer ${token}` } });
+    gateway.mockRestore();
+    expect(failed.statusCode, failed.body).toBeGreaterThanOrEqual(400);
+    expect(told()).toEqual([[first.userId, 'JOB_CANCELLED']]);
+    for (const table of [prisma.financialLedger, prisma.paymentRefund, prisma.payment] as any[]) await table.deleteMany({ where: { bookingId: paid } });
     push.mockRestore();
   });
 });

@@ -1549,12 +1549,16 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           orderBy: { createdAt: 'desc' },
         });
         if (!waiting) return 'NOTHING';
+        if (waiting.gateway === 'RAZORPAY' && waiting.gatewayOrderId) return 'GATEWAY';
         const marked = await (tx as any).payment.updateMany({ where: { id: waiting.id, status: waiting.status }, data: { status: 'CAPTURED' } });
         if (marked.count === 0) return 'NOTHING';
         if (idempotencyKey) await (tx as any).moneyIdempotencyKey?.create?.({ data: { idempotencyKey, entityType: 'BOOKING_MARK_PAID', entityId: id } });
         return 'MARKED';
       });
       if (outcome === 'REPLAY') return reply.send({ success: true, note: 'Idempotent replay: booking already marked paid' });
+      if (outcome === 'GATEWAY') {
+        return reply.status(400).send({ success: false, error: { code: 'USE_VERIFY_GATEWAY', message: 'This is an online payment. Use Verify with Gateway in Money Hub; it is marked paid only if the gateway has the money.' } });
+      }
       if (outcome === 'NOTHING') {
         return reply.status(409).send({ success: false, error: { code: 'NOTHING_TO_MARK_PAID', message: 'This booking has no waiting payment to mark as paid.' } });
       }

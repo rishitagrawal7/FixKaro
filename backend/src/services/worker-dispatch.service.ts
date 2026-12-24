@@ -493,7 +493,10 @@ export async function reassignBookingToNextCandidate(
     return true;
   };
 
-  if (nextCandidates.length === 0) {
+  // The same cash-hold rule as a first offer
+  const nextCandidate = nextCandidates.length ? await firstUnderCashLimit(prisma as PrismaClient, bookingId, nextCandidates) : undefined;
+
+  if (!nextCandidate) {
     // If no more candidates, release the booking back to the queue
     try {
       const released = await runInTx(async (tx) => {
@@ -530,8 +533,6 @@ export async function reassignBookingToNextCandidate(
       reason: 'NO_ELIGIBLE_WORKERS_REMAINING'
     };
   }
-
-  const nextCandidate = nextCandidates[0];
 
   // Status, worker and audit trail change together, so a job is never ASSIGNED to nobody
   const assignedBooking = await runInTx(async (tx) => {

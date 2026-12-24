@@ -7,7 +7,7 @@ import { getEnv } from '../src/config/env.js';
 import { signJwt } from '../src/utils/crypto.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 import { runAssignmentTimeoutJob } from '../src/jobs/scheduler.js';
-import { findEligibleWorkersForBooking } from '../src/services/worker-dispatch.service.js';
+import { findEligibleWorkersForBooking, reassignBookingToNextCandidate } from '../src/services/worker-dispatch.service.js';
 import { cleanupCreatedPhones, uniquePhone } from './helpers/unique-values.js';
 
 /** V3 (C-T07, C-T08, PJ-04): each fails on the old code. */
@@ -94,6 +94,25 @@ describe('fix v3', () => {
     expect(ids).toContain(noCandidate);
     expect(ids).not.toContain(recent);
   });
+
+  it('a reassigned offer skips a professional at the cash-hold limit', async () => {
+    const area = `5${tag.slice(-5)}`;
+    const address = await prisma.address.create({ data: { customerId, houseFlat: '2', streetArea: 'V3 Cash', city: `V3City${tag}`, pincode: area } });
+    const worker = async (ratingAvg: number) => {
+      const userId = await makeUser('WORKER');
+      return prisma.workerProfile.create({ data: { userId, fullName: 'V3 Cash', verificationStatus: 'VERIFIED', accountStatus: 'ACTIVE', isOnline: true, pincode: area, ratingAvg } as any });
+    };
+    const holding = await worker(5);
+    const free = await worker(4);
+    const done = await makeBooking({ status: 'COMPLETED', workerId: holding.id, addressId: address.id });
+    await prisma.cashCollection.create({ data: { bookingId: done, workerId: holding.id, amountPaise: 100_000_000, status: 'PENDING_CONFIRMATION' } });
+    const job = await makeBooking({ status: 'ASSIGNING_WORKER', addressId: address.id, scheduledStartTime: new Date(Date.now() + 8 * 60 * MINUTE) });
+    await reassignBookingToNextCandidate(prisma, job, 'ASSIGNMENT_TIMEOUT');
+    const after = await prisma.booking.findUniqueOrThrow({ where: { id: job } });
+    await prisma.cashCollection.deleteMany({ where: { bookingId: done } });
+    expect(after.workerId).not.toBe(holding.id);
+    expect(after.workerId).toBe(free.id);
+  }, 180000);
 
   it('PJ-04: a job tomorrow does not make a professional busy today; an overlapping one does', async () => {
     const userId = await makeUser('WORKER');

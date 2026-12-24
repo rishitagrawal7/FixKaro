@@ -4705,6 +4705,9 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       }
       newState.assignedWorkerId = newWorkerId;
       newState.status = status;
+      await prisma.auditLog.create({
+        data: { actorId: request.user?.userId, action: 'BOOKING_WORKER_REASSIGNED', entityType: 'Booking', entityId: bookingId, newState: { workerProfileId: newWorkerId, workerUserId: target.userId } }
+      });
     } else if (action === 'ADJUST_PRICE') {
       const newTotalPaise = payload?.newTotalPaise;
       if (newTotalPaise === undefined || Number(newTotalPaise) < 0) {
