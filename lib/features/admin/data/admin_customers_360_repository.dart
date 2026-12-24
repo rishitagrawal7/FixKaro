@@ -162,7 +162,7 @@ class AdminCustomers360Repository extends AdminBaseRepository {
   Future<Map<String, dynamic>> mergePreview(String sourceId, String targetId) async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/customers-360/merge-preview';
-      final res = await apiClient.post(url, body: {'sourceId': sourceId, 'targetId': targetId});
+      final res = await apiClient.post(url, body: {'primaryId': targetId, 'duplicateId': sourceId});
       return unwrapItem(res);
     } catch (e) {
       debugPrint('AdminCustomers360Repository: mergePreview failed: $e');
@@ -197,7 +197,7 @@ class AdminCustomers360Repository extends AdminBaseRepository {
       if (segment != null && segment.isNotEmpty) url += '&segment=$segment';
       if (isBlocked != null) url += '&isBlocked=$isBlocked';
       final res = await apiClient.get(url);
-      return res['data']?.toString() ?? '';
+      return res.toString(); // a text/csv reply arrives as the file itself
     } catch (e) {
       debugPrint('AdminCustomers360Repository: exportCsv failed: $e');
       rethrow;

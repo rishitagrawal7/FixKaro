@@ -1359,7 +1359,12 @@ class WorkerRepository {
     try {
       final res = await _api.fetchPayouts();
       final list = res['data'] as List<dynamic>? ?? [];
-      return list.map((e) => e as Map<String, dynamic>).toList();
+      final payouts = list.map((e) => e as Map<String, dynamic>).toList();
+      // A payout that was not there when its key was made: the request arrived, so the key is spent
+      _payoutKeys.removeWhere((amountPaise, pending) =>
+          pending.before != null && payouts.any((p) => p['amountPaise'] == amountPaise && !pending.before!.contains('${p['id']}')));
+      _seenPayoutIds = {for (final p in payouts) '${p['id']}'};
+      return payouts;
     } catch (e) {
       debugPrint('WorkerRepository: fetchPayouts failed: $e');
       if (throwOnError) rethrow;
@@ -1369,6 +1374,12 @@ class WorkerRepository {
 
   String? _lastPayoutError;
   String? get lastPayoutError => _lastPayoutError;
+
+  /// One key per amount until that payout is accepted, so a retry after a lost answer cannot ask twice.
+  static final Map<int, ({String key, Set<String>? before})> _payoutKeys = {};
+
+  /// Payout ids in the last history read.
+  static Set<String>? _seenPayoutIds;
 
   Future<bool> requestPayout({
     required double amountInRupees,
@@ -1381,8 +1392,12 @@ class WorkerRepository {
     }
     try {
       final amountPaise = (amountInRupees * 100).round();
-      final key = idempotencyKey ?? 'payout_${amountPaise}_${DateTime.now().millisecondsSinceEpoch ~/ 10000}';
+      final key = idempotencyKey ??
+          _payoutKeys
+              .putIfAbsent(amountPaise, () => (key: 'payout_${amountPaise}_${DateTime.now().microsecondsSinceEpoch}', before: _seenPayoutIds))
+              .key;
       await _api.requestPayout(amountPaise: amountPaise, idempotencyKey: key);
+      _payoutKeys.remove(amountPaise);
       return true;
     } catch (e) {
       _lastPayoutError = e is ApiException ? e.message : tr('err_generic');

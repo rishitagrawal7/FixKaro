@@ -33,6 +33,10 @@ class ApiException implements Exception {
   String toString() => 'ApiException [$code] (status $statusCode): $message (requestId: $requestId)';
 }
 
+/// No answer (offline, timeout) or a server error: the request may still have gone through.
+bool isResultUnknown(Object error) =>
+    error is ApiException && (error.statusCode == 0 || error.statusCode == 408 || error.statusCode >= 500);
+
 /// Seconds in a Retry-After header. Only the number form is used; a date, nothing or nonsense gives null.
 int? parseRetryAfter(String? value) {
   final seconds = int.tryParse((value ?? '').trim());
@@ -83,6 +87,14 @@ class ApiClient {
           Uri.parse(url),
           headers: _buildHeaders(headers),
         ));
+  }
+
+  /// The whole reply body, for lists whose counts and pagination sit beside `data`.
+  Future<dynamic> getEnvelope(String url) async {
+    return _sendWithRetry(
+      () => _httpClient.get(Uri.parse(url), headers: _buildHeaders(null)),
+      envelope: true,
+    );
   }
 
   Future<dynamic> post(String url, {Map<String, String>? headers, Object? body}) async {
@@ -138,6 +150,7 @@ class ApiClient {
   Future<dynamic> _sendWithRetry(
     Future<http.Response> Function() requestFn, {
     Duration timeout = ApiConfig.requestTimeout,
+    bool envelope = false,
   }) async {
     try {
       final response = await requestFn().timeout(timeout);
@@ -146,10 +159,10 @@ class ApiClient {
         final refreshed = await _attemptRefreshToken();
         if (refreshed) {
           final retryResponse = await requestFn().timeout(timeout);
-          return await _finish(requestFn, retryResponse, timeout);
+          return await _finish(requestFn, retryResponse, timeout, envelope);
         }
       }
-      return await _finish(requestFn, response, timeout);
+      return await _finish(requestFn, response, timeout, envelope);
     } on TimeoutException {
       throw const ApiException(
         code: 'NETWORK_TIMEOUT',
@@ -185,14 +198,14 @@ class ApiClient {
   }
 
   /// Reads the answer; when the server wants a fresh confirmation, asks the person and sends the request once more with the proof.
-  Future<dynamic> _finish(Future<http.Response> Function() requestFn, http.Response response, Duration timeout) async {
+  Future<dynamic> _finish(Future<http.Response> Function() requestFn, http.Response response, Duration timeout, bool envelope) async {
     try {
-      return _handleResponse(response);
+      return _handleResponse(response, envelope);
     } on ApiException catch (e) {
       if (e.statusCode != 403 || !StepUpCoordinator.isStepUpError(e.code)) rethrow;
       final proof = await StepUpCoordinator.obtain(e.purpose, worker: false);
       if (proof == null) rethrow;
-      return _handleResponse(await StepUpCoordinator.withProof(proof, () => requestFn().timeout(timeout)));
+      return _handleResponse(await StepUpCoordinator.withProof(proof, () => requestFn().timeout(timeout)), envelope);
     }
   }
 
@@ -247,7 +260,7 @@ class ApiClient {
     return false;
   }
 
-  dynamic _handleResponse(http.Response response) {
+  dynamic _handleResponse(http.Response response, bool envelope) {
     // A file (a bank CSV, say), not JSON: it used to come back as an empty map
     if (response.statusCode == 200 && (response.headers['content-type'] ?? '').startsWith('text/csv')) {
       return utf8.decode(response.bodyBytes);
@@ -269,7 +282,7 @@ class ApiClient {
     final isSuccess = body['success'] == true || (response.statusCode >= 200 && response.statusCode < 300);
 
     if (isSuccess) {
-      if (body.containsKey('data')) {
+      if (!envelope && body.containsKey('data')) {
         return body['data'];
       }
       return body;

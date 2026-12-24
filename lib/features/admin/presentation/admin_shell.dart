@@ -138,6 +138,7 @@ import 'admin_external_partner_view.dart';
 import 'admin_data_import_view.dart';
 import 'admin_change_management_view.dart';
 import 'admin_cost_planning_view.dart';
+import 'admin_two_step_card.dart';
 
 enum AdminNavSection {
   dashboard,
@@ -846,6 +847,14 @@ class _AdminShellState extends State<AdminShell> {
                           icon: const Icon(Icons.search_rounded, color: Color(0xFF9CA3AF)),
                           onPressed: _promptGlobalSearch,
                         ),
+
+                      // Own two-step code: every staff role, including those without Governance
+                      IconButton(
+                        key: const Key('admin_two_step_btn'),
+                        tooltip: 'Two-step verification',
+                        icon: const Icon(Icons.security_rounded, color: Color(0xFF9CA3AF), size: 20),
+                        onPressed: () => AdminTwoStepCard.show(context),
+                      ),
 
                       // Notification Bell for Alerts
                       AdminNotificationBellButton(

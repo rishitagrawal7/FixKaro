@@ -175,6 +175,8 @@ const commonStrings = <String, Map<String, String>>{
     'err_coupon_used_up': 'This coupon has been used up.',
     'err_coupon_invalid': 'This coupon is not valid.',
     'err_service_paused': 'This is paused for now. Please try again later or choose another option.',
+    'err_cash_paused': 'Cash payment is paused right now. Please choose another way to pay.',
+    'err_coupons_paused': 'Coupons are paused right now. Remove the coupon and try again.',
     'err_not_serviceable': 'We do not serve this area yet.',
     'err_slot_taken': 'That slot is no longer free. Please pick another time.',
     'err_past_date': 'That time has passed. Please pick a later slot.',
@@ -519,6 +521,7 @@ const commonStrings = <String, Map<String, String>>{
     'err_open_complaint': 'A complaint, warranty claim or safety alert of yours is still open. You can delete your account after it is closed.',
     'err_refund_pending': 'A refund to you is still being processed. You can delete your account after you receive it.',
     'err_cash_due': 'A payment on one of your bookings is still due or not confirmed. Please settle it first.',
+    'approval.amount_missing': 'Amount missing or does not match: do not approve. Check the request first.',
   },
   'hi': {
     'truecaller.button': 'Truecaller से जारी रखें',
@@ -693,6 +696,8 @@ const commonStrings = <String, Map<String, String>>{
     'err_coupon_used_up': 'यह कूपन खत्म हो चुका है।',
     'err_coupon_invalid': 'यह कूपन मान्य नहीं है।',
     'err_service_paused': 'यह अभी रुका हुआ है। बाद में कोशिश करें या दूसरा विकल्प चुनें।',
+    'err_cash_paused': 'नकद भुगतान अभी बंद है। कृपया भुगतान का कोई दूसरा तरीका चुनें।',
+    'err_coupons_paused': 'कूपन अभी बंद हैं। कूपन हटाकर फिर से कोशिश करें।',
     'err_not_serviceable': 'हम अभी इस इलाके में सेवा नहीं देते।',
     'err_slot_taken': 'वह समय अब खाली नहीं है। कृपया दूसरा समय चुनें।',
     'err_past_date': 'वह समय निकल चुका है। कृपया बाद का समय चुनें।',
@@ -1037,5 +1042,6 @@ const commonStrings = <String, Map<String, String>>{
     'err_open_complaint': 'आपकी कोई शिकायत, वारंटी दावा या सुरक्षा अलर्ट अभी खुला है। उसके बंद होने के बाद आप खाता हटा सकते हैं।',
     'err_refund_pending': 'आपका रिफ़ंड अभी प्रोसेस हो रहा है। रिफ़ंड मिलने के बाद आप खाता हटा सकते हैं।',
     'err_cash_due': 'आपकी किसी बुकिंग का भुगतान अभी बाकी है या पक्का नहीं हुआ। कृपया पहले उसे निपटाएं।',
+    'approval.amount_missing': 'राशि नहीं है या मेल नहीं खाती: मंज़ूर न करें। पहले अनुरोध जांचें।',
   },
 };

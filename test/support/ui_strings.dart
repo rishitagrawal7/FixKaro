@@ -119,7 +119,6 @@ const _dataLiterals = <String, Set<String>>{
     'Other Complaint',
     'Complaint',
   },
-  'trust_worker_verification_screen.dart': {'VERIFIED'},
   'extra_work_quotes_card.dart': {'PENDING', 'APPROVE', 'REJECT'},
   'reschedule_booking_modal.dart': {'COMPLETED', 'CANCELLED'},
   'rating_review_dialog.dart': {

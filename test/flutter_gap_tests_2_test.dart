@@ -60,7 +60,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final requests = <Map<String, dynamic>>[
-        {'id': 'apr-1', 'status': 'PENDING_APPROVAL', 'actionType': 'REFUND', 'amountRupees': 1200, 'reason': 'Duplicate charge refund'},
+        {'id': 'apr-1', 'status': 'PENDING_APPROVAL', 'actionType': 'REFUND', 'amountRupees': 1200, 'amountPaise': 120000, 'reason': 'Duplicate charge refund'},
       ];
       await withHandler((req) async {
         if (req.method == 'POST' && req.url.path.endsWith('/approvals/requests/apr-1/process')) {
@@ -78,6 +78,88 @@ void main() {
         expect(find.byKey(const Key('approval_not_paid')), findsOneWidget);
         expect(find.textContaining('marked APPROVED'), findsNothing);
         expect(find.textContaining('Do not pay by hand'), findsOneWidget, reason: "the server's own advice is shown");
+      });
+    });
+  });
+
+  group('Approval amount guard: no Approve for a money request without a real amount', () {
+    test('which requests are blocked', () {
+      expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND'}), 'missing');
+      expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 0}), 'missing');
+      expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 'abc'}), 'missing');
+      expect(approvalAmountProblem({'entityType': 'PAYOUT', 'amountRupees': -50}), 'missing');
+      expect(approvalAmountProblem({'actionType': 'PRICE_ADJUSTMENT', 'amountRupees': 1200, 'amountPaise': 100000}), 'mismatch');
+      // Rupees only: the server would act on 0 paise, so blocked
+      expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 1200}), 'missing');
+      expect(approvalAmountProblem({'entityType': 'PAYOUT_ADJUSTMENT', 'amountRupees': 5000}), 'missing');
+      expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': '1200', 'amountPaise': 120000}), isNull);
+      expect(approvalAmountProblem({'actionType': 'KYC_OVERRIDE', 'amountRupees': 0}), isNull, reason: 'not a money request');
+      // A real over-limit refund as the list sends it TODAY (stored in paise, mapper sends amountRupees 0): blocked
+      expect(approvalAmountProblem({'entityType': 'PAYMENT_REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 0}), 'missing');
+      // ...and once the backend list adds the paise figure: allowed
+      expect(approvalAmountProblem({'entityType': 'PAYMENT_REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 0, 'amountPaise': 250000}), isNull);
+      expect(approvalAmountProblem({'entityType': 'SERVICE', 'actionType': 'SERVICE_PRICE_CHANGE', 'amountRupees': 0, 'diffPaise': -5000}), isNull);
+      // A non-finite paise string never crashes the card: blocked
+      expect(approvalAmountProblem({'entityType': 'REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 500, 'amountPaise': 'Infinity'}), 'mismatch');
+      expect(approvalAmountProblem({'entityType': 'REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 500, 'amountPaise': 'NaN'}), 'mismatch');
+      // The card shows the amount the guard checked, never Rs 0 for a paise-only row
+      expect(approvalDisplayRupees({'amountRupees': 0, 'amountPaise': 250000}), 2500);
+      expect(approvalDisplayRupees({'amountRupees': 500}), 500);
+      expect(approvalAmountProblem({'entityType': 'REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 1e307, 'amountPaise': 5}), 'mismatch');
+    });
+
+    testWidgets('a blocked request shows the warning, Approve is disabled, and no approve is sent', (tester) async {
+      tester.view.physicalSize = const Size(1400, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final posts = <String>[];
+      final rows = <Map<String, dynamic>>[
+        {'id': 'r-missing', 'status': 'PENDING_APPROVAL', 'entityType': 'REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'reason': 'no amount'},
+        {'id': 'r-zero', 'status': 'PENDING_APPROVAL', 'entityType': 'REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 0, 'reason': 'zero'},
+        {'id': 'r-mismatch', 'status': 'PENDING_APPROVAL', 'entityType': 'PAYOUT', 'actionType': 'PAYOUT_RELEASE', 'amountRupees': 1200, 'amountPaise': 100000, 'reason': 'mismatch'},
+        {'id': 'r-ok', 'status': 'PENDING_APPROVAL', 'entityType': 'REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 500, 'amountPaise': 50000, 'reason': 'fine'},
+        {'id': 'r-rupees-only', 'status': 'PENDING_APPROVAL', 'entityType': 'PAYOUT_ADJUSTMENT', 'actionType': 'PAYOUT_ADJUSTMENT', 'amountRupees': 5000, 'reason': 'no paise'},
+        // The future backend row shape: paise only, rupees 0
+        {'id': 'r-paise', 'status': 'PENDING_APPROVAL', 'entityType': 'PAYMENT_REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 0, 'amountPaise': 250000, 'reason': 'paise'},
+      ];
+      await withHandler((req) async {
+        if (req.method == 'POST') {
+          posts.add(req.url.path);
+          return json(200, {'success': true, 'data': {'status': 'APPROVED'}});
+        }
+        if (req.url.path.endsWith('/approvals/requests')) return json(200, {'success': true, 'data': rows});
+        return json(200, {'success': true, 'data': <Object>[]});
+      }, () async {
+        await tester.pumpWidget(const MaterialApp(home: Scaffold(body: AdminApprovalEngineView())));
+        await tester.pumpAndSettle();
+        for (final id in ['r-missing', 'r-zero', 'r-mismatch', 'r-rupees-only']) {
+          expect(find.byKey(Key('approval_amount_blocked_$id')), findsOneWidget, reason: id);
+        }
+        expect(find.byKey(const Key('approval_amount_blocked_r-ok')), findsNothing);
+        final approves = find.widgetWithText(ElevatedButton, 'Approve');
+        expect(approves, findsNWidgets(6));
+        final enabled = tester.widgetList<ElevatedButton>(approves).where((b) => b.onPressed != null).length;
+        expect(enabled, 2, reason: 'only requests with a real amount can be approved');
+        expect(find.text('Action: EXCEPTIONAL_REFUND • Amount: ₹2500'), findsOneWidget, reason: 'paise-only row shows its real amount');
+        expect(find.textContaining('Amount: ₹0'), findsNWidgets(2), reason: 'only the blocked missing/zero rows show 0');
+        for (final i in [0, 1, 2, 4]) {
+          await tester.tap(approves.at(i), warnIfMissed: false);
+          await tester.pumpAndSettle();
+        }
+        expect(posts, isEmpty, reason: 'no approve call from a blocked request');
+        await tester.tap(approves.at(3));
+        await tester.pumpAndSettle();
+        expect(posts, ['/api/v1/admin/approvals/requests/r-ok/process']);
+        await tester.tap(approves.at(5));
+        await tester.pumpAndSettle();
+        expect(posts.last, '/api/v1/admin/approvals/requests/r-paise/process');
+        // Reject still works on a blocked row
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Reject').at(0));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'no amount');
+        await tester.tap(find.text('Confirm Rejection'));
+        await tester.pumpAndSettle();
+        expect(posts.last, '/api/v1/admin/approvals/requests/r-missing/process');
       });
     });
   });
