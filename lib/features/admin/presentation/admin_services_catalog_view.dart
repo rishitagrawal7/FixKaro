@@ -303,7 +303,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
     final id = service['id']?.toString() ?? '';
     final title = service['title']?.toString() ?? service['name']?.toString() ?? 'Service';
     final currentPaise = (service['basePricePaise'] as num?) ?? 0;
-    final currentRupees = (currentPaise / 100).toStringAsFixed(0);
+    final currentRupees = _rupeeText(currentPaise);
 
     final newPriceCtrl = TextEditingController(text: currentRupees);
     final reasonCtrl = TextEditingController();
@@ -452,12 +452,12 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                                 return;
                               }
                               setDlgState(() => isSavingPrice = true);
-                              final newPaise = (valRupees * 100).toInt();
+                              final newPaise = (valRupees * 100).round();
                               try {
                                 final res = await _repository.updateServicePrice(id, newPricePaise: newPaise, reason: reason);
                                 if (ctx.mounted) Navigator.of(ctx).pop();
                                 if (mounted) {
-                                  final isPending = res['pendingApproval'] == true;
+                                  final isPending = _awaitsApproval(res);
                                   final msg = res['message']?.toString() ??
                                       (isPending
                                           ? 'Price change sent for approval to Super Admin.'
@@ -648,7 +648,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                                 activeThumbColor: FixKaroDesignSystem.successGreen,
                                 onChanged: (val) async {
                                   final numVal = double.tryParse(priceCtrl.text.trim());
-                                  final paiseVal = numVal != null ? (numVal * 100).toInt() : null;
+                                  final paiseVal = numVal != null ? (numVal * 100).round() : null;
                                   await _repository.upsertServiceAreaPrice(id, pincode: pincode, customPricePaise: paiseVal, isAvailable: val);
                                   final fresh = await _repository.fetchServiceAreaPrices(id);
                                   setDlgState(() => existingOverrides = fresh);
@@ -659,7 +659,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                                 tooltip: 'Save Area Override',
                                 onPressed: () async {
                                   final numVal = double.tryParse(priceCtrl.text.trim());
-                                  final paiseVal = numVal != null ? (numVal * 100).toInt() : null;
+                                  final paiseVal = numVal != null ? (numVal * 100).round() : null;
                                   await _repository.upsertServiceAreaPrice(id, pincode: pincode, customPricePaise: paiseVal, isAvailable: isAvailable);
                                   final fresh = await _repository.fetchServiceAreaPrices(id);
                                   setDlgState(() => existingOverrides = fresh);
@@ -826,7 +826,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
     final origDesc = service['description']?.toString() ?? '';
     final origImageUrl = service['imageUrl']?.toString() ?? '';
     final origPaise = (service['basePricePaise'] as num?) ?? 0;
-    final origRupees = (origPaise / 100).toStringAsFixed(0);
+    final origRupees = _rupeeText(origPaise);
     final origDuration = (service['durationMinutes'] ?? 60).toString();
     final origCommission = (service['commissionPercent'] ?? 15.0).toString();
     final origEligibility = service['workerEligibility']?.toString() ?? 'ALL_VERIFIED';
@@ -1152,7 +1152,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
     final priceRupees = double.tryParse(priceCtrl.text.trim()) ?? 0;
     final duration = int.tryParse(durationCtrl.text.trim()) ?? 60;
     final commission = double.tryParse(commissionCtrl.text.trim()) ?? 15.0;
-    final newPaise = (priceRupees * 100).toInt();
+    final newPaise = (priceRupees * 100).round();
 
     // Calculate diff
     final List<String> changes = [];
@@ -1202,7 +1202,6 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
         id,
         title: titleCtrl.text.trim(),
         description: descCtrl.text.trim(),
-        basePricePaise: newPaise,
         durationMinutes: duration,
         isActive: isActive,
         subcategory: subcatCtrl.text.trim(),
@@ -1212,12 +1211,18 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
         reason: auditReason,
       );
 
+      var priceAwaitsApproval = false;
       if (newPaise != origPaise) {
-        await _repository.updateServicePrice(id, newPricePaise: newPaise, reason: auditReason);
+        priceAwaitsApproval = _awaitsApproval(await _repository.updateServicePrice(id, newPricePaise: newPaise, reason: auditReason));
       }
 
       if (!mounted) return;
-      if (success) {
+      if (priceAwaitsApproval) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Price change sent for approval; the price is unchanged for now. Other changes were saved.'), backgroundColor: Colors.orange),
+        );
+        _loadCatalog();
+      } else if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Service updated successfully.'), backgroundColor: FixKaroDesignSystem.successGreen),
         );
@@ -1235,6 +1240,12 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
       }
     }
   }
+
+  /// The server holds a large price change: 202 whose `data` (all ApiClient returns) says PENDING_APPROVAL.
+  bool _awaitsApproval(Map<String, dynamic> res) => res['pendingApproval'] == true || res['status'] == 'PENDING_APPROVAL';
+
+  /// Rupees as the server holds them: paise are shown when there are any.
+  String _rupeeText(num paise) => (paise / 100).toStringAsFixed(paise % 100 == 0 ? 0 : 2);
 
   Widget _tabButton(int index, String label, int current, VoidCallback onTap) {
     final isSel = index == current;
@@ -1534,7 +1545,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                           categoryId: catId,
                           title: title,
                           description: descController.text.trim(),
-                          basePricePaise: (priceRupees * 100).toInt(),
+                          basePricePaise: (priceRupees * 100).round(),
                           durationMinutes: duration,
                           isActive: isActive,
                           subcategory: subcatController.text.trim(),
@@ -1758,7 +1769,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
         reason: reasonCtrl.text.trim(),
       );
       if (mounted) {
-        final isPending = res['pendingApproval'] == true;
+        final isPending = _awaitsApproval(res);
         final msg = res['message']?.toString() ??
             (isPending
                 ? 'Bulk price change sent for approval to Super Admin.'
@@ -2116,7 +2127,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                       await _repository.createService(
                         categoryId: cat,
                         title: title,
-                        basePricePaise: (price * 100).toInt(),
+                        basePricePaise: (price * 100).round(),
                         durationMinutes: dur,
                         isActive: act,
                       );

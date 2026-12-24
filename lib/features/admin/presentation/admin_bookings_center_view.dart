@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/save_text_file.dart';
 import '../data/admin_bookings_center_repository.dart';
 
@@ -536,6 +537,80 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     );
   }
 
+  Future<void> _showPriceAdjustDialog(Map<String, dynamic> booking) async {
+    final current = num.tryParse('${(booking['moneyBreakdown'] as Map?)?['totalPaise'] ?? booking['totalPaise']}');
+    String rupees(num paise) => (paise / 100).toStringAsFixed(paise % 100 == 0 ? 0 : 2);
+    final amountCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+    String? err;
+    bool saving = false;
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('Credit / Price Adjust', style: TextStyle(color: Colors.white)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (err != null) Text(err!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+              if (current != null) Text('Current total: Rs ${rupees(current)}', style: const TextStyle(color: Colors.white70)),
+              TextField(
+                key: const Key('price_adjust_amount'),
+                controller: amountCtrl,
+                keyboardType: TextInputType.number,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(labelText: 'New total (Rs) *', labelStyle: TextStyle(color: Colors.white70)),
+              ),
+              TextField(
+                key: const Key('price_adjust_reason'),
+                controller: reasonCtrl,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(labelText: 'Reason *', labelStyle: TextStyle(color: Colors.white70)),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final paise = ((double.tryParse(amountCtrl.text.trim()) ?? 0) * 100).round();
+                      if (paise <= 0 || reasonCtrl.text.trim().length < 3) {
+                        setD(() => err = 'Enter the new total and a reason of at least 3 chars');
+                        return;
+                      }
+                      setD(() {
+                        saving = true;
+                        err = null;
+                      });
+                      try {
+                        final res = await _repository.adjustPrice(booking['id'].toString(), {
+                          'adjustedTotalPaise': paise,
+                          'reason': reasonCtrl.text.trim(),
+                        });
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        final saved = num.tryParse('${res['adjustedTotalPaise']}') ?? paise;
+                        _toast(res['status'] == 'PENDING'
+                            ? 'Price change to Rs ${rupees(saved)} is pending approval. The price has not changed yet.'
+                            : 'Price changed to Rs ${rupees(saved)}');
+                        _loadBookings();
+                      } catch (e) {
+                        setD(() {
+                          saving = false;
+                          err = e is ApiException ? e.message : '$e';
+                        });
+                      }
+                    },
+              child: const Text('Submit'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showDetailDrawer(Map<String, dynamic> booking) {
     final noteCtrl = TextEditingController();
     Map<String, dynamic> detail = Map<String, dynamic>.from(booking);
@@ -711,14 +786,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                                   OutlinedButton.icon(
                                     icon: const Icon(Icons.price_change, size: 16),
                                     label: const Text('Price Adjust / Credit'),
-                                    onPressed: () => _showSimpleReasonAction(
-                                      detail,
-                                      title: 'Credit / Price Adjust',
-                                      onSubmit: (r) => _repository.adjustPrice(detail['id'].toString(), {
-                                        'newTotalPaise': ((detail['totalPaise'] as num?)?.toInt() ?? 0),
-                                        'reason': r,
-                                      }),
-                                    ),
+                                    onPressed: () => _showPriceAdjustDialog(detail),
                                   ),
                                 ],
                               ),

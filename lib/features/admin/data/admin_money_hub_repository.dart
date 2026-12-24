@@ -121,6 +121,21 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     }
   }
 
+  /// Asks the gateway again about a refund it never confirmed; it cannot pay twice.
+  Future<void> reconcileRefund(String refundId) async {
+    await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/money-hub/refunds/$refundId/reconcile');
+  }
+
+  /// Every worker on the server, a page (50 at most) at a time.
+  Future<List<Map<String, dynamic>>> fetchWorkerChoices() async {
+    final all = <Map<String, dynamic>>[];
+    for (var page = 1;; page++) {
+      final rows = unwrapList(await apiClient.get('${ApiConfig.baseUrl}/api/v1/admin/workers?page=$page&limit=50'));
+      all.addAll(rows);
+      if (rows.length < 50) return all;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> fetchPayoutBatches() async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payout-batches';
@@ -185,8 +200,19 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     try {
       var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/reconciliation';
       if (status != null && status.isNotEmpty) url += '?status=$status';
-      final res = await apiClient.get(url);
-      return unwrapItem(res);
+      // The reply's `data` is the list itself; its `summary` sibling is dropped by ApiClient, so it is
+      // counted here the same way. 'rec_sample_*' rows are made up by the server when it has none.
+      final rows = unwrapList(await apiClient.get(url))
+          .where((r) => !'${r['id']}'.startsWith('rec_sample_'))
+          .toList();
+      return {
+        'data': rows,
+        'summary': {
+          'totalChecked': rows.length,
+          'matchedCount': rows.where((r) => r['status'] == 'MATCHED').length,
+          'discrepancyCount': rows.where((r) => r['status'] == 'DISCREPANCY').length,
+        },
+      };
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: fetchReconciliation failed: $e');
       rethrow;

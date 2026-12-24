@@ -678,7 +678,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
   }
 
   Future<void> _handleAdminAdjustPrice(String bookingId, String bookingRef, num currentPricePaise) async {
-    final priceController = TextEditingController(text: (currentPricePaise / 100).toStringAsFixed(0));
+    final priceController = TextEditingController(text: (currentPricePaise / 100).toStringAsFixed(currentPricePaise % 100 == 0 ? 0 : 2));
     final reasonController = TextEditingController();
 
     final confirmed = await showDialog<bool>(
@@ -747,7 +747,12 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
     });
 
     if (!mounted) return;
-    if (success) {
+    final pending = _repository.lastOverridePendingMessage;
+    if (success && pending != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(pending), backgroundColor: FixKaroDesignSystem.warningAmber),
+      );
+    } else if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Price adjusted to ₹${rupees.toStringAsFixed(2)} for booking $bookingRef.'), backgroundColor: FixKaroDesignSystem.successGreen),
       );

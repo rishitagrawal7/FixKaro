@@ -4,6 +4,8 @@
 
 const customerWebStrings = <String, Map<String, String>>{
   'en': {
+    'web.booking_details.cancelled_refund_confirming':
+        'Booking cancelled. Your refund is being confirmed with the bank; you do not need to do anything.',
     'web.booking.youpi_done': 'I have paid',
     'web.booking.youpi_open_upi': 'Open UPI payment',
     'web.booking.youpi_pay_body': 'Pay exactly {amount}, including the paise, so we can match your payment. Your booking is confirmed once the payment reaches us.',
@@ -948,6 +950,8 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.complaint_not_sent': 'Your complaint was not sent. Check your internet and try again.',
   },
   'hi': {
+    'web.booking_details.cancelled_refund_confirming':
+        'बुकिंग रद्द हो गई। आपका रिफंड बैंक से कन्फर्म हो रहा है; आपको कुछ करने की ज़रूरत नहीं है।',
     'web.booking.youpi_done': 'मैंने भुगतान कर दिया',
     'web.booking.youpi_open_upi': 'UPI भुगतान खोलें',
     'web.booking.youpi_pay_body': 'ठीक {amount} भेजें, पैसे समेत, ताकि हम आपका भुगतान पहचान सकें। भुगतान मिलते ही आपकी बुकिंग पक्की हो जाएगी।',

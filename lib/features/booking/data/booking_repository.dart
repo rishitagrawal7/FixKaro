@@ -1079,6 +1079,8 @@ class BookingRepository {
       }
       return {'success': true};
     } catch (e) {
+      // This 409 means the booking IS cancelled; only the refund is still being confirmed
+      if (e is ApiException && e.code == 'REFUND_PENDING_RECONCILE') return {'status': 'CANCELLED', 'refundPending': true};
       debugPrint('BookingRepository: cancelBookingOnBackend failed: $e');
       // Never claim a cancellation the server did not make: the job would still go ahead (TG-23)
       rethrow;

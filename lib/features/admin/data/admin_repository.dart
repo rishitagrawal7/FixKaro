@@ -2580,6 +2580,9 @@ class AdminRepository {
   /// pay a not-yet-confirmed refund by hand. Null when there was none.
   String? lastApprovalNextStep;
 
+  /// The server's own reason when the last approval decision was refused.
+  String? lastApprovalError;
+
   /// The approval's status after the decision (APPROVED, APPROVED_PENDING when the payout has not gone
   /// through, REJECTED), or null when the server refused or could not be reached (TG-26).
   Future<String?> processApprovalRequest(
@@ -2587,6 +2590,7 @@ class AdminRepository {
     required String decision,
     String? rejectionReason,
   }) async {
+    lastApprovalError = null;
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/approvals/requests/$id/process',
@@ -2599,6 +2603,7 @@ class AdminRepository {
       if (details is Map && details['next'] != null) lastApprovalNextStep = details['next'].toString();
       return (data is Map ? data['status']?.toString() : null) ?? decision;
     } catch (e) {
+      if (e is ApiException) lastApprovalError = e.message;
       debugPrint('AdminRepository: processApprovalRequest failed: $e');
       return null;
     }
@@ -8822,8 +8827,10 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchFinancialAdjustments() async {
     try {
       final res = await ApiClient().get(ApiConfig.adminFinancialAdjustments);
-      if (res is Map<String, dynamic> && apiData(res) is List) {
-        return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      // ApiClient hands back the list itself, so a Map check here showed the log as always empty
+      final rows = apiData(res);
+      if (rows is List) {
+        return rows.map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchFinancialAdjustments failed: $e');
@@ -8854,6 +8861,10 @@ class AdminRepository {
       if (apiOk(res) && apiData(res) is Map) {
         return Map<String, dynamic>.from(apiData(res) as Map);
       }
+    } on ApiException catch (e) {
+      debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
+      // The money may already have left: this is not a rejection, so say what the server says
+      if (e.code == 'REFUND_PENDING_RECONCILE') return {'refundPendingReconcile': true, 'message': e.message};
     } catch (e) {
       debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
     }
@@ -9067,9 +9078,16 @@ class AdminRepository {
     return null;
   }
 
+  /// The server's message when the last override was only sent for approval, not applied.
+  String? lastOverridePendingMessage;
+
   Future<bool> overrideBooking(String bookingId, Map<String, dynamic> body) async {
+    lastOverridePendingMessage = null;
     try {
       final res = await ApiClient().post(ApiConfig.adminBookingOverride(bookingId), body: body);
+      if (res is Map && res['pendingApproval'] == true) {
+        lastOverridePendingMessage = res['message']?.toString() ?? 'Sent for approval; nothing has changed yet.';
+      }
       return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: overrideBooking failed: $e');

@@ -300,7 +300,15 @@ class _BookingsListViewState extends State<BookingsListView> {
                                   ? backendResult['refund'] as Map<String, dynamic>?
                                   : null;
 
-                              if (refundData != null) {
+                              if (backendResult?['refundPending'] == true) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(tr('bookings_list.cancelled_refund_confirming')),
+                                    backgroundColor: FixKaroDesignSystem.successGreen,
+                                    duration: const Duration(seconds: 6),
+                                  ),
+                                );
+                              } else if (refundData != null) {
                                 final amountPaise =
                                     (refundData['amountPaise'] as num?)
                                             ?.toInt() ??
@@ -312,9 +320,9 @@ class _BookingsListViewState extends State<BookingsListView> {
 
                                 final String refundMessage;
                                 if (refundStatus == 'PROCESSED') {
-                                  refundMessage = tr('bookings_list.refund_processed', {'amount': amountRupees.toStringAsFixed(0)});
+                                  refundMessage = tr('bookings_list.refund_processed', {'amount': amountRupees.toStringAsFixed(amountPaise % 100 == 0 ? 0 : 2)});
                                 } else {
-                                  refundMessage = tr('bookings_list.refund_initiated', {'amount': amountRupees.toStringAsFixed(0)});
+                                  refundMessage = tr('bookings_list.refund_initiated', {'amount': amountRupees.toStringAsFixed(amountPaise % 100 == 0 ? 0 : 2)});
                                 }
 
                                 ScaffoldMessenger.of(context).showSnackBar(
