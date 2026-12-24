@@ -263,11 +263,11 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
         ),
       );
       // "No jobs" only when the server said so
-      return ValueListenableBuilder<({bool loading, bool failed})>(
+      return ValueListenableBuilder<({bool loading, bool failed, bool historyFailed})>(
         valueListenable: WorkerRepository.instance.tasksLoadNotifier,
         builder: (context, load, child) => load.loading
             ? const Center(child: CircularProgressIndicator())
-            : load.failed
+            : load.failed || (category == TaskTabCategory.completed && load.historyFailed)
                 ? LoadFailedView(onRetry: WorkerRepository.instance.refreshTasksFromBackend)
                 : child!,
         child: empty,

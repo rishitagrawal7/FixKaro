@@ -38,7 +38,7 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
     try {
       final repo = WorkerRepository.instance;
       final upiRes = await repo.fetchEarningsTransactions(period: 'month');
-      final cashRes = await repo.fetchPerformanceDashboard(period: 'month');
+      final cashRes = await repo.fetchPerformanceDashboard(period: 'month', throwOnError: repo.isLoggedInNotifier.value);
       _upi = (upiRes.where((t) => (t['paymentMethod'] ?? '').toString().contains('UPI') || (t['paymentMethod'] ?? '').toString().contains('DIGITAL')).toList());
       _cash = (cashRes?['cashTransactions'] as List<dynamic>? ?? []).map((e) => e as Map<String, dynamic>).toList();
       _settlement = (cashRes?['settlementHistory'] as List<dynamic>? ?? []).map((e) => e as Map<String, dynamic>).toList();

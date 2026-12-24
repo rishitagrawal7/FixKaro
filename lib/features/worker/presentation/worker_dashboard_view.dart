@@ -182,7 +182,7 @@ class WorkerDashboardView extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       if (todaysJobs.isEmpty)
-                        ValueListenableBuilder<({bool loading, bool failed})>(
+                        ValueListenableBuilder<({bool loading, bool failed, bool historyFailed})>(
                           valueListenable: repository.tasksLoadNotifier,
                           builder: (context, load, child) => load.loading
                               ? const FixKaroLoadingState()

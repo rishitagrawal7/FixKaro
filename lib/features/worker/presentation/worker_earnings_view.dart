@@ -24,6 +24,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
   final WorkerRepository _repository = WorkerRepository.instance;
   bool _isLoading = false;
   bool _loadFailed = false;
+  bool _loaded = false; // balances and payouts have been read at least once
 
   Map<String, dynamic>? _paymentAccount;
   List<Map<String, dynamic>> _payoutHistory = [];
@@ -45,6 +46,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
           _paymentAccount = account;
           _payoutHistory = payouts;
           _loadFailed = false;
+          _loaded = true;
         });
       }
     } catch (_) {
@@ -156,7 +158,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                     const SizedBox(height: 16),
 
                     // 3-Way Financial Status Grid
-                    if (!_loadFailed || _paymentAccount != null)
+                    if (_loaded)
                       _buildStatusGrid(earned: earned, pending: pending, paid: paid),
                     const SizedBox(height: 16),
 
@@ -165,7 +167,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                     const SizedBox(height: 20),
 
                     // Recent Settlements / Payout History
-                    if (!_loadFailed || _paymentAccount != null) _buildRecentPayoutsSection(context),
+                    if (_loaded) _buildRecentPayoutsSection(context),
                   ],
                 ),
               ),

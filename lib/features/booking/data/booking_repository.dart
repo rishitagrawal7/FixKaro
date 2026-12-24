@@ -928,9 +928,9 @@ class BookingRepository {
   // ------------------------------------------------------
 
   /// Reloads one booking with its live job details (codes, arrival, ETA), and returns the raw
-  /// tracking data. Null when the server could not be reached.
-  Future<Map<String, dynamic>?> refreshLiveBooking(String bookingId) async {
-    final tracking = await fetchBookingTracking(bookingId);
+  /// tracking data. Null when the server could not be reached. [onError] hears why either read failed.
+  Future<Map<String, dynamic>?> refreshLiveBooking(String bookingId, {void Function(Object error)? onError}) async {
+    final tracking = await fetchBookingTracking(bookingId, onError: onError);
     if (tracking == null) return null;
     try {
       var booking = BookingModel.fromJson(await fetchBookingByIdFromApi(bookingId));
@@ -958,16 +958,18 @@ class BookingRepository {
       bookingsNotifier.value = list;
     } catch (e) {
       debugPrint('BookingRepository: refreshLiveBooking failed: $e');
+      onError?.call(e);
     }
     return tracking;
   }
 
-  Future<Map<String, dynamic>?> fetchBookingTracking(String bookingId) async {
+  Future<Map<String, dynamic>?> fetchBookingTracking(String bookingId, {void Function(Object error)? onError}) async {
     try {
       final res = await ApiClient().get(ApiConfig.bookingTracking(bookingId));
       if (res is Map<String, dynamic>) return res;
     } catch (e) {
       debugPrint('BookingRepository: fetchBookingTracking failed: $e');
+      onError?.call(e);
     }
     return null;
   }

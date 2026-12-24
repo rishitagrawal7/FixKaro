@@ -63,7 +63,7 @@ class WorkerRepository {
     tasksNotifier.value = [];
     notificationsNotifier.value = [];
     _tasksLoaded = false;
-    tasksLoadNotifier.value = (loading: false, failed: false);
+    tasksLoadNotifier.value = (loading: false, failed: false, historyFailed: false);
   }
 
   void handleSessionExpired() {
@@ -106,7 +106,7 @@ class WorkerRepository {
 
     notificationsNotifier.value = [];
     _tasksLoaded = false;
-    tasksLoadNotifier.value = (loading: false, failed: false);
+    tasksLoadNotifier.value = (loading: false, failed: false, historyFailed: false);
   }
 
   void _loadProfileFromStorage() {
@@ -396,7 +396,7 @@ class WorkerRepository {
 
     notificationsNotifier.value = [];
     _tasksLoaded = false;
-    tasksLoadNotifier.value = (loading: false, failed: false);
+    tasksLoadNotifier.value = (loading: false, failed: false, historyFailed: false);
     await refreshProfileFromBackend();
     return true;
   }
@@ -690,27 +690,38 @@ class WorkerRepository {
           .map((item) => WorkerTask.fromBackendJson(item as Map<String, dynamic>))
           .toList();
     } catch (e) {
+      _historyFetchFailed = true;
       debugPrint('WorkerRepository: fetchJobHistoryFromBackend failed: $e');
       return [];
     }
   }
 
-  /// Whether the job lists are still being read for the first time, and whether the last read failed.
+  /// Whether the job lists are being read with nothing trustworthy to show yet, whether the last read of
+  /// the open jobs failed, and whether the read of finished ones did.
   /// The job screens use it so that an empty list is only called empty after the server said so.
-  final ValueNotifier<({bool loading, bool failed})> tasksLoadNotifier = ValueNotifier((loading: false, failed: false));
+  final ValueNotifier<({bool loading, bool failed, bool historyFailed})> tasksLoadNotifier =
+      ValueNotifier((loading: false, failed: false, historyFailed: false));
   bool _tasksLoaded = false;
   bool _taskFetchFailed = false;
+  bool _historyFetchFailed = false;
 
   Future<void> refreshTasksFromBackend() async {
     if (!isLoggedInNotifier.value) return;
     _taskFetchFailed = false;
-    tasksLoadNotifier.value = (loading: !_tasksLoaded, failed: false);
+    _historyFetchFailed = false;
+    // A retry after a failure is loading too: the empty list on screen says nothing yet
+    final before = tasksLoadNotifier.value;
+    tasksLoadNotifier.value = (
+      loading: !_tasksLoaded || before.loading || before.failed || before.historyFailed,
+      failed: false,
+      historyFailed: false,
+    );
     await fetchAssignedJobsFromBackend();
     await fetchActiveJobFromBackend();
     await fetchEligibleJobsFromBackend();
     await _mergeHistory();
     if (!_taskFetchFailed) _tasksLoaded = true;
-    tasksLoadNotifier.value = (loading: false, failed: _taskFetchFailed);
+    tasksLoadNotifier.value = (loading: false, failed: _taskFetchFailed, historyFailed: _historyFetchFailed);
   }
 
   /// Finished and cancelled jobs, for the Completed tab, receipts and cash collection.
@@ -1827,12 +1838,17 @@ class WorkerRepository {
   }
 
   // Performance Dashboard
+  /// With [throwOnError] a failed fetch throws, so the screen can say so instead of showing zero money.
   Future<Map<String, dynamic>?> fetchPerformanceDashboard({
     String? period,
     DateTime? startDate,
     DateTime? endDate,
+    bool throwOnError = false,
   }) async {
-    if (!isLoggedInNotifier.value) return null;
+    if (!isLoggedInNotifier.value) {
+      if (throwOnError) throw const ApiException(code: 'UNAUTHORIZED', message: 'Not signed in', statusCode: 401);
+      return null;
+    }
     try {
       final res = await _api.fetchPerformanceDashboard(
         period: period,
@@ -1842,6 +1858,7 @@ class WorkerRepository {
       return res['data'] as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('WorkerRepository: fetchPerformanceDashboard failed: $e');
+      if (throwOnError) rethrow;
       return null;
     }
   }

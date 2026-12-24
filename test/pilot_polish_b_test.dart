@@ -14,6 +14,7 @@ import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
 import 'package:fixkaro_app/features/profile/presentation/notifications_screen.dart';
 import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
 import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
+import 'package:fixkaro_app/features/worker/presentation/cash_upi_earnings_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_customer_no_show_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_dashboard_view.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_earnings_payout_screen.dart';
@@ -44,7 +45,9 @@ http.Client _client() => MockClient((request) async {
       if (!_down) {
         for (final e in _answers.entries) {
           if (!request.url.path.endsWith(e.key)) continue;
-          if (e.value == 404) return reply(404, {'success': false, 'error': {'code': 'NOT_FOUND', 'message': 'Not found'}});
+          if (e.value == 404 || e.value == 500) {
+            return reply(e.value as int, {'success': false, 'error': {'code': 'REFUSED', 'message': 'refused'}});
+          }
           return reply(200, {'success': true, 'data': e.value});
         }
         return reply(200, {'success': true, 'data': <Object>[]});
@@ -150,6 +153,78 @@ void main() {
       await _show(tester, const WorkerEarningsPayoutScreen());
       expect(find.text(tr('worker.earnings_payout.could_not_load_financial')), findsOneWidget);
       expect(find.text(tr('worker.common.retry')), findsOneWidget);
+    });
+  });
+
+  group('QA follow-ups', () {
+    final booking404 = {'bookings/gone/tracking': 404, 'bookings/gone': 404};
+
+    _screenTest('tracking read but booking read failed: Retry, not "not found"', (tester) async {
+      _down = false;
+      _answers = {'bookings/b9/tracking': <String, Object>{}, 'bookings/b9': 500};
+      await tester.pumpWidget(const MaterialApp(home: ActiveBookingTrackingScreen(bookingId: 'b9')));
+      await tester.pumpAndSettle();
+      expect(_loadFailedRetry, findsOneWidget);
+      expect(find.text(tr('active_booking_tracking.booking_not_found')), findsNothing);
+    });
+
+    _screenTest('a booking the server does not know is "not found"', (tester) async {
+      _down = false;
+      _answers = booking404;
+      await tester.pumpWidget(const MaterialApp(home: ActiveBookingTrackingScreen(bookingId: 'gone')));
+      await tester.pumpAndSettle();
+      expect(find.text(tr('active_booking_tracking.booking_not_found')), findsOneWidget);
+      expect(_loadFailedRetry, findsNothing);
+    });
+
+    _screenTest('a failed job history is not "no completed jobs"', (tester) async {
+      _down = false;
+      _answers = {'jobs/history': 500};
+      WorkerRepository.instance.tasksNotifier.value = [];
+      await _show(tester, const WorkerTasksView());
+      await tester.tap(find.byType(Tab).last);
+      await tester.pumpAndSettle();
+      expect(_loadFailedRetry, findsOneWidget);
+      _answers = {};
+      await tester.tap(_loadFailedRetry);
+      await tester.pumpAndSettle();
+      expect(_loadFailedRetry, findsNothing);
+    });
+
+    _screenTest('Retry after a failed refresh shows loading, not "no jobs"', (tester) async {
+      final repo = WorkerRepository.instance;
+      _down = false;
+      await tester.runAsync(repo.refreshTasksFromBackend);
+      _down = true;
+      await tester.runAsync(repo.refreshTasksFromBackend);
+      _down = false;
+      final retry = repo.refreshTasksFromBackend();
+      expect(repo.tasksLoadNotifier.value.loading, isTrue);
+      await tester.pump();
+      await tester.runAsync(() => retry);
+      expect(repo.tasksLoadNotifier.value.loading, isFalse);
+    });
+
+    _screenTest('cash screen: a failed dashboard read is not zero rupees', (tester) async {
+      await tester.runAsync(loadRealFont);
+      _down = false;
+      _answers = {'earnings/transactions': <String, Object>{}, 'performance': 500};
+      await _show(tester, const CashUpiEarningsScreen());
+      expect(find.text(tr('worker.cash_upi_earnings.failed_to_load_cash')), findsOneWidget);
+      expect(find.text(tr('worker.cash_upi_earnings.total_outstanding')), findsNothing);
+      _answers = {'earnings/transactions': <String, Object>{}, 'performance': <String, Object>{}};
+      await tester.tap(find.text(tr('worker.common.retry')));
+      await tester.pumpAndSettle();
+      expect(find.text(tr('worker.cash_upi_earnings.total_outstanding')), findsOneWidget);
+    });
+
+    _screenTest('earnings: no zero balances while the first read is running', (tester) async {
+      _down = false;
+      _answers = {'payments/account': <String, Object>{}};
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: WorkerEarningsView())));
+      expect(find.text(tr('worker.earnings.recent_settlements')), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text(tr('worker.earnings.recent_settlements')), findsOneWidget);
     });
   });
 

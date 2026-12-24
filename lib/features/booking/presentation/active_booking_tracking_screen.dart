@@ -7,6 +7,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../../core/widgets/load_failed_view.dart';
+import '../../../core/network/api_client.dart';
 import '../../profile/data/notification_repository.dart';
 import '../data/booking_repository.dart';
 import '../data/cash_payment_recorder.dart';
@@ -115,7 +116,8 @@ class _ActiveBookingTrackingScreenState
   Future<void> _pollTracking() async {
     try {
       final previousStatus = _getBooking()?.statusEnum;
-      final rawRes = await _bookingRepo.refreshLiveBooking(widget.bookingId);
+      Object? error;
+      final rawRes = await _bookingRepo.refreshLiveBooking(widget.bookingId, onError: (e) => error = e);
       if (rawRes != null && mounted) {
         final res = rawRes['data'] is Map<String, dynamic>
             ? rawRes['data'] as Map<String, dynamic>
@@ -169,7 +171,10 @@ class _ActiveBookingTrackingScreenState
           );
         }
       }
-      _finishLookup(failed: rawRes == null);
+      // A 404 is the server saying there is no such booking; anything else is a read that failed
+      final e = error;
+      final notFound = e is ApiException && e.statusCode == 404;
+      _finishLookup(failed: !notFound && (e != null || rawRes == null));
     } catch (_) {
       _finishLookup(failed: true);
     }
