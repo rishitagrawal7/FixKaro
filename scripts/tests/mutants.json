@@ -88,5 +88,5 @@
 ["deploy: rollback ignores which image runs", "deploy/staging/deploy_update.sh", "  running_is_tagged || return 1\n", "", "deploy", "leaves the new image running"],
 ["rollback.sh: ignores which image runs", "deploy/staging/rollback.sh", " && running_is_tagged", "", "rollback", "still on another image"],
 ["bootstrap: records edited files as the commit", "deploy/staging/bootstrap_server.sh", "if [ -n \"$(git -C \"${APP_DIR}\" status --porcelain --untracked-files=no)\" ]; then\n  rm -f", "if false; then\n  rm -f", "bootstrap", "never recorded as the commit"],
-["rollback.sh: retry overwrites the saved image", "deploy/staging/rollback.sh", "if ! docker image inspect \"${CURRENT_TAG}\" >/dev/null 2>&1 \\\n", "if true || ! docker image inspect \"${CURRENT_TAG}\" >/dev/null 2>&1 \\\n", "rollback", "a retry after that failure"]
+["rollback.sh: retry overwrites the saved image", "deploy/staging/rollback.sh", "if [ \"${TARGET}\" != \"${CURRENT}\" ] && { ! docker image inspect", "if true || { ! docker image inspect", "rollback", "a retry with no saved image"]
 ]
