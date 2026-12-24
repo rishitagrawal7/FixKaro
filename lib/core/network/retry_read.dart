@@ -33,7 +33,7 @@ Future<http.Response> sendRead(Future<http.Response> Function() send, Duration t
 /// package:http reports a reset after the request left as a [SocketException] too: that one is not proof.
 bool neverSent(SocketException e) {
   final text = '${e.message} ${e.osError?.message ?? ''}'.toLowerCase();
-  return const ['failed host lookup', 'connection refused', 'network is unreachable', 'no route to host'].any(text.contains);
+  return const ['failed host lookup', 'connection refused'].any(text.contains);
 }
 
 /// A gateway gave up on a change: the server behind it may still have done it. GATEWAY_ERROR is the
