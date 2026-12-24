@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/config/app_version.dart';
@@ -26,6 +28,8 @@ class ReportProblemSheet extends StatefulWidget {
 
 class _ReportProblemSheetState extends State<ReportProblemSheet> {
   final _controller = TextEditingController();
+  /// One per sheet: a retry after a timeout must not open a second ticket.
+  final _idempotencyKey = 'problem_${DateTime.now().microsecondsSinceEpoch}_${Random().nextInt(0x7fffffff)}';
   bool _sending = false;
   String? _error;
 
@@ -35,9 +39,9 @@ class _ReportProblemSheetState extends State<ReportProblemSheet> {
     super.dispose();
   }
 
-  static Future<void> _createTicket(String subject, String description) async {
+  Future<void> _createTicket(String subject, String description) async {
     await CustomerSupportRepository.instance
-        .createTicket(category: 'TECHNICAL', subject: subject, description: description);
+        .createTicket(category: 'TECHNICAL', subject: subject, description: description, idempotencyKey: _idempotencyKey);
   }
 
   Future<void> _send() async {

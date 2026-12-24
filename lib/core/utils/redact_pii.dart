@@ -15,15 +15,28 @@ final List<(RegExp, String Function(Match))> _rules = [
       r'[^\s"<>]*'), (_) => '?[redacted]'),
   (RegExp(r'\bBearer\s+[A-Za-z0-9._~+/=-]+', caseSensitive: false), (_) => 'Bearer [token]'),
   (RegExp(r'eyJ[\w-]+\.[\w-]+\.[\w-]+'), (_) => '[token]'),
+  (RegExp(r'\bLatLng\([^)]*\)'), (_) => 'LatLng([redacted])'),
+  // "OTP is 4821"
+  (
+    RegExp(r'\b(otp|one[- ]time (?:password|code))((?:\s+(?:is|was|code))*[\s:=-]+)\d{4,8}\b', caseSensitive: false),
+    (m) => '${m[1]}${m[2]}[redacted]'
+  ),
+  // Labelled values. Unquoted ones run to the next `key:` or closing brace, so commas inside an
+  // address do not leak the rest of it
   (
     RegExp(
-        r'''\b([\w]*(?:token|password|secret|otp|authorization|address|landmark|street|houseNo|line[12]|latitude|longitude|lat|lng|pincode|fullName|customerName|workerName))(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^,}\n]+)''',
+        r'''\b((?:\w*(?:token|password|secret|otp|authorization|address|landmark|street|houseNo|latitude|longitude|lat|lng|pincode|fullName|customerName|workerName|accountNumber|account_number|aadhaar|aadhar|panNumber))|line[12]?|name|city|area|locality|flat|pan|accountNo|ifsc)'''
+        r'''(["']?\s*[:=]\s*)'''
+        r'''("[^"]*"|'[^']*'|\{[^{}]*\}|\[[^\[\]]*\]|(?:(?!,\s*["']?[A-Za-z_]\w*["']?\s*[:=])[^}\n])+)''',
         caseSensitive: false),
     (m) => '${m[1]}${m[2]}[redacted]'
   ),
   // Email addresses and UPI ids
   (RegExp(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)*'), (_) => '[email]'),
-  (RegExp(r'(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)'), (_) => '[phone]'),
+  // Aadhaar written in groups, PAN, and mobile numbers however they are spaced
+  (RegExp(r'(?<!\d)\d{4}[ -]\d{4}[ -]\d{4}(?!\d)'), (_) => '[aadhaar]'),
+  (RegExp(r'\b[A-Z]{5}\d{4}[A-Z]\b'), (_) => '[pan]'),
+  (RegExp(r'(?<!\d)(?:\+?91[\s-]?)?[6-9](?:[\s-]?\d){9}(?!\d)'), (_) => '[phone]'),
   (RegExp(r'(?<!\d)\d{10,}(?!\d)'), (_) => '[number]'),
   // Long opaque strings (FCM and refresh tokens)
   (RegExp(r'[A-Za-z0-9_:-]{40,}'), (_) => '[token]'),

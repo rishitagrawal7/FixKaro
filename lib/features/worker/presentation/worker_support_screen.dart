@@ -154,7 +154,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                       DropdownMenuItem(value: 'JOB_PAYMENT', child: Text(tr('worker.support.payment_payouts'))),
                       DropdownMenuItem(value: 'DISPATCH_ASSIGNMENT', child: Text(tr('worker.support.dispatch_reassignment'))),
                       DropdownMenuItem(value: 'CUSTOMER_DISPUTE', child: Text(tr('worker.support.customer_behavior_dispute'))),
-                      DropdownMenuItem(value: 'TECHNICAL_APP', child: Text(tr('worker.support.app_issue_bug'))),
+                      DropdownMenuItem(value: 'TECHNICAL', child: Text(tr('worker.support.app_issue_bug'))),
                       DropdownMenuItem(value: 'KYC_ACCOUNT', child: Text(tr('worker.support.kyc_account_verification'))),
                     ],
                     onChanged: (val) => setSheetState(() => category = val ?? 'JOB_PAYMENT'),
@@ -478,7 +478,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
             key: const Key('report_problem'),
             tooltip: tr('problem.report'),
             icon: const Icon(Icons.bug_report_outlined),
-            onPressed: () => _showCreateTicketSheet(initialCategory: 'TECHNICAL_APP'),
+            onPressed: () => _showCreateTicketSheet(initialCategory: 'TECHNICAL'),
           ),
           IconButton(
             icon: const Icon(Icons.add_comment_rounded),

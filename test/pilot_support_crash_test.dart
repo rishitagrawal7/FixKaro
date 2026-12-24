@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:fixkaro_app/core/network/api_client.dart';
 import 'package:fixkaro_app/core/services/app_config_service.dart';
 import 'package:fixkaro_app/core/services/firebase_crash_reporting.dart';
@@ -6,9 +9,13 @@ import 'package:fixkaro_app/core/utils/redact_pii.dart';
 import 'package:fixkaro_app/core/widgets/grievance_officer_section.dart';
 import 'package:fixkaro_app/features/profile/presentation/customer_support_screen.dart';
 import 'package:fixkaro_app/features/profile/presentation/report_problem_sheet.dart';
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
+import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_support_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   tearDown(() => AppConfigService.instance.configNotifier.value = null);
@@ -24,6 +31,29 @@ void main() {
       ]) {
         expect(out, isNot(contains(secret)), reason: out);
       }
+    });
+
+    test('an unquoted or nested address does not leak past a comma', () {
+      final out = redactPii('address: 12 MG Road, Lashkar, Gwalior, status: 500 '
+          '{deliveryAddress: {flat: 4B, area: City Centre}, city: Morar, code: E1}');
+      for (final secret in ['MG Road', 'Lashkar', 'Gwalior', '4B', 'City Centre', 'Morar']) {
+        expect(out, isNot(contains(secret)), reason: out);
+      }
+      expect(out, contains('status: 500'));
+      expect(out, contains('code: E1'));
+    });
+
+    test('removes ids, account numbers, OTPs, spaced phones, coordinates and names', () {
+      const secrets = {
+        'aadhaar 2345 6789 0123 failed': '6789',
+        'PAN ABCDE1234F rejected': 'ABCDE1234F',
+        'accountNumber: 12345678': '12345678',
+        'OTP is 4821': '4821',
+        'call 987 654 3210 now': '654',
+        'at LatLng(26.21, 78.18)': '78.18',
+        '{"name":"Ravi Kumar"}': 'Ravi',
+      };
+      secrets.forEach((input, secret) => expect(redactPii(input), isNot(contains(secret)), reason: input));
     });
 
     test('keeps ordinary error text', () {
@@ -82,6 +112,49 @@ void main() {
       expect(find.text(tr('problem.not_sent')), findsOneWidget);
       expect(find.text('Screen is blank'), findsOneWidget);
       expect(find.text(tr('ticket.sent')), findsNothing);
+    });
+
+    testWidgets('a retry after a timeout reuses the same idempotency key', (tester) async {
+      final keys = <Object?>[];
+      var online = false;
+      await http.runWithClient(() async {
+        await tester.pumpWidget(const MaterialApp(home: Scaffold(body: ReportProblemSheet())));
+        await tester.enterText(find.byKey(const Key('problem_description')), 'Screen is blank');
+        await tester.tap(find.byKey(const Key('problem_send')));
+        await tester.pumpAndSettle();
+        online = true;
+        await tester.tap(find.byKey(const Key('problem_send')));
+        await tester.pumpAndSettle();
+      }, () => MockClient((request) async {
+            keys.add((jsonDecode(request.body) as Map)['idempotencyKey']);
+            if (!online) throw TimeoutException('slow');
+            return http.Response('{"success":true,"data":{"ticket":{"id":"T1"}}}', 200);
+          }));
+      expect(keys.length, greaterThanOrEqualTo(2));
+      expect(keys.toSet(), hasLength(1));
+      expect(keys.first, isNotNull);
+    });
+
+    testWidgets('worker report is sent with a category the server accepts', (tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Object? category;
+      final repository = WorkerRepository.forTesting(WorkerApiClient(httpClient: MockClient((request) async {
+        if (request.method == 'POST') category = (jsonDecode(request.body) as Map)['category'];
+        return http.Response('{"success":true,"data":${request.method == 'POST' ? '{}' : '[]'}}', 200);
+      })));
+      repository.isLoggedInNotifier.value = true;
+      await tester.pumpWidget(MaterialApp(home: WorkerSupportScreen(repository: repository)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('report_problem')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(1), 'App problem');
+      await tester.enterText(find.byType(TextField).at(2), 'Screen is blank');
+      await tester.ensureVisible(find.byKey(const Key('worker_ticket_submit')));
+      await tester.tap(find.byKey(const Key('worker_ticket_submit')));
+      await tester.pumpAndSettle();
+      expect(category, 'TECHNICAL');
     });
 
     testWidgets('customer support screen opens it', (tester) async {
