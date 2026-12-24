@@ -216,7 +216,7 @@ void main() {
     (name: 'UPI sent but unconfirmed, lowered', payments: [{'status': 'PENDING', 'gatewayOrderId': 'youpi_1'}], amount: '850', posts: 0),
     (name: 'card-paid, lowered', payments: [{'status': 'CAPTURED', 'gatewayOrderId': 'order_1'}], amount: '850', posts: 0),
     (name: 'open card order, lowered', payments: [{'status': 'CREATED', 'gateway': 'RAZORPAY', 'gatewayOrderId': 'order_2'}], amount: '850', posts: 0),
-    (name: 'open card order, lowered', payments: [{'status': 'CREATED', 'gateway': 'RAZORPAY', 'gatewayOrderId': 'order_2'}], amount: '850', posts: 0),
+    (name: 'failed online attempt, lowered', payments: [{'status': 'FAILED', 'gateway': 'RAZORPAY', 'gatewayOrderId': 'order_3'}], amount: '850', posts: 0),
     (name: 'payments unknown, lowered', payments: null, amount: '850', posts: 0),
     (name: 'UPI-paid, raised', payments: [{'status': 'CAPTURED', 'gatewayOrderId': 'youpi_1'}], amount: '1200', posts: 1),
     (name: 'unpaid cash, lowered', payments: [{'status': 'PENDING', 'gateway': 'PAY_ON_DELIVERY', 'gatewayOrderId': 'cash_1'}], amount: '850', posts: 1),
