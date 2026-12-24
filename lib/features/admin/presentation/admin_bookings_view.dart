@@ -454,7 +454,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
       _loadBookings();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Assignment failed. Please retry.')),
+        SnackBar(content: Text(_repository.lastAssignError ?? 'Assignment failed. Please retry.')),
       );
     }
   }
@@ -1117,7 +1117,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                                     ),
                                   ),
                                   const SizedBox(width: 16),
-                                  if (status == 'CONFIRMED')
+                                  if (status == 'CONFIRMED' || status == 'ASSIGNING_WORKER')
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [

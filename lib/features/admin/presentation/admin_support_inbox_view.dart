@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/admin_support_safety_repository.dart';
 import 'admin_log_complaint_dialog.dart';
+import 'widgets/admin_pager.dart';
 
 class AdminSupportInboxView extends StatefulWidget {
   const AdminSupportInboxView({super.key, this.repository});
@@ -102,6 +103,18 @@ class _TicketsTabState extends State<_TicketsTab> {
   String? _error;
   String? _statusFilter;
   String? _priorityFilter;
+  int _page = 1;
+  bool _hasNext = false;
+
+  /// A new filter starts again from the first page.
+  void _filter(VoidCallback change) {
+    setState(() {
+      change();
+      _page = 1;
+      _selected.clear();
+    });
+    _load();
+  }
 
   @override
   void initState() {
@@ -112,14 +125,21 @@ class _TicketsTabState extends State<_TicketsTab> {
   Future<void> _load() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final list = await _repo.fetchTickets(status: _statusFilter, priority: _priorityFilter);
+      // Escalation is its own flag on a ticket, never a status
+      final escalated = _statusFilter == 'ESCALATED';
+      final list = await _repo.fetchTickets(
+        status: escalated ? null : _statusFilter,
+        priority: _priorityFilter,
+        isEscalated: escalated ? true : null,
+        page: _page,
+      );
       final q = _searchCtrl.text.trim().toLowerCase();
       final filtered = q.isEmpty ? list : list.where((t) =>
         (t['id'] ?? '').toString().toLowerCase().contains(q) ||
         (t['subject'] ?? '').toString().toLowerCase().contains(q) ||
-        (t['customerName'] ?? '').toString().toLowerCase().contains(q)
+        (t['customerId'] ?? '').toString().toLowerCase().contains(q)
       ).toList();
-      setState(() { _tickets = filtered; _loading = false; });
+      setState(() { _tickets = filtered; _hasNext = list.length >= 20; _loading = false; });
     } catch (e) {
       setState(() { _error = e.toString(); _loading = false; });
     }
@@ -176,12 +196,12 @@ class _TicketsTabState extends State<_TicketsTab> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Escalate Ticket'),
-        content: TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Escalation reason', border: OutlineInputBorder()), maxLines: 2),
+        content: TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Escalation reason (at least 5 characters)', border: OutlineInputBorder()), maxLines: 2),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
-            onPressed: () { if (reasonCtrl.text.trim().length >= 3) Navigator.pop(ctx, true); },
+            onPressed: () { if (reasonCtrl.text.trim().length >= 5) Navigator.pop(ctx, true); },
             child: const Text('Escalate'),
           ),
         ],
@@ -205,15 +225,15 @@ class _TicketsTabState extends State<_TicketsTab> {
       builder: (ctx) => AlertDialog(
         title: const Text('Resolve Ticket'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'Resolution notes', border: OutlineInputBorder()), maxLines: 2),
+          TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'Resolution notes (required)', border: OutlineInputBorder()), maxLines: 2),
           const SizedBox(height: 8),
-          TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason', border: OutlineInputBorder())),
+          TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason (at least 5 characters)', border: OutlineInputBorder())),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-            onPressed: () { if (reasonCtrl.text.trim().length >= 3) Navigator.pop(ctx, true); },
+            onPressed: () { if (notesCtrl.text.trim().length >= 2 && reasonCtrl.text.trim().length >= 5) Navigator.pop(ctx, true); },
             child: const Text('Resolve'),
           ),
         ],
@@ -244,7 +264,7 @@ class _TicketsTabState extends State<_TicketsTab> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () { if (reasonCtrl.text.trim().length >= 3) Navigator.pop(ctx, true); },
+            onPressed: () { if (agentCtrl.text.trim().isNotEmpty && reasonCtrl.text.trim().length >= 5) Navigator.pop(ctx, true); },
             child: const Text('Assign'),
           ),
         ],
@@ -272,7 +292,7 @@ class _TicketsTabState extends State<_TicketsTab> {
             child: TextField(
               controller: _searchCtrl,
               decoration: InputDecoration(
-                hintText: 'Search ticket ID, subject, customer…',
+                hintText: 'Search this page: ticket ID, subject, customer ID',
                 prefixIcon: const Icon(Icons.search, size: 18),
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -282,15 +302,15 @@ class _TicketsTabState extends State<_TicketsTab> {
             ),
           ),
           const SizedBox(width: 10),
-          _chip('All', _statusFilter == null, () { setState(() => _statusFilter = null); _load(); }),
+          _chip('All', _statusFilter == null, () => _filter(() => _statusFilter = null)),
           const SizedBox(width: 6),
-          _chip('Open', _statusFilter == 'OPEN', () { setState(() => _statusFilter = 'OPEN'); _load(); }),
+          _chip('Open', _statusFilter == 'OPEN', () => _filter(() => _statusFilter = 'OPEN')),
           const SizedBox(width: 6),
-          _chip('Escalated', _statusFilter == 'ESCALATED', () { setState(() => _statusFilter = 'ESCALATED'); _load(); }),
+          _chip('Escalated', _statusFilter == 'ESCALATED', () => _filter(() => _statusFilter = 'ESCALATED')),
           const SizedBox(width: 6),
-          _chip('Resolved', _statusFilter == 'RESOLVED', () { setState(() => _statusFilter = 'RESOLVED'); _load(); }),
+          _chip('Resolved', _statusFilter == 'RESOLVED', () => _filter(() => _statusFilter = 'RESOLVED')),
           const SizedBox(width: 10),
-          _chip('Urgent', _priorityFilter == 'URGENT', () { setState(() => _priorityFilter = _priorityFilter == 'URGENT' ? null : 'URGENT'); _load(); }),
+          _chip('Urgent', _priorityFilter == 'URGENT', () => _filter(() => _priorityFilter = _priorityFilter == 'URGENT' ? null : 'URGENT')),
           const SizedBox(width: 10),
           IconButton(icon: const Icon(Icons.refresh), tooltip: 'Refresh', onPressed: _load),
           IconButton(
@@ -330,6 +350,8 @@ class _TicketsTabState extends State<_TicketsTab> {
             TextButton(onPressed: () => setState(() => _selected.clear()), child: const Text('Clear', style: TextStyle(color: Colors.white54))),
           ]),
         ),
+
+      AdminPager(page: _page, hasNext: _hasNext, onPage: (p) { _page = p; _selected.clear(); _load(); }),
 
       Expanded(
         child: _loading
@@ -377,7 +399,7 @@ class _TicketsTabState extends State<_TicketsTab> {
                                 ]),
                                 const SizedBox(height: 4),
                                 Text(t['subject']?.toString() ?? '', style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                Text([t['customerName'] ?? '', status, if (t['source'] != null && t['source'] != 'APP') 'via ${t['source']}'].where((s) => '$s'.isNotEmpty).join(' · '), style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
+                                Text([status, if (t['source'] != null && t['source'] != 'APP') 'via ${t['source']}'].where((s) => '$s'.isNotEmpty).join(' · '), style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                               ])),
                             ]),
                           ),
@@ -465,6 +487,9 @@ class _TicketDetailState extends State<_TicketDetail> {
   @override
   Widget build(BuildContext context) {
     final t = widget.ticket;
+    final sla = DateTime.tryParse(t['slaDeadline']?.toString() ?? '')?.toLocal().toString().substring(0, 16);
+    final description = t['description']?.toString() ?? '';
+    final agentNotes = t['agentNotes']?.toString() ?? '';
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -472,7 +497,7 @@ class _TicketDetailState extends State<_TicketDetail> {
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(t['id']?.toString() ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
-            Text('Booking: ${t['bookingId'] ?? 'N/A'} · SLA: ${t['slaHoursRemaining'] ?? '-'}h remaining', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+            Text('Booking: ${t['bookingId'] ?? 'N/A'} · Customer: ${t['customerId'] ?? '-'} · SLA due: ${sla ?? '-'}', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
           ])),
           Row(children: [
             OutlinedButton.icon(
@@ -504,6 +529,14 @@ class _TicketDetailState extends State<_TicketDetail> {
         const SizedBox(height: 4),
         Text('Category: ${t['category'] ?? '-'} · Status: ${t['status'] ?? '-'} · Priority: ${t['priority'] ?? '-'}',
           style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+        if (description.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          // Long complaints scroll, so the notes and buttons stay on screen
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 140),
+            child: SingleChildScrollView(child: SelectableText(description, style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 13))),
+          ),
+        ],
         const SizedBox(height: 16),
 
         // Canned replies
@@ -515,7 +548,7 @@ class _TicketDetailState extends State<_TicketDetail> {
               hint: const Text('Select…', style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
               dropdownColor: const Color(0xFF1E293B),
               items: _cannedReplies!.map((r) => DropdownMenuItem(
-                value: r['body']?.toString() ?? '',
+                value: r['content']?.toString() ?? '',
                 child: Text(r['title']?.toString() ?? '', style: const TextStyle(color: Colors.white, fontSize: 12), overflow: TextOverflow.ellipsis),
               )).toList(),
               onChanged: (val) { if (val != null) _noteCtrl.text = val; },
@@ -528,16 +561,12 @@ class _TicketDetailState extends State<_TicketDetail> {
         const Text('Internal Notes', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
         const SizedBox(height: 8),
         Expanded(child: ListView(children: [
-          ...((t['internalNotes'] as List? ?? []).map((n) => Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: const Color(0xFF111827), borderRadius: BorderRadius.circular(8)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${n['author'] ?? 'Admin'} · ${n['timestamp'] ?? ''}', style: const TextStyle(color: Color(0xFF6B7280), fontSize: 11)),
-              const SizedBox(height: 4),
-              Text(n['content']?.toString() ?? '', style: const TextStyle(color: Colors.white, fontSize: 13)),
-            ]),
-          ))),
+          if (agentNotes.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: const Color(0xFF111827), borderRadius: BorderRadius.circular(8)),
+              child: Text(agentNotes, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            ),
         ])),
 
         // Add note input
@@ -610,7 +639,7 @@ class _CannedRepliesTabState extends State<_CannedRepliesTab> {
   Future<void> _create() async {
     final titleCtrl = TextEditingController();
     final bodyCtrl = TextEditingController();
-    final catCtrl = TextEditingController();
+    var category = 'GENERAL';
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -618,15 +647,23 @@ class _CannedRepliesTabState extends State<_CannedRepliesTab> {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder())),
           const SizedBox(height: 8),
-          TextField(controller: catCtrl, decoration: const InputDecoration(labelText: 'Category', border: OutlineInputBorder())),
+          DropdownButtonFormField<String>(
+            key: const Key('canned_category'),
+            initialValue: category,
+            decoration: const InputDecoration(labelText: 'Category', border: OutlineInputBorder()),
+            items: const ['GENERAL', 'BILLING', 'DELAY', 'SAFETY', 'TECHNICAL']
+                .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                .toList(),
+            onChanged: (v) => category = v ?? category,
+          ),
           const SizedBox(height: 8),
-          TextField(controller: bodyCtrl, decoration: const InputDecoration(labelText: 'Body', border: OutlineInputBorder()), maxLines: 4),
+          TextField(controller: bodyCtrl, decoration: const InputDecoration(labelText: 'Reply text (at least 5 characters)', border: OutlineInputBorder()), maxLines: 4),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           ElevatedButton(
             onPressed: () {
-              if (titleCtrl.text.trim().isEmpty || bodyCtrl.text.trim().isEmpty) return;
+              if (titleCtrl.text.trim().length < 2 || bodyCtrl.text.trim().length < 5) return;
               Navigator.pop(ctx, true);
             },
             child: const Text('Create'),
@@ -636,7 +673,7 @@ class _CannedRepliesTabState extends State<_CannedRepliesTab> {
     );
     if (ok != true || !mounted) return;
     try {
-      await _repo.createCannedReply({'title': titleCtrl.text.trim(), 'category': catCtrl.text.trim(), 'body': bodyCtrl.text.trim()});
+      await _repo.createCannedReply({'title': titleCtrl.text.trim(), 'category': category, 'content': bodyCtrl.text.trim()});
       _load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Canned reply created')));
     } catch (e) {
@@ -670,7 +707,7 @@ class _CannedRepliesTabState extends State<_CannedRepliesTab> {
                   return ListTile(
                     leading: const Icon(Icons.chat_bubble_outline, color: Color(0xFF60A5FA)),
                     title: Text(r['title']?.toString() ?? '', style: const TextStyle(color: Colors.white)),
-                    subtitle: Text('${r['category'] ?? ''} · ${(r['body']?.toString() ?? '').substring(0, (r['body']?.toString() ?? '').length.clamp(0, 60))}…',
+                    subtitle: Text('${r['category'] ?? ''} · ${(r['content']?.toString() ?? '').substring(0, (r['content']?.toString() ?? '').length.clamp(0, 60))}…',
                       style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                     trailing: const Icon(Icons.chevron_right, color: Color(0xFF6B7280)),
                     onTap: () {},
