@@ -1,0 +1,48 @@
+id,file,line,claim,status,source_url,date_seen,note
+PL-01,PAYMENTS_READINESS.md,10-11,online_payments_enabled defaults ON; payment_youpi_enabled defaults OFF,VERIFIED,repo: backend/src/controllers/admin.controller.ts:3378-3379,2026-12-24,Claim right; cited line numbers are stale
+PL-02,PAYMENTS_READINESS.md,23,"Razorpay proprietorship: any 1 of GST, Shop Act, Udyam, Trade License",WRONG,https://razorpay.com/docs/payments/business-types-kyc-documents.md,2026-12-24,"Page: upload 2 of Udyam, GST, Shop and Establishment, IEC, postpaid mobile bill. Trade License not listed. Owner PAN, address proof, bank account and IFSC also needed"
+PL-03,PAYMENTS_READINESS.md,23,Route needs over Rs 40 lakh domestic or Rs 5 lakh export turnover,VERIFIED,https://razorpay.com/docs/payments/route/faqs.md,2026-12-24,FY25 or FY26; a payer-payee transparency condition also applies
+PL-04,PAYMENTS_READINESS.md,23,Pvt Ltd / LLP document list,UNVERIFIED,,,Not checked
+PL-05,PAYMENTS_READINESS.md,24,Cashfree Easy Split about 0.2%-0.25% per order plus collection charges,VERIFIED,https://www.cashfree.com/easy-split/split-payment-gateway/,2026-12-24,Confirm with sales before relying on it
+PL-06,PAYMENTS_READINESS.md,25,PayU split settlement documents,UNVERIFIED,https://docs.payu.in/docs/split-settlements-introduction,2026-12-24,Cited URL returned 404
+PL-07,PAYMENTS_READINESS.md,26,"YouPI onboarding, limits, legal status",UNVERIFIED,,,Already marked so
+PL-08,PAYMENTS_READINESS.md,33,GST 9(5): platform pays GST on housekeeping such as plumbing and carpentering,VERIFIED,https://gstcouncil.gov.in/sites/default/files/2024-02/17-eco_notification-cgst.pdf,2026-12-24,"Except where the worker is liable to register. Copy as amended to 1 Jan 2019 with no legal force; later amendments not checked. Electrical, AC, appliance: ask CA"
+PL-09,PAYMENTS_READINESS.md,34,Section 52 TCS is 0.5% (0.25 CGST + 0.25 SGST),VERIFIED,https://gstcouncil.gov.in/sites/default/files/2024-09/central-tax-15-2024-11072024.pdf,2026-12-24,Notification 15/2024 of 10 Jul 2024 shows the 0.25% central half; state half not read separately
+PL-10,PAYMENTS_READINESS.md,34,GSTR-8 due by the 10th,UNVERIFIED,,,No official page read
+PL-11,PAYMENTS_READINESS.md,35,"Section 194-O TDS 0.1%, Rs 5 lakh individual/HUF exemption",UNVERIFIED,https://www.incometaxindia.gov.in/w/section-393-6,2026-12-24,Official page refused (403). Likely OUTDATED: a non-official page (https://blog.tdsman.com/2026/11/tds-on-e-commerce-transactions-section-3931-194o/) says it is now section 393(1) of the Income-tax Act 2025 from 1 Apr 2026. CA to confirm
+PL-12,PAYMENTS_READINESS.md,44,Live key prefix literal,VERIFIED,repo,2026-12-24,Replaced with <razorpay-live-key> in this branch
+PL-13,LOGIN_FALLBACK_OPTIONS.md,9,"Truecaller, step-up and QR flags OFF by default; phone OTP always on",UNVERIFIED,repo: docs/LOGIN_ARCHITECTURE.md,,Flag defaults not re-read
+PL-14,LOGIN_FALLBACK_OPTIONS.md,10,Production accepts MSG91 or a custom SMS gateway,WRONG,repo: backend/src/utils/production-guard.ts:92-107,2026-12-24,The gateway adapter is allowed only on staging; production needs msg91
+PL-15,LOGIN_FALLBACK_OPTIONS.md,18,All commercial OTP SMS in India need DLT registration (TCCCPR 2018),UNVERIFIED,,,Cited URLs are operator home pages; none loaded
+PL-16,LOGIN_FALLBACK_OPTIONS.md,20,"DLT principal entity fee Rs 5,000 + GST = Rs 5,900",UNVERIFIED,https://trueconnect.jio.com/,2026-12-24,Page showed no fee; Airtel portal had a certificate error. Repeated in ROADMAP and UNIT_ECONOMICS_TEMPLATE
+PL-17,LOGIN_FALLBACK_OPTIONS.md,21-23,"DLT documents, telemarketer binding, 6-letter header, template variable",UNVERIFIED,,,No official page read
+PL-18,LOGIN_FALLBACK_OPTIONS.md,30,MSG91 OTP Rs 0.18-0.25 per SMS before GST,VERIFIED,https://msg91.com/in/pricing/otp,2026-12-24,Volume slabs. The SMS page goes lower (0.16)
+PL-19,LOGIN_FALLBACK_OPTIONS.md,32,WhatsApp authentication OTP Rs 0.115 per message in India,UNVERIFIED,https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing.md,2026-12-24,Rate is in downloadable files not read; only third-party pages show 0.115. Page also says move billing to INR by 31 Dec 2026
+PL-20,LOGIN_FALLBACK_OPTIONS.md,32,WhatsApp OTP needs no DLT,UNVERIFIED,,,No official page read
+PL-21,LEGAL_COMPLIANCE_CHECKLIST.md,12,Gumasta registration is accepted business proof for Razorpay,VERIFIED,https://razorpay.com/docs/payments/business-types-kyc-documents.md,2026-12-24,As Shop and Establishment; one of the 2 required. DLT acceptance UNVERIFIED
+PL-22,LEGAL_COMPLIANCE_CHECKLIST.md,15,DPDP: Rules notified 14 Nov 2025 with 18-month phased compliance,VERIFIED,https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251117695301.pdf,2026-12-24,Doc omits this: most duties apply from about May 2027 (exact date: check the gazette)
+PL-23,LEGAL_COMPLIANCE_CHECKLIST.md,15,Breaches must be notified to the Board and to affected people,VERIFIED,https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251117695301.pdf,2026-12-24,Penalty up to Rs 200 crore for not notifying
+PL-24,LEGAL_COMPLIANCE_CHECKLIST.md,15,"Consent notice, erasure, grievance/DPO contact duties",UNVERIFIED,https://www.meity.gov.in,2026-12-24,Cited URL is a home page
+PL-25,LEGAL_COMPLIANCE_CHECKLIST.md,19,"E-commerce Rules: acknowledge in 48 hours, resolve in 30 days",UNVERIFIED,https://consumeraffairs.nic.in/sites/default/files/E%20commerce%20rules.pdf,2026-12-24,Official page timed out. Non-official https://nyaaya.org/legal-explainer/consumer-complaints-against-e-commerce-platforms/ says 48 hours and ONE MONTH (not 30 days)
+PL-26,LEGAL_COMPLIANCE_CHECKLIST.md,17-18,"Police verification, Aadhaar masking format, insurance, MP fees and lead times",UNVERIFIED,,,Already marked so or not checked
+PL-27,PLAY_PRODUCTION_PLAN.md,11,"New personal accounts: closed test with 12 testers opted in 14 days, per app",VERIFIED,https://support.google.com/googleplay/android-developer/answer/14151465,2026-12-24,Accounts created after 13 Nov 2023
+PL-28,PLAY_PRODUCTION_PLAN.md,11,Dropping below 12 resets or stalls the counter,UNVERIFIED,https://support.google.com/googleplay/android-developer/answer/14151465,2026-12-24,Page says continuously opted in; reset behaviour not stated
+PL-29,PLAY_PRODUCTION_PLAN.md,12,Organisation accounts are exempt,VERIFIED,https://support.google.com/googleplay/android-developer/answer/14151465,2026-12-24,By scope: the page states the rule for personal accounts only
+PL-30,PLAY_PRODUCTION_PLAN.md,13,"US$25 one-time fee, no prepaid cards, government ID",VERIFIED,https://support.google.com/googleplay/android-developer/answer/6112435,2026-12-24,ID may be required; minimum age 18
+PL-31,PLAY_PRODUCTION_PLAN.md,22,Closed test first review: hours to 7+ days,UNVERIFIED,https://support.google.com/googleplay/android-developer/answer/9859152,2026-12-24,Not on page
+PL-32,PLAY_PRODUCTION_PLAN.md,24,Production access review usually 7 days or less,VERIFIED,https://support.google.com/googleplay/android-developer/answer/14151465,2026-12-24,
+PL-33,PLAY_PRODUCTION_PLAN.md,22,Foreground service video of 60 seconds or less,UNVERIFIED,,,Not checked
+PL-34,PLAY_PRODUCTION_PLAN.md,26-28,Staged rollout 10% -> 50% -> 100% for the first public release (17-31 Mar),WRONG,https://support.google.com/googleplay/android-developer/answer/6346149,2026-12-24,"Staged rollouts are for updates only, not first publication. A first release goes to all chosen countries at once; limit by inviting fewer people or using service pincodes"
+PL-35,PUBLIC_LAUNCH_ROADMAP.md,16,Phase P5 staged rollout to launch,WRONG,https://support.google.com/googleplay/android-developer/answer/6346149,2026-12-24,Same error
+PL-36,PUBLIC_LAUNCH_ROADMAP.md,14-15,Closed test 01 Feb-01 Mar (Play plan says 15 Feb-01 Mar),UNVERIFIED,repo,,"The two plans disagree; dates are targets, not facts"
+PL-37,PUBLIC_LAUNCH_ROADMAP.md,24-30,Readiness percentages (about 32%),UNVERIFIED,,,Arithmetic adds up; the percentages are unsupported estimates. Do not quote them
+PL-38,PUBLIC_LAUNCH_ROADMAP.md,11,Lead times of 1-3 weeks per phase,UNVERIFIED,,,Estimates
+PL-39,SUPPLY_AND_OPS_PLAN.md,7,"Pilot pincodes 474001-006, 009, 011",VERIFIED,repo: backend/prisma/pilot_config.json,2026-12-24,
+PL-40,SUPPLY_AND_OPS_PLAN.md,11-15,Worker targets and ops calendar,UNVERIFIED,,,"Plans, not facts"
+PL-41,SUPPLY_AND_OPS_PLAN.md,23,"Cash-in-hand hold at Rs 5,000",VERIFIED,repo: backend/prisma/pilot_config.json,2026-12-24,500000 paise
+PL-42,SUPPLY_AND_OPS_PLAN.md,24,No money penalty for worker no-show; 7 days off on the second,UNVERIFIED,repo: docs/pilot-ops/PILOT_POLICIES.md,,Policy proposal; code enforcement not checked
+PL-43,UNIT_ECONOMICS.md,12,Travel credit Rs 49.60 on every job; 20% commission,VERIFIED,repo: backend/src/services/worker-earnings.service.ts:12-21,2026-12-24,Applies when a per-km allowance is set
+PL-44,UNIT_ECONOMICS.md,20,Rs 199 job: 39.80 commission minus 49.60 = -9.80,VERIFIED,repo: backend/prisma/pilot_config.json,2026-12-24,Arithmetic right; cheapest service is Rs 199
+PL-45,UNIT_ECONOMICS.md,9-10,18% GST added before coupon; 0% recommended if unregistered,UNVERIFIED,,,Tax treatment: ask CA (see 9(5))
+PL-46,UNIT_ECONOMICS_TEMPLATE.csv,14,Fake example net contribution 5.17,WRONG,repo,2026-12-24,Its own inputs (109.80 - 49.60 - 25 - SMS - 10 - 20) give about 4.5
+PL-47,PILOT_DATA_TO_COLLECT.md,11-19,Go/no-go thresholds,UNVERIFIED,repo: docs/GWALIOR_LAUNCH_PLAN.md,,Proposals for the founder to confirm

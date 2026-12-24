@@ -170,3 +170,75 @@ support. Ordered by risk, highest first.
 ## W-18. Low-price jobs lose money (PJ-14)
 
 - Founder decision only: `PILOT_POLICIES.md` P9 (GST, ask the CA), P10 and P11. Support does nothing different.
+
+---
+
+## v4 additions (main @ `ae398c6`, from the scenario trace)
+
+Ye steps tab tak follow karein jab tak fix merge na ho. Follow these until the fix is merged.
+
+**Earlier items changed:**
+- **W-06, W-12:** fixed on main (#63). No action.
+- **W-08:** also call the OLD and NEW worker after every admin reassign.
+- **W-10:** the Dispatch board hides a worker who has any other job (C-T06). If the name is missing, do not force it: call another worker.
+- **W-11:** Bookings Center **Confirm Reassign** and **Reschedule** bhi mat dabaiye.
+
+### W-19. Unclaimed booking (C-T07, C-T08, C-T05)
+1. Har **15 minute** (working hours): Admin → **Dispatch board** → **Refresh** button → **Unassigned** column.
+2. Koi booking 15 min se zyada Unassigned hai? Matching worker ko phone karein. Haan bole to board par **Assign**.
+3. Worker ko bolein: "Jobs tab neeche kheench kar refresh kijiye." Confirm karein ki job dikh raha hai.
+4. 30 min tak koi na mile: customer ko phone: "Abhi professional available nahi hai. Kya hum [naya time] rakhein?"
+5. Sheet mein likhein: booking ref, time, kisko call kiya.
+
+### W-20. Change or remove a worker; reschedule (C-T01 to C-T04, B-T05)
+1. Sirf **Dispatch board** se worker badlein. Pehle purane worker ko phone.
+2. **Unassign**, Bookings Center **Reassign** aur **Reschedule** button use na karein.
+3. Assign ke baad teeno ko phone: naya worker, purana worker ("wahan mat jaiye"), customer.
+4. Time badalna ho: customer apne app se reschedule kare. Phir worker ko phone.
+
+### W-21. Complaints and replies (B-T01, B-T02, B-T03, D-22, D-19, B-02)
+1. Complaint dikhe to customer/worker ko **phone** karke poori baat poochhein (screen par text nahi dikhta).
+2. App mein "Note added" par bharosa na karein. Note apni sheet mein likhein.
+3. Reply phone ya WhatsApp se dein. Resolve karne ke baad status check karein.
+4. Din mein 2 baar **Disputes and Incidents** aur **Support Inbox** dono kholein.
+5. Worker ko bolein: app report mein customer ke baare mein private baat na likhein, phone karein.
+
+### W-22. Money screens (cash-only pilot)
+- **Mat dabaiye:** Verify with Gateway, Mark Paid, price adjust, bonus/penalty, wallet adjust, Approvals approve, refund buttons, commission and limit settings.
+- Paisa dena/lena ho: sheet mein likhein, founder approve kare, company UPI se dein, UTR likhein.
+- If anyone pressed one of these: note booking ref and time; stop and ask engineering.
+
+### W-23. KYC (D-12)
+- Approve se pehle worker ka ID **saamne** dekhein (in person). Aadhaar ki copy save na karein.
+
+### W-24. Safety, SOS, fraud tabs (SOS-01, D-14, D-15, D-16, D-17, D-23)
+- Emergency: **112** pehle, phir phone. App ka SOS kisi ko alert nahi karta.
+- SOS / fraud / review tab ka koi record bina phone confirm kiye sach na maanein (sample ho sakta hai).
+
+### W-25. Admin settings (D-01, D-02, D-18, D-24, D-30, D-32, A-07)
+- Pilot mein catalog, price, feature flags, app-control, auto-dispatch settings na badlein.
+- Bookings band karna ho to `scripts\ops\kill_switch.ps1` use karein.
+
+### W-26. Job photo upload (A-T02)
+- Day 1 se pehle har worker phone par ek test job poora karein (photo ke saath).
+- Live mein upload fail ho: achhe network par dobara. Phir bhi fail: booking ref note karein, stop and ask engineering.
+
+### W-27. Account deletion (PV-01, PV-02, PV-06, PV-07, SR-26)
+- Deletion request aaye to app button ke bajaye likh lein aur engineering se karwayein. User ko bolein: "7 din mein ho jayega" (founder confirm kare).
+
+### W-28. Onboarding and founder actions
+- Ops ke saamne onboarding: age 18+, location tracking batayein, paper par consent sign, PAN/certificate/address check.
+- Day 0: admin 2-step (TOTP) on; payout account badalne ki request phone se verify; legal drafts poore karein.
+
+### W-29. Stale screen or unclear OTP (A-T01, A-10)
+- Customer: "App band karke dobara kholiye."
+- OTP/PIN na chale: ops customer aur worker dono se phone par code confirm karein.
+
+### W-30. Blank or offline worker screens
+- Blank/zero dikhe to net check karke pull-to-refresh. Earnings ya job par shak ho to office ko phone; screen par bharosa na karein.
+
+### W-31. Cancel shows an error (N-06)
+- Dobara cancel karne se pehle Admin mein booking status dekhein. CANCELLED hai to kaam ho gaya.
+
+### W-32. After the go/no-go script (R5)
+- `go_nogo` pass hone ke baad bhi admin web par ek baar haath se login karke dekhein.
