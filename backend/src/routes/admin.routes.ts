@@ -1665,12 +1665,16 @@ export async function adminRoutes(fastify: FastifyInstance) {
         try {
           if (!bookingId || newTotalPaise === undefined) throw new Error('NO_BOOKING_OR_PRICE');
           if (await isCashConfirmed(prisma, bookingId)) throw new Error('CASH_ALREADY_CONFIRMED');
-          const changed = await prisma.booking.updateMany({
-            where: { id: bookingId, totalPaise: BigInt(payload.oldTotalPaise ?? -1) },
-            data: { totalPaise: BigInt(newTotalPaise) }
+          // One transaction: the new price is never saved without the UPI money owed back
+          await prisma.$transaction(async (tx: any) => {
+            const changed = await tx.booking.updateMany({
+              where: { id: bookingId, totalPaise: BigInt(payload.oldTotalPaise ?? -1) },
+              data: { totalPaise: BigInt(newTotalPaise) }
+            });
+            if (changed.count !== 1) throw new Error('PRICE_CHANGED_SINCE_REQUEST');
+            const sameTx = { cashRefund: tx.cashRefund, $transaction: (work: any) => work(tx) };
+            await oweUpiAfterOverride(sameTx, bookingId, BigInt(newTotalPaise), `Price lowered after UPI payment: ${payload.reason || 'approved change'}`, currentUserId ?? null);
           });
-          if (changed.count !== 1) throw new Error('PRICE_CHANGED_SINCE_REQUEST');
-          await oweUpiAfterOverride(prisma, bookingId, BigInt(newTotalPaise), `Price lowered after UPI payment: ${payload.reason || 'approved change'}`, currentUserId ?? null);
           executed = true;
           executionDetails = { action: 'PRICE_ADJUSTMENT_EXECUTED', newTotalPaise };
         } catch (err: any) {

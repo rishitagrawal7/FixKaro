@@ -192,6 +192,18 @@ describe('contracts 1', () => {
     expect(owed._sum.amountPaise).toBe(8000000n);
   });
 
+  it('price adjustment: if the UPI money cannot be listed, the price is not changed either', async () => {
+    const bookingId = await makeBooking();
+    await prisma.payment.create({ data: { bookingId, amountPaise: 9000000n, status: 'CAPTURED', gateway: 'RAZORPAY', gatewayOrderId: `youpi_c1_${tag}_${seq++}` } });
+    const id = requested(await askNewTotal(bookingId));
+    const youpi = await import('../src/services/youpi.service.js');
+    const spy = vi.spyOn(youpi, 'oweUpiAfterOverride').mockRejectedValueOnce(new Error('db down'));
+    const res = await approve(id);
+    spy.mockRestore();
+    expect(res.json().data).toMatchObject({ status: 'APPROVED_PENDING', executed: false });
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } })).totalPaise).toBe(9000000n);
+  });
+
   it('bulk price: an approval no longer matching the amount shown changes nothing', async () => {
     const ids = [await makeService(100000n), await makeService(200000n)];
     const id = requested(await call('POST', '/api/v1/admin/services/bulk-price', admin, { serviceIds: ids, percent: 30, direction: 'INCREASE', reason: 'c1 bulk' }));
