@@ -7,6 +7,10 @@ import { registerYoupiAdminRoutes } from '../controllers/youpi-admin.controller.
 import crypto from 'node:crypto';
 import { isCashConfirmed } from '../services/worker-balance.service.js';
 import { notifyAssignedWorker } from '../services/worker-notify.service.js';
+import { wasReopened } from '../services/booking-admin-guard.service.js';
+
+const WAITING_PAYMENT = ['CREATED', 'AUTHORIZED'];
+const paymentStateChanged = { success: false, error: { code: 'INVALID_PAYMENT_STATE', message: 'Only a payment that is still waiting can be changed here.' } };
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
 import { adminConfirmYoupiPaymentHandler } from '../controllers/youpi.controller.js';
 import { registerAnalyticsRoutes } from '../controllers/analytics.controller.js';
@@ -314,8 +318,11 @@ export async function adminRoutes(fastify: FastifyInstance) {
       return;
     }
 
-    const rawPath = (request.url || '').split('?')[0].toLowerCase();
+    // The matched route, so percent-encoding cannot slip past a prefix rule
+    const rawPath = ((request as any).routeOptions?.url || request.url || '').split('?')[0].toLowerCase();
     const path = rawPath.replace(/\/+$/, '') || '/';
+    // Public addresses are named literally, so they are matched against what was asked for
+    const asked = (request.url || '').split('?')[0].toLowerCase().replace(/\/+$/, '') || '/';
 
     // 1. Postponed Modules 404 Guard (when ADVANCED_MODULES is false)
     const isAdvancedModules = Boolean(getEnv().ADVANCED_MODULES);
@@ -334,19 +341,19 @@ export async function adminRoutes(fastify: FastifyInstance) {
     }
 
 // 2. Allow public endpoints without auth
-    if (path === '/api/v1/admin/auth/login' ||
-        path === '/api/v1/config/flags' ||
-        path === '/api/v1/services' ||
-        path === '/api/v1/services/categories' ||
-        path === '/api/v1/pricing/quote' ||
-        path === '/api/v1/banners' ||
-        path === '/api/v1/banners/customer_app' ||
-        path === '/api/v1/banners/customer_web' ||
-        path === '/api/v1/banners/worker_app' ||
-        path === '/api/v1/app-config/customer_app' ||
-        path === '/api/v1/app-config/customer_web' ||
-        path === '/api/v1/app-config/worker_app' ||
-        path.startsWith('/api/v1/public/')) {
+    if (asked === '/api/v1/admin/auth/login' ||
+        asked === '/api/v1/config/flags' ||
+        asked === '/api/v1/services' ||
+        asked === '/api/v1/services/categories' ||
+        asked === '/api/v1/pricing/quote' ||
+        asked === '/api/v1/banners' ||
+        asked === '/api/v1/banners/customer_app' ||
+        asked === '/api/v1/banners/customer_web' ||
+        asked === '/api/v1/banners/worker_app' ||
+        asked === '/api/v1/app-config/customer_app' ||
+        asked === '/api/v1/app-config/customer_web' ||
+        asked === '/api/v1/app-config/worker_app' ||
+        asked.startsWith('/api/v1/public/')) {
       return;
     }
 
@@ -966,6 +973,9 @@ export async function adminRoutes(fastify: FastifyInstance) {
   });
 
   fastify.patch('/api/v1/admin/settings', { preHandler: [requireAuth, requireRole('ADMIN')] }, async (request: any, reply: any) => {
+    if (!(await checkIsSuperAdmin(request.user, (fastify as any).prisma || request.server?.prisma || request.prisma))) {
+      return reply.status(403).send({ success: false, error: { code: 'SUPER_ADMIN_REQUIRED', message: 'Only Super Admin can modify system settings.', requestId: request.id } });
+    }
     const body = request.body || {};
     if (body.finance && typeof body.finance.platformCommissionPercent === 'number') {
       const comm = body.finance.platformCommissionPercent;
@@ -4662,12 +4672,16 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
     let newState: any = { ...oldState };
 
     if (action === 'CANCEL') {
+      if (booking.status === 'COMPLETED') {
+        return reply.status(409).send({ success: false, error: { code: 'TERMINAL_STATE', message: 'A completed booking cannot be cancelled. Refund it instead.' } });
+      }
+      const reopened = await wasReopened(prisma, bookingId);
       await prisma.booking.update({
         where: { id: bookingId },
         data: { status: 'CANCELLED', cancellationReason: reason }
       });
       // UPI money cannot go back through a gateway, so the override must leave it on the refunds list
-      await oweUpiAfterOverride(prisma, bookingId, 0n, `Booking cancelled by override: ${reason}`, request.user?.userId ?? null);
+      if (!reopened) await oweUpiAfterOverride(prisma, bookingId, 0n, `Booking cancelled by override: ${reason}`, request.user?.userId ?? null);
       newState.status = 'CANCELLED';
     } else if (action === 'REASSIGN_WORKER') {
       const newWorkerId = payload?.workerId;
@@ -4804,8 +4818,9 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
         });
       }
       if (booking.payments?.[0]) {
+        if (!WAITING_PAYMENT.includes(booking.payments[0].status)) return reply.status(409).send(paymentStateChanged);
         await prisma.payment.update({
-          where: { id: booking.payments[0].id },
+          where: { id: booking.payments[0].id, status: booking.payments[0].status },
           data: { status: 'CAPTURED' }
         });
         // The worker no longer owes cash for this job
@@ -4829,8 +4844,9 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
         });
       }
       if (booking.payments?.[0]) {
+        if (!WAITING_PAYMENT.includes(booking.payments[0].status)) return reply.status(409).send(paymentStateChanged);
         await prisma.payment.update({
-          where: { id: booking.payments[0].id },
+          where: { id: booking.payments[0].id, status: booking.payments[0].status },
           data: { status: 'FAILED' }
         });
       }

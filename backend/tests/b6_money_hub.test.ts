@@ -1,3 +1,5 @@
+// Payout batches are off in the pilot; these tests cover them switched on
+process.env.PAYOUT_BATCHES_ENABLED = 'true';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
@@ -581,32 +583,22 @@ describe('Batch 6: Money Hub & Financial Operations', () => {
 
   // ================================================================
   describe('4. Payout Batches (Maker-Checker, UTR unique, no negative)', () => {
-    it('POST /payout-batches/create rejects negative amounts', async () => {
+    it('POST /payout-batches/create refuses typed amounts', async () => {
       const res = await app.inject({
         method: 'POST', url: '/api/v1/admin/money-hub/payout-batches/create',
         headers: { authorization: `Bearer ${financeToken}` },
-        payload: { items: [{ workerId: '00000000-0000-4000-a000-000000000001', workerName: 'Test', amountPaise: -100 }], reason: 'Should fail negative payout' },
+        payload: { items: [{ workerId: '00000000-0000-4000-a000-000000000001', workerName: 'Test', amountPaise: 100 }], reason: 'Typed amounts are not accepted' },
       });
       expect(res.statusCode).toBe(400);
-      expect(res.json().error.code).toBe('NEGATIVE_PAYOUT');
-    });
+      expect(res.json().error.code).toBe('MANUAL_BATCH_REMOVED');
 
-    it('POST /payout-batches/create creates cycle batch in integer paise', async () => {
-      const res = await app.inject({
-        method: 'POST', url: '/api/v1/admin/money-hub/payout-batches/create',
-        headers: { authorization: `Bearer ${financeToken}` },
-        payload: {
-          items: [
-            { workerId: '00000000-0000-4000-a000-000000000001', workerName: 'Vikram Singh', amountPaise: 450000, bankAccount: '98765432101', ifscCode: 'HDFC0001234' },
-            { workerId: '00000000-0000-4000-a000-000000000002', workerName: 'Amit Verma', amountPaise: 320000, bankAccount: '12345678901', ifscCode: 'SBIN0004321' },
-          ],
-          reason: 'Weekly partner payout cycle for completed bookings',
-        },
-      });
-      expect(res.statusCode).toBe(201);
-      expect(res.json().data.totalAmountPaise).toBe(770000);
-      expect(res.json().data.workerCount).toBe(2);
-      testBatchId = res.json().data.id;
+      // The batch the steps below approve and pay
+      testBatchId = 'batch_seeded';
+      mockBatches.set(testBatchId, { id: testBatchId, batchNumber: 'PB-SEEDED', totalAmountPaise: 770000, workerCount: 2, status: 'PENDING_APPROVAL', requesterId: '00000000-0000-4000-a000-000000000001', requesterName: 'Finance', createdAt: new Date(), updatedAt: new Date() } as any);
+      mockBatchItems.set(testBatchId, [
+        { id: 'bitem_s1', batchId: testBatchId, workerId: '00000000-0000-4000-a000-000000000001', workerName: 'Vikram Singh', amountPaise: 450000, bankAccount: '98765432101', ifscCode: 'HDFC0001234', status: 'PENDING' },
+        { id: 'bitem_s2', batchId: testBatchId, workerId: '00000000-0000-4000-a000-000000000002', workerName: 'Amit Verma', amountPaise: 320000, bankAccount: '12345678901', ifscCode: 'SBIN0004321', status: 'PENDING' },
+      ] as any);
     });
 
     it('GET /payout-batches returns list of payout cycles', async () => {

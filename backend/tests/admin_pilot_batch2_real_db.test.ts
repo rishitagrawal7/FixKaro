@@ -1,3 +1,5 @@
+// Payout batches are off in the pilot; these tests cover them switched on
+process.env.PAYOUT_BATCHES_ENABLED = 'true';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { buildApp } from '../src/app.js';

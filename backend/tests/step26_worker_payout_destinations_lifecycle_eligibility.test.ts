@@ -218,7 +218,7 @@ describe("Phase 8 — Worker Payout Destination Management, Lifecycle & Eligibil
       method: "PATCH",
       url: `/api/v1/worker/payouts/${createdPayoutId}/status`,
       headers: { authorization: `Bearer ${adminToken}` },
-      payload: { status: "PAID" }
+      payload: { status: "PAID", providerReference: "UTR-STEP26-1" }
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().data.status).toBe("PAID");
