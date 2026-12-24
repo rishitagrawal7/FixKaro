@@ -2,9 +2,11 @@ import { BookingStatus, PrismaClient } from '@prisma/client';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { reverseCouponForBooking } from '../controllers/coupon.controller.js';
 import { dispatchBookingToCandidate, isUnacceptedOffer, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
+import { retryPendingFileDeletions } from '../services/account-erasure.service.js';
 
 export const UNPAID_EXPIRY_LOCK_ID = 1001n;
 export const ASSIGNMENT_TIMEOUT_LOCK_ID = 1002n;
+export const ERASURE_FILES_LOCK_ID = 1003n;
 
 export interface AdvisoryLockResult<T> {
   acquired: boolean;
@@ -188,7 +190,19 @@ export function startScheduledJobs(
     }
   };
 
-  const timer = setInterval(runCycle, intervalMs);
+  const retryErasedFiles = async () => {
+    try {
+      const files = await runWithAdvisoryLock(prisma, ERASURE_FILES_LOCK_ID, () => retryPendingFileDeletions(prisma), { timeoutMs: 120000 });
+      if (files.result?.filesLeft) logger?.warn({ msg: 'Files of deleted accounts are still waiting for storage', ...files.result });
+    } catch (err) {
+      logger?.warn({ msg: 'Deleted-account file cleanup failed', err });
+    }
+  };
+
+  const timer = setInterval(async () => {
+    await runCycle();
+    await retryErasedFiles();
+  }, intervalMs);
   timer.unref();
   return () => clearInterval(timer);
 }

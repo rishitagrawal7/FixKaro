@@ -249,7 +249,9 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
                             final isMe = m['senderRole'] == 'WORKER' || m['senderId'] == _repository.profileNotifier.value.id;
                             final text = m['messageText'] ?? m['content'] ?? '';
                             final attachmentUrl = m['attachmentUrl'] as String?;
-                            final time = m['createdAt'] != null ? m['createdAt'].toString().split('T').last.substring(0, 5) : '';
+                            // The server sends UTC; show the phone's time (B-13)
+                            final sentAt = DateTime.tryParse(m['createdAt']?.toString() ?? '')?.toLocal();
+                            final time = sentAt?.toIso8601String().substring(11, 16) ?? '';
 
                             return Align(
                               alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,

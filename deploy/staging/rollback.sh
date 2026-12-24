@@ -83,7 +83,16 @@ if [ "${MODE}" = image ]; then
   [ -n "${CURRENT_IMAGE}" ] || CURRENT_IMAGE="$(docker image inspect -f '{{.Id}}' "${IMAGE}")"
   CADDY_CHANGED=false
   git -C "${APP_DIR}" diff --quiet "${TARGET}" "${CURRENT}" -- deploy/staging/Caddyfile deploy/staging/sms-stub.mjs || CADDY_CHANGED=true
-  docker tag "${CURRENT_IMAGE}" "fixkaro-backend:rollback-${CURRENT:0:12}"   # so this can be undone too
+  # So this can be undone too. But after a failed rollback the checkout and the running container disagree: never write
+  # an unproven image over a saved one (a retry would then "roll back" to the very version it is leaving)
+  CURRENT_TAG="fixkaro-backend:rollback-${CURRENT:0:12}"
+  if [ "${TARGET}" != "${CURRENT}" ] && { ! docker image inspect "${CURRENT_TAG}" >/dev/null 2>&1 \
+     || { grep -qxF "COMMIT=${CURRENT}" "${STATE_DIR}/running.env" 2>/dev/null \
+          && grep -qxF "IMAGE=${CURRENT_IMAGE}" "${STATE_DIR}/running.env"; }; }; then
+    docker tag "${CURRENT_IMAGE}" "${CURRENT_TAG}"
+  else
+    warn "not saving the running image as ${CURRENT_TAG}: it is not proven to be that commit"
+  fi
   git_pub -C "${APP_DIR}" checkout --quiet --detach "${TARGET}"
   if docker image inspect "${TAG}" >/dev/null 2>&1; then
     docker tag "${TAG}" "${IMAGE}"; ok "using saved image ${TAG}"
@@ -96,12 +105,13 @@ if [ "${MODE}" = image ]; then
   if [ "${CADDY_CHANGED}" = true ]; then
     timeout 120 "${COMPOSE[@]}" up -d --no-build --no-deps --force-recreate caddy || warn "Caddy recreate failed"
   fi
-  if wait_backend_healthy 300; then
+  if wait_backend_healthy 300 && running_is_tagged; then
+    record_running "${TARGET}"
     echo "ROLLED BACK to ${TARGET:0:12}: backend healthy. Undo with: bash ${STAGING}/rollback.sh --to ${CURRENT:0:12}"
     [ -n "${DOMAIN}" ] && echo "Check: bash ${APP_DIR}/scripts/staging/smoke.sh --domain ${DOMAIN}"
     exit 0
   fi
-  die "the backend is not healthy on ${TARGET:0:12}: read '${COMPOSE[*]} logs --tail 100 backend'. Consider --restore-db."
+  die "the backend is not healthy on ${TARGET:0:12} (or is still running another image): read '${COMPOSE[*]} logs --tail 100 backend'. Consider --restore-db."
 fi
 
 # ---- database restore (destructive) --------------------------------------------------------------------------

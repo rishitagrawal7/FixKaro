@@ -11,20 +11,22 @@ class WorkerMaintenanceScreen extends StatelessWidget {
     this.maintenanceMessage,
     this.minVersion = '1.0.0',
     this.onRetry,
-    this.openStore = openStoreListing,
+    this.updateUrl,
+    this.openLink = openUpdateLink,
   });
 
   final bool isForceUpdate;
   final String? maintenanceMessage;
   final String minVersion;
   final VoidCallback? onRetry;
-  final Future<bool> Function(String packageId) openStore;
-
-  static const _storePackageId = 'in.fixkaro.worker';
+  /// Defaults to the link in remote config.
+  final Uri? updateUrl;
+  final Future<bool> Function(Uri url) openLink;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final url = updateUrl ?? AppConfigService.instance.updateUrl;
     final title = isForceUpdate
         ? (l10n?.updateRequiredTitle ?? 'Update Required')
         : (l10n?.maintenanceTitle ?? 'Under Maintenance');
@@ -39,7 +41,8 @@ class WorkerMaintenanceScreen extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         child: Center(
-          child: Padding(
+          child: SingleChildScrollView(
+            child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -62,12 +65,16 @@ class WorkerMaintenanceScreen extends StatelessWidget {
                   style: const TextStyle(fontSize: 14, color: Colors.black54),
                 ),
                 const SizedBox(height: 24),
-                if (isForceUpdate) ...[
+                if (isForceUpdate && url == null) ...[
+                  Text(tr('app.update_no_link'), textAlign: TextAlign.center),
+                  const SizedBox(height: 8),
+                ],
+                if (isForceUpdate && url != null) ...[
                   ElevatedButton.icon(
                     key: const Key('worker_update_now'),
                     onPressed: () async {
                       final messenger = ScaffoldMessenger.of(context);
-                      final opened = await openStore(_storePackageId);
+                      final opened = await openLink(url);
                       if (!opened) {
                         messenger.showSnackBar(SnackBar(content: Text(tr('app.store_unavailable'))));
                       }
@@ -89,6 +96,7 @@ class WorkerMaintenanceScreen extends StatelessWidget {
                     label: Text(isForceUpdate ? tr('app.check_again') : (l10n?.retry ?? 'Retry')),
                   ),
               ],
+            ),
             ),
           ),
         ),

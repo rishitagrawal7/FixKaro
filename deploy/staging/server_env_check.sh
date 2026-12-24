@@ -65,8 +65,18 @@ if [ -n "${NONCE}" ]; then
   [ -n "${cid}" ] && created="$(docker inspect -f '{{.Created}}' "${cid}" 2>/dev/null || true)" \
     && running="$(docker inspect -f '{{.State.Running}}' "${cid}" 2>/dev/null || true)"
   created_s="$(date -d "${created:-invalid}" +%s 2>/dev/null || echo 0)"
+  # mtime alone can be set back (mv or cp -p of an older copy): ctime cannot
+  changed_s="$(stat -c %Y staging.env)"; ctime_s="$(stat -c %Z staging.env)"
+  [ "${ctime_s}" -le "${changed_s}" ] || changed_s="${ctime_s}"
   check "the running backend was created after the last staging.env change (else: docker compose --env-file staging.env up -d --force-recreate backend)" \
-    '[ "${running}" = true ] && [ "${created_s}" -gt 0 ] && [ "${created_s}" -ge "$(stat -c %Y staging.env)" ]'
+    '[ "${running}" = true ] && [ "${created_s}" -gt 0 ] && [ "${created_s}" -ge "${changed_s}" ]'
+  # The checkout HEAD says nothing about what runs (a killed deploy): the running image must be the one that was
+  # recorded for this commit by deploy_update.sh, rollback.sh or bootstrap_server.sh
+  record="${FIXKARO_STATE_DIR:-${HOME}/.fixkaro-deploy}/running.env"
+  head="$(git -C ../.. rev-parse HEAD 2>/dev/null || echo unknown)"
+  image="$([ -z "${cid}" ] || docker inspect -f '{{.Image}}' "${cid}" 2>/dev/null || true)"
+  check "the running image is the one recorded for this commit (else commit not proven: run deploy_update.sh)" \
+    '[ -n "${image}" ] && grep -qxF "COMMIT=${head}" "${record}" 2>/dev/null && grep -qxF "IMAGE=${image}" "${record}" 2>/dev/null'
 fi
 echo
 if [ "${FAILED}" -gt 0 ]; then echo "SERVER ENV: ${FAILED} check(s) FAILED"; exit 1; fi

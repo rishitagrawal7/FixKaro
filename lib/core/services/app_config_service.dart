@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import '../network/api_client.dart';
 import '../network/api_config.dart';
+import '../config/app_version.dart';
+import 'store_launcher.dart';
 
 enum AppClientType {
   customerApp('CUSTOMER_APP'),
@@ -20,7 +22,20 @@ class AppConfigService {
   final ValueNotifier<bool> isForceUpdateRequiredNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> isMaintenanceActiveNotifier = ValueNotifier<bool>(false);
 
+  /// A newer version exists but the app is still usable: shows a dismissible banner.
+  final ValueNotifier<bool> isUpdateAvailableNotifier = ValueNotifier<bool>(false);
+  String _offeredVersion = '';
+  String? _dismissedVersion;
+
   Map<String, dynamic>? get currentConfig => configNotifier.value;
+
+  /// The APK download link published for this app; null hides the update buttons.
+  Uri? get updateUrl => parseUpdateUrl(currentConfig?['storeUrl']) ?? parseUpdateUrl(currentConfig?['androidStoreUrl']);
+
+  void dismissUpdateBanner() {
+    _dismissedVersion = _offeredVersion;
+    isUpdateAvailableNotifier.value = false;
+  }
 
   // Safe offline defaults
   static const Map<String, dynamic> defaultCustomerConfig = {
@@ -85,10 +100,10 @@ class AppConfigService {
   };
 
   /// Initialize and fetch config on app launch
-  Future<void> initialize({AppClientType clientType = AppClientType.customerApp, String currentVersion = '1.0.0'}) async {
+  Future<void> initialize({AppClientType clientType = AppClientType.customerApp, String currentVersion = kAppVersion, ApiClient? client}) async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/app-config/${clientType.target.toLowerCase()}';
-      final res = await ApiClient().get(url);
+      final res = await (client ?? ApiClient()).get(url);
 
       if (res is Map && res['config'] is Map) {
         final cfg = Map<String, dynamic>.from(res['config'] as Map);
@@ -111,15 +126,25 @@ class AppConfigService {
 
     // 2. Force Update
     final forceUpdate = cfg['forceUpdate'] == true;
-    final minVer = cfg['minAppVersion']?.toString() ?? '1.0.0';
-    if (forceUpdate && _isVersionOlder(currentVersion, minVer)) {
-      isForceUpdateRequiredNotifier.value = true;
-    } else {
-      isForceUpdateRequiredNotifier.value = false;
-    }
+    final minVer = cfg['minAppVersion']?.toString() ?? '';
+    final belowMin = _isVersionOlder(currentVersion, minVer);
+    // Block only when there is a download link: never lock anyone out without a way to update
+    final block = forceUpdate && belowMin && updateUrl != null;
+    isForceUpdateRequiredNotifier.value = block;
+
+    // 3. Optional update: below the latest version, or below the minimum without a forced block
+    final latestVer = cfg['latestAppVersion']?.toString() ?? '';
+    final belowLatest = _isVersionOlder(currentVersion, latestVer);
+    _offeredVersion = belowLatest ? latestVer : minVer;
+    isUpdateAvailableNotifier.value =
+        !block && (belowLatest || belowMin) && _dismissedVersion != _offeredVersion;
   }
 
+  static final RegExp _versionPattern = RegExp(r'^\d+(\.\d+){0,2}$');
+
   bool _isVersionOlder(String current, String minimum) {
+    // Anything that is not a plain version never blocks or nags (fail open)
+    if (!_versionPattern.hasMatch(current) || !_versionPattern.hasMatch(minimum)) return false;
     try {
       final curParts = current.split('.').map((e) => int.tryParse(e) ?? 0).toList();
       final minParts = minimum.split('.').map((e) => int.tryParse(e) ?? 0).toList();
@@ -296,7 +321,7 @@ class AppConfigService {
   Future<void> loadAppBundle({
     AppClientType clientType = AppClientType.customerApp,
     String? userId,
-    String appVersion = '1.0.0',
+    String appVersion = kAppVersion,
     String? area,
     String lang = 'en',
   }) async {
@@ -316,7 +341,7 @@ class AppConfigService {
   Future<void> trackAppEvent({
     required String eventName,
     AppClientType clientType = AppClientType.customerApp,
-    String appVersion = '1.0.0',
+    String appVersion = kAppVersion,
     String? userId,
     Map<String, dynamic>? properties,
   }) async {

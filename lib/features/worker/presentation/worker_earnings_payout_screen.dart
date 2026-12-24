@@ -4,6 +4,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/utils/money_text.dart';
 
 class WorkerEarningsPayoutScreen extends StatefulWidget {
   const WorkerEarningsPayoutScreen({super.key});
@@ -109,7 +110,7 @@ class _WorkerEarningsPayoutScreenState
         _amountController.clear();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('worker.earnings_payout.payout_of_amountrupees_requested', {'amountRupees': amountRupees.toStringAsFixed(0)})),
+            content: Text(tr('worker.earnings_payout.payout_of_amountrupees_requested', {'amountRupees': rupeeText(amountRupees)})),
             backgroundColor: FixKaroDesignSystem.successGreen,
           ),
         );
@@ -399,7 +400,7 @@ class _WorkerEarningsPayoutScreenState
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  tr('worker.earnings_payout.availablebalancerupees', {'availableBalanceRupees': _availableBalanceRupees.toStringAsFixed(0)}),
+                  tr('worker.earnings_payout.availablebalancerupees', {'availableBalanceRupees': rupeeText(_availableBalanceRupees)}),
                   style: const TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.bold,
@@ -411,7 +412,7 @@ class _WorkerEarningsPayoutScreenState
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(tr('worker.earnings_payout.total_completed_earnings')),
-                    Text(tr('worker.earnings_payout.totalearnedrupees', {'totalEarnedRupees': _totalEarnedRupees.toStringAsFixed(0)}), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(tr('worker.earnings_payout.totalearnedrupees', {'totalEarnedRupees': rupeeText(_totalEarnedRupees)}), style: const TextStyle(fontWeight: FontWeight.bold)),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -419,7 +420,7 @@ class _WorkerEarningsPayoutScreenState
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(tr('worker.earnings_payout.total_payouts_settled')),
-                    Text(tr('worker.earnings_payout.totalwithdrawnrupees', {'totalWithdrawnRupees': _totalWithdrawnRupees.toStringAsFixed(0)}), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(tr('worker.earnings_payout.totalwithdrawnrupees', {'totalWithdrawnRupees': rupeeText(_totalWithdrawnRupees)}), style: const TextStyle(fontWeight: FontWeight.bold)),
                   ],
                 ),
                 if (_pendingPayoutRupees > 0) ...[
@@ -428,7 +429,7 @@ class _WorkerEarningsPayoutScreenState
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(tr('worker.earnings_payout.pending_in_flight_payout')),
-                      Text(tr('worker.earnings_payout.pendingpayoutrupees', {'pendingPayoutRupees': _pendingPayoutRupees.toStringAsFixed(0)}), style: const TextStyle(color: FixKaroDesignSystem.warningAmber, fontWeight: FontWeight.bold)),
+                      Text(tr('worker.earnings_payout.pendingpayoutrupees', {'pendingPayoutRupees': rupeeText(_pendingPayoutRupees)}), style: const TextStyle(color: FixKaroDesignSystem.warningAmber, fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ],
@@ -546,7 +547,7 @@ class _WorkerEarningsPayoutScreenState
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
                   leading: Icon(Icons.payments_rounded, color: p['status'] == 'FAILED' ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.successGreen),
-                  title: Text(tr('worker.common.rupees_amount', {'amount': ((p['amountPaise'] ?? 0) / 100).toStringAsFixed(0)})),
+                  title: Text(tr('worker.common.rupees_amount', {'amount': rupeeText(((p['amountPaise'] ?? 0) as num) / 100)})),
                   subtitle: Text(tr('worker.common.status_status', {'status': _payoutStatus(p)})),
                   trailing: Text(p['createdAt'] != null ? p['createdAt'].toString().split('T')[0] : ''),
                 ),

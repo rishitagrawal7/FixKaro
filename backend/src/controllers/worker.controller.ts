@@ -1,3 +1,4 @@
+import { isOldEnough, maskPhone, underAgeError } from '../services/privacy.service.js';
 import { revokeRefreshTokensById } from './auth.controller.js';
 import { storableDocumentNumber, publicKycDocument } from '../utils/kyc-number.js';
 import { eraseAccount } from '../services/account-erasure.service.js';
@@ -224,7 +225,7 @@ export async function requestWorkerOtpHandler(request: FastifyRequest, reply: Fa
     });
   }
 
-  request.log.info({ phone, requestId: request.id }, 'Worker OTP verification record generated');
+  request.log.info({ phone: maskPhone(phone), requestId: request.id }, 'Worker OTP verification record generated');
 
   return reply.status(200).send({
     success: true,
@@ -552,6 +553,7 @@ export async function completeWorkerOnboardingHandler(request: FastifyRequest, r
     });
   }
 
+  if (dateOfBirth && !isOldEnough(dateOfBirth)) return reply.status(400).send(underAgeError(request.id));
   const parsedDob = dateOfBirth ? new Date(dateOfBirth) : null;
 
   // Upsert WorkerProfile
@@ -813,11 +815,15 @@ export async function updateWorkerProfileHandler(request: FastifyRequest, reply:
     });
   }
 
+  if (parseResult.data.dateOfBirth && !isOldEnough(parseResult.data.dateOfBirth)) {
+    return reply.status(400).send(underAgeError(request.id));
+  }
+
   const dataToUpdate: any = {};
   if (parseResult.data.fullName !== undefined) dataToUpdate.fullName = parseResult.data.fullName;
   if (parseResult.data.avatarUrl !== undefined) dataToUpdate.avatarUrl = parseResult.data.avatarUrl;
-  if (parseResult.data.dateOfBirth !== undefined) {
-    dataToUpdate.dateOfBirth = parseResult.data.dateOfBirth ? new Date(parseResult.data.dateOfBirth) : null;
+  if (parseResult.data.dateOfBirth) {
+    dataToUpdate.dateOfBirth = new Date(parseResult.data.dateOfBirth);
   }
   if (parseResult.data.gender !== undefined) dataToUpdate.gender = parseResult.data.gender;
   if (parseResult.data.address !== undefined) dataToUpdate.address = parseResult.data.address;
@@ -3582,37 +3588,8 @@ async function isWorkerAssignedToBooking(
   booking: any,
   workerUserId: string
 ): Promise<boolean> {
-  if (booking.assignedWorkerId === workerUserId) return true;
-  if (booking.workerId && typeof prisma.workerProfile?.findUnique === 'function') {
-    const profile = await prisma.workerProfile.findUnique({
-      where: { userId: workerUserId },
-      select: { id: true }
-    });
-    if (profile && booking.workerId === profile.id) return true;
-  }
-  if (typeof prisma.auditLog?.findFirst === 'function') {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: booking.id,
-        action: {
-          in: [
-            'WORKER_ACCEPTED_JOB',
-            'ADMIN_WORKER_ASSIGNED',
-            'WORKER_DISPATCH_ASSIGNED',
-            'WORKER_REASSIGNED'
-          ]
-        }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-    if (assignmentLog) {
-      const newState = assignmentLog.newState as any;
-      if (assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId) {
-        return true;
-      }
-    }
-  }
-  return false;
+  // booking.workerId decides: an older accept record must not keep a removed professional on the job
+  return booking.assignedWorkerId === workerUserId || isBookingHeldBy(prisma, booking, workerUserId);
 }
 
 // 1. Worker Job Expense & Material Cost Tracking
@@ -4048,6 +4025,10 @@ export async function createWorkerRatingHandler(request: FastifyRequest, reply: 
   }
 
   let assignedWorkerId = (booking as any).assignedWorkerId;
+  if (!assignedWorkerId && booking.workerId) {
+    const holder = await prisma.workerProfile?.findUnique?.({ where: { id: booking.workerId }, select: { userId: true } });
+    assignedWorkerId = holder?.userId ?? null;
+  }
   if (!assignedWorkerId && (prisma as any).auditLog) {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
@@ -5125,8 +5106,7 @@ export async function requestWorkerAccountDeletionHandler(request: FastifyReques
 
   const result = await eraseAccount(prisma, workerUserId);
   if (!result.ok) {
-    // 409 when files were already removed: the step-up proof must then stay used (400 gives it back)
-    return reply.status(result.late ? 409 : 400).send({ success: false, error: { ...result.blocker, requestId: request.id } });
+    return reply.status(400).send({ success: false, error: { ...result.blocker, requestId: request.id } });
   }
 
   // The record that the deletion happened; it holds no personal data

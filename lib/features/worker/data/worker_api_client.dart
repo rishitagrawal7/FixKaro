@@ -495,6 +495,11 @@ class WorkerApiClient {
     return response as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> updateJobProgress(String jobId, String progress) async {
+    final response = await _patch(ApiConfig.updateJobProgress(jobId), body: {'progress': progress});
+    return response as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> fetchJobChecklist(String jobId) async {
     final response = await _get(ApiConfig.workerJobChecklist(jobId));
     return response as Map<String, dynamic>;

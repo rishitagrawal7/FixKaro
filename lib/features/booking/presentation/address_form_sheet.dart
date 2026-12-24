@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/network/user_message.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../home/data/location_service.dart';
 import '../../home/data/pin_code_service.dart';
@@ -64,6 +65,7 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
 
   bool _isDefault = false;
   bool _isSaving = false;
+  String? _saveError;
   bool _isLoadingPin = false;
   bool _isDetectingLocation = false;
 
@@ -329,7 +331,10 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
       isDefault: _isDefault,
     );
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveError = null;
+    });
 
     try {
       UserAddress? savedAddress;
@@ -354,14 +359,12 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
         Navigator.of(context).pop(returnAddress);
       }
     } catch (e) {
+      // Inside the sheet: a snackbar would sit behind it and never be seen
       if (mounted) {
-        setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('address_form.failed_to_save_address_please')),
-            backgroundColor: FixKaroDesignSystem.errorRose,
-          ),
-        );
+        setState(() {
+          _isSaving = false;
+          _saveError = userMessage(e, fallbackKey: 'address_form.failed_to_save_address_please');
+        });
       }
       NotificationRepository.instance.emitEvent(
         AddressUpdateFailedEvent(newAddress.title, reason: e.toString()),
@@ -715,6 +718,13 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                   onChanged: (val) => setState(() => _isDefault = val),
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingLg),
+
+                if (_saveError != null) ...[
+                  Text(_saveError!,
+                      key: const Key('address_save_error'),
+                      style: const TextStyle(color: FixKaroDesignSystem.errorRose)),
+                  const SizedBox(height: FixKaroDesignSystem.spacingSm),
+                ],
 
                 // Save Action Button
                 SizedBox(

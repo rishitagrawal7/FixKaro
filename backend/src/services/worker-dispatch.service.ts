@@ -398,6 +398,8 @@ export async function isUnacceptedOffer(
           'WORKER_ACCEPTED_JOB',
           'ADMIN_WORKER_ASSIGNED',
           'ADMIN_WORKER_REASSIGNED',
+          // The founder's reassignment from Bookings Center: the offer timer must not undo it
+          'BOOKING_WORKER_REASSIGNED',
           'WORKER_DISPATCH_ASSIGNED',
           'WORKER_REASSIGNED'
         ]
