@@ -10,7 +10,9 @@
   4. Pilot health (GET /api/v1/admin/diagnostics/pilot-health, ADMIN or STAFF): the stop triggers of
      docs/pilot-ops/PILOT_WEEK1_OPS.md section 4 as a table. Needs the admin token (typed hidden, or -Login);
      -SkipAdmin skips it. A server without that endpoint (404) is reported and skipped.
-  5. The by-hand items of the daily routine.
+  5. Bookings in CONFIRMED / ASSIGNING_WORKER with no worker for over 15 minutes (dispatch board; the age comes from
+     the admin bookings list). Booking references only, no names or phones.
+  6. The by-hand items of the daily routine.
   Read-only. Exit 0 all good, 1 something needs action now (a failed check or a breached trigger), 2 some part skipped.
 
 .EXAMPLE
@@ -76,9 +78,9 @@ try {
 } catch { Fail "flags - $(Get-ApiError $_)" }
 
 Step '4. Pilot health triggers'
+$bearer = $null
 if ($SkipAdmin) { Skip 'pilot health (-SkipAdmin)' }
 else {
-  $bearer = $null
   try {
     $bearer = Get-AdminToken $base -Login:$Login -Given $Token
     $ph = (Invoke-RestMethod -Uri "$base/api/v1/admin/diagnostics/pilot-health" -Headers @{ Authorization = "Bearer $bearer" } -TimeoutSec 30).data
@@ -102,14 +104,43 @@ else {
     if ($e -match 'HTTP 404') { Skip 'pilot health: this server has no /api/v1/admin/diagnostics/pilot-health yet (deploy a newer backend)' }
     elseif ($e -match 'HTTP 40[13]') { Fail "pilot health: $e (token expired or not ADMIN/STAFF)" }
     else { Fail "pilot health: $e" }
-  } finally { $bearer = $null }
+  }
 }
 
-Step '5. By hand (2 minutes)'
+Step '5. Waiting for a worker (over 15 minutes)'
+if ($SkipAdmin) { Skip 'waiting bookings (-SkipAdmin)' }
+elseif (-not $bearer) { Skip 'waiting bookings: no admin token' }
+else {
+  try {
+    $auth = @{ Authorization = "Bearer $bearer" }
+    $board = (Invoke-RestMethod -Uri "$base/api/v1/admin/dispatch/board" -Headers $auth -TimeoutSec 30).data
+    if ($null -eq $board.PSObject.Properties['unassignedBookings']) { Fail 'waiting bookings: the dispatch board answer holds no list, so nothing was checked' }
+    else {
+      $waiting = @($board.unassignedBookings | Where-Object { $_.status -in 'CONFIRMED', 'ASSIGNING_WORKER' })
+      # The board sends no booking time: read it from the admin bookings list (newest first, 50 a page)
+      $born = @{}
+      foreach ($status in @($waiting | ForEach-Object { $_.status } | Sort-Object -Unique)) {
+        for ($page = 1; $page -le 40; $page++) {
+          $rows = @((Invoke-RestMethod -Uri "$base/api/v1/admin/bookings?status=$status&limit=50&page=$page" -Headers $auth -TimeoutSec 30).data)
+          foreach ($row in $rows) { if ($row.bookingReference) { $born[$row.bookingReference] = $row.createdAt } }
+          $missing = @($waiting | Where-Object { $_.status -eq $status -and -not $born.ContainsKey($_.bookingReference) })
+          if ($rows.Count -lt 50 -or $missing.Count -eq 0) { break }
+        }
+      }
+      # An unknown age counts as late: nothing passes without having been checked
+      $late = @($waiting | Where-Object { -not $born[$_.bookingReference] -or ([datetimeoffset]::UtcNow - [datetimeoffset]$born[$_.bookingReference]).TotalMinutes -gt 15 })
+      if ($late.Count -gt 0) { Fail "$($late.Count) booking(s) without a worker for over 15 minutes: $(@($late | ForEach-Object { $_.bookingReference }) -join ', ') (Admin > Live Dispatch Board)" }
+      else { Pass "no booking without a worker for over 15 minutes ($($waiting.Count) newer)" }
+    }
+  } catch { Fail "waiting bookings: $(Get-ApiError $_)" }
+}
+$bearer = $null; $auth = $null
+
+Step '6. By hand (2 minutes)'
 @(
   '[ ] Alerts: anything from the monitor overnight (Telegram / email)? Weekly self-test arrives Mondays 10:00 IST.',
   '[ ] Backups: server  sudo bash /usr/local/lib/fixkaro-monitor/monitor.sh --status   (backup line < 26 h)',
-  '[ ] Cash: Admin > Cash reconciliation for yesterday: every cash job confirmed by both sides',
+  '[ ] Cash: Admin > Cash Collection for yesterday, with the sheet in DAY1_FOUNDER_SHEET.md section 5: every cash job confirmed by both sides',
   '[ ] Support: open tickets and SOS answered (SUPPORT_SOP.md)',
   '[ ] Workers: online count matches today''s roster; KYC queue empty'
 ) | ForEach-Object { Write-Host "  $_" }

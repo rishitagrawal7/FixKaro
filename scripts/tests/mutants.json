@@ -64,5 +64,11 @@
 ["migrate: readable env file accepted", "deploy/staging/migrate.sh", "[ $(( 8#$m & 8#077 )) -eq 0 ] ||", "true ||", "migrate", "world-readable env file"],
 ["restore test: readable env file accepted", "deploy/staging/restore-test.sh", "[ $(( 8#$m & 8#077 )) -eq 0 ] ||", "true ||", "backup", "restore-test: world-readable"],
 ["kill switch: part of the host name accepted", "scripts/ops/kill_switch.ps1", "$typed.Trim().ToLowerInvariant() -ne $hostName.ToLowerInvariant()", "-not $hostName.ToLowerInvariant().StartsWith($typed.Trim().ToLowerInvariant())", "killswitch", "part of the host name"],
-["lightsail: wrong AWS account accepted", "scripts/cloud/cloud_common.ps1", "if ($expectLast4 -and $expectLast4 -ne $last4)", "if ($false)", "cloud", "wrong AWS account is refused"]
+["lightsail: wrong AWS account accepted", "scripts/cloud/cloud_common.ps1", "if ($expectLast4 -and $expectLast4 -ne $last4)", "if ($false)", "cloud", "wrong AWS account is refused"],
+["daily: waiting age ignored", "scripts/ops/pilot_daily.ps1", ".TotalMinutes -gt 15 })", ".TotalMinutes -gt -1 })", "ops", "waiting 2 minutes"],
+["daily: late bookings not a failure", "scripts/ops/pilot_daily.ps1", "if ($late.Count -gt 0) { Fail", "if ($late.Count -gt 999) { Fail", "ops", "by reference only"],
+["daily: only the first bookings page", "scripts/ops/pilot_daily.ps1", "$page -le 40", "$page -le 1", "ops", "waiting 2 minutes"],
+["daily: unknown age passes", "scripts/ops/pilot_daily.ps1", "-not $born[$_.bookingReference] -or (", "$born[$_.bookingReference] -and (", "ops", "unknown age"],
+["daily: board without a list passes", "scripts/ops/pilot_daily.ps1", "if ($null -eq $board.PSObject.Properties['unassignedBookings']) {", "if ($false) {", "ops", "without a list"],
+["daily: old cash screen name", "scripts/ops/pilot_daily.ps1", "Admin > Cash Collection for yesterday", "Admin > Cash reconciliation for yesterday", "ops", "screen that exists"]
 ]

@@ -284,6 +284,7 @@ fi
 # ---------------------------------------------------------------------------------------------------------------
 if want ops; then
   P21=$(freeport); P22=$(freeport); P23=$(freeport); P24=$(freeport); P25=$(freeport)
+  P26=$(freeport); P27=$(freeport); P28=$(freeport); P29=$(freeport)
   cat > "${T}/ops.ps1" <<'EOF'
 param($Root, $Script, $Port)
 $t = ConvertTo-SecureString 'tok-test-zzSECRETzz' -AsPlainText -Force
@@ -297,6 +298,15 @@ EOF
   ops daily ${P21}; expect 'pilot_daily: a flag list without kill switches fails' 1 --has 'nothing was checked' --not 'ALL GOOD'
   serve "${FIX}/fake_api.mjs" ${P22} --fault empty-triggers
   ops daily ${P22}; expect 'pilot_daily: an empty trigger list fails' 1 --has 'holds no triggers' --not 'PASS  no stop trigger'
+  serve "${FIX}/fake_api.mjs" ${P26} --fault waiting
+  ops daily ${P26}; expect 'pilot_daily: a booking without a worker over 15 minutes fails, by reference only' 1 --has 'over 15 minutes: FK-OLD (' --not 'Secretname' --not '9000000001' --not 'ALL GOOD'
+  expect 'pilot_daily: cash points to a screen that exists and to the paper sheet' 1 --has 'Admin > Cash Collection' --has 'DAY1_FOUNDER_SHEET.md section 5' --not 'Admin > Cash reconciliation'
+  serve "${FIX}/fake_api.mjs" ${P27} --fault waiting-new
+  ops daily ${P27}; expect 'pilot_daily: a booking waiting 2 minutes is not reported' 1 --has 'PASS  no booking without a worker' --not 'over 15 minutes: FK'
+  serve "${FIX}/fake_api.mjs" ${P28} --fault waiting-unknown
+  ops daily ${P28}; expect 'pilot_daily: a waiting booking of unknown age is never passed' 1 --has 'over 15 minutes: FK-GONE' --not 'PASS  no booking'
+  serve "${FIX}/fake_api.mjs" ${P29} --fault no-board-list
+  ops daily ${P29}; expect 'pilot_daily: a board answer without a list is not a pass' 1 --has 'holds no list' --not 'PASS  no booking'
   serve "${FIX}/fake_api.mjs" ${P23} --fault drop-after-patch
   ops kill ${P23}; expect 'kill_switch: state that cannot be read back is NOT DONE' 1 --has 'NOT DONE' --not 'DONE: stop applied'
   serve "${FIX}/fake_api.mjs" ${P24} --fault ready-body
