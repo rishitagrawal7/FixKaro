@@ -191,6 +191,8 @@ const _dataLiterals = <String, Set<String>>{
   'customer_login_screen.dart': {'[DEV] Test Customer', 'CUSTOMER'},
   'customer_support_screen.dart': {'FixKaro Support Request', 'OPEN', 'GENERAL'},
   'profile_screen.dart': {'FixKaro Customer Support'},
+  // Server ticket category, and a crash-report reason that never reaches the screen
+  'report_problem_sheet.dart': {'TECHNICAL', 'Report a problem failed'},
   'home_screen.dart': {'Verified', 'Upfront'},
   // Image descriptions for the logo: the same in every language
   'fixkaro_logo.dart': {'FixKaro Logo', 'FixKaro Official Logo', 'FixKaro Brand', 'FixKaro Symbol', 'FixKaro App Icon'},

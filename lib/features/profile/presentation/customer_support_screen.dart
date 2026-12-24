@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/config/support_config.dart';
+import '../../../core/widgets/grievance_officer_section.dart';
+import 'report_problem_sheet.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
@@ -158,6 +160,7 @@ class CustomerSupportScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 8),
+                      const UnconfiguredHelpline(),
                       if (SupportConfig.supportPhone.isNotEmpty) ...[
                         ListTile(
                           leading: const Icon(Icons.phone_in_talk_rounded, color: FixKaroTheme.softFawn),
@@ -190,6 +193,17 @@ class CustomerSupportScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('report_problem'),
+                    onPressed: () => ReportProblemSheet.show(context),
+                    icon: const Icon(Icons.bug_report_outlined),
+                    label: Text(tr('problem.report')),
+                  ),
+                ),
+                const GrievanceOfficerSection(),
               ],
             ),
           ),
