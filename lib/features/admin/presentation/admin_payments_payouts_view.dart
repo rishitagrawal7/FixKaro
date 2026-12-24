@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import '../../../core/l10n/strings_common.dart';
 
 class AdminPaymentsPayoutsView extends StatefulWidget {
   const AdminPaymentsPayoutsView({
@@ -149,20 +150,27 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
   }
 
   Future<void> _handlePayoutDecision(String payoutId, String decision) async {
+    // The admin panel is English only. PROCESSING is a retry of a failed payout, not a rejection.
+    final en = commonStrings['en']!;
+    final (title, question, action, color) = switch (decision) {
+      'PAID' => ('Approve & Release Payout', en['admin.payout.confirm_paid']!, 'Approve', FixKaroDesignSystem.successGreen),
+      'PROCESSING' => (en['admin.payout.retry_title']!, en['admin.payout.confirm_retry']!, en['admin.payout.retry']!, FixKaroDesignSystem.brandNavy),
+      _ => ('Reject Payout', en['admin.payout.confirm_reject']!, 'Reject', FixKaroDesignSystem.errorRose),
+    };
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(decision == 'PAID' ? 'Approve & Release Payout' : 'Reject Payout'),
-        content: Text('Confirm mark payout transaction as $decision?'),
+        title: Text(title),
+        content: Text(question),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: decision == 'PAID' ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
+              backgroundColor: color,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(decision == 'PAID' ? 'Approve' : 'Reject'),
+            child: Text(action),
           ),
         ],
       ),
@@ -177,7 +185,7 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Payout marked as $decision.'),
-          backgroundColor: decision == 'PAID' ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
+          backgroundColor: color,
         ),
       );
       _loadFinancials();

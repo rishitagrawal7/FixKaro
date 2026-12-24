@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/config/support_config.dart';
 import '../../../core/services/localization_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -90,6 +91,13 @@ class PaymentRepository {
         signature: response.signature,
       );
 
+  /// Payment not verified: nothing is confirmed and no refund is promised.
+  @visibleForTesting
+  static String verifyFailedMessage() {
+    final contact = [SupportConfig.supportPhone, SupportConfig.supportEmail].where((c) => c.isNotEmpty).join(' / ');
+    return tr('pay_msg_verify_failed', {'contact': contact.isEmpty ? tr('support_desc') : contact});
+  }
+
   Future<void> _verifyGatewayPayment({
     required String? paymentId,
     required String? orderId,
@@ -98,7 +106,7 @@ class PaymentRepository {
     if (paymentId == null || signature == null || orderId == null) {
       _finishTransaction(
         isSuccess: false,
-        message: tr('pay_msg_verify_failed'),
+        message: verifyFailedMessage(),
         failureReason: 'Missing paymentId, orderId, or signature in gateway response.',
       );
       return;
@@ -124,14 +132,14 @@ class PaymentRepository {
       } else {
         _finishTransaction(
           isSuccess: false,
-          message: tr('pay_msg_verify_failed'),
+          message: verifyFailedMessage(),
           failureReason: 'Server verification failed.',
         );
       }
     } catch (e) {
       _finishTransaction(
         isSuccess: false,
-        message: tr('pay_msg_verify_failed'),
+        message: verifyFailedMessage(),
         failureReason: e.toString(),
       );
     }

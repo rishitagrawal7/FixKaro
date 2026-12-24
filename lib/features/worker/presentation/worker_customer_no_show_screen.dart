@@ -261,7 +261,9 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                         children: [
                           Icon(Icons.check_circle_rounded, color: FixKaroDesignSystem.successGreen),
                           SizedBox(width: 8),
-                          Text(tr('worker.customer_no_show.no_show_resolved_150'), style: TextStyle(color: FixKaroDesignSystem.successGreen, fontWeight: FontWeight.bold)),
+                          Flexible(
+                            child: Text(tr('worker.customer_no_show.no_show_resolved_150'), style: TextStyle(color: FixKaroDesignSystem.successGreen, fontWeight: FontWeight.bold)),
+                          ),
                         ],
                       ),
                     )
