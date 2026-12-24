@@ -112,14 +112,15 @@ Without a server, try it against the stand-in: `node scripts/staging/selftest/fa
 `bash scripts/staging/smoke.sh --api http://127.0.0.1:18791 --web http://127.0.0.1:18792 --skip-tls` (self-test only, never a sign-off).
 
 **10. Your admin account.**
-1. Open `https://staging.<your-domain>`, sign in with your phone. Read the code on the server:
-   `curl -s "http://127.0.0.1:8025/last?to=%2B91XXXXXXXXXX"`
-2. Make that user the super admin, then set a password:
+1. Pick a mobile number that is **not** used in the customer or professional app.
+2. Create the super admin on it, then set a password:
 ```bash
 docker compose --env-file staging.env exec backend npx tsx scripts/assign-super-admin.ts +91XXXXXXXXXX
 docker compose --env-file staging.env exec -it backend npm run admin:set-password
 ```
 3. Sign in at `https://staging-admin.<your-domain>`.
+
+(To turn a number already used in an app into an admin, add `--convert` to the first command; it then stops working in that app.)
 
 **11. Service area.** Admin → *Zones / Pincodes* → add the Gwalior pincodes you will serve (for example `474001`).
 
