@@ -555,6 +555,26 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     );
   }
 
+  /// The price-adjust route records no refund owed, so a bill that is (or may be) paid must not be
+  /// lowered through it. Null when the change may be sent. Read fresh: the list row can be old.
+  Future<String?> _lowerPriceBlock(String id, int newPaise) async {
+    final detail = await _repository.fetchBookingDetails(id);
+    final total = num.tryParse('${(detail['moneyBreakdown'] as Map?)?['totalPaise'] ?? detail['totalPaise']}');
+    if (total != null && newPaise >= total) return null;
+    final payments = detail['payments'];
+    if (total == null || payments is! List) {
+      return 'Not saved: could not check how this bill was paid, so it was not lowered.';
+    }
+    // Only unpaid cash is safe: an open online or UPI order can still be paid at the old amount
+    final mayBePaid = payments.any((p) =>
+        p is! Map ||
+        p['gateway'] != 'PAY_ON_DELIVERY' ||
+        !const {'CREATED', 'PENDING', 'FAILED'}.contains(p['status']));
+    return mayBePaid
+        ? 'Not saved: this bill is paid, or has an online or UPI payment started. Lowering it here records no refund owed to the customer.'
+        : null;
+  }
+
   Future<void> _showPriceAdjustDialog(Map<String, dynamic> booking) async {
     final current = num.tryParse('${(booking['moneyBreakdown'] as Map?)?['totalPaise'] ?? booking['totalPaise']}');
     String rupees(num paise) => (paise / 100).toStringAsFixed(paise % 100 == 0 ? 0 : 2);
@@ -564,6 +584,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     bool saving = false;
     await showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
           backgroundColor: const Color(0xFF1E293B),
@@ -589,7 +610,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
               onPressed: saving
                   ? null
@@ -604,6 +625,15 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                         err = null;
                       });
                       try {
+                        final block = await _lowerPriceBlock(booking['id'].toString(), paise);
+                        if (!ctx.mounted) return;
+                        if (block != null) {
+                          setD(() {
+                            saving = false;
+                            err = block;
+                          });
+                          return;
+                        }
                         final res = await _repository.adjustPrice(booking['id'].toString(), {
                           'adjustedTotalPaise': paise,
                           'reason': reasonCtrl.text.trim(),
@@ -611,7 +641,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                         if (ctx.mounted) Navigator.pop(ctx);
                         final saved = num.tryParse('${res['adjustedTotalPaise']}') ?? paise;
                         _toast(res['status'] == 'PENDING'
-                            ? 'Price change to Rs ${rupees(saved)} is pending approval. The price has not changed yet.'
+                            ? 'Price change to Rs ${rupees(saved)} is pending approval. The price has not changed, and no app screen can approve it yet.'
                             : 'Price changed to Rs ${rupees(saved)}');
                         _loadBookings();
                       } catch (e) {
