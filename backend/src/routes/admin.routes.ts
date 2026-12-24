@@ -1635,14 +1635,21 @@ export async function adminRoutes(fastify: FastifyInstance) {
               await tx.customerProfile.update({ where: { id: booking.customerId }, data: { walletBalancePaise: { increment: BigInt(amountPaise) } } });
             });
           } else {
-            await prisma.financialLedger.create({
-              data: {
-                bookingId,
-                accountType: payload.type?.includes('REFUND') ? 'REFUND' : 'WORKER_EARNING',
-                entryType: payload.type?.includes('REFUND') ? 'DEBIT' : 'CREDIT',
-                amountPaise: BigInt(amountPaise),
-                description: `Approved Financial Adjustment: ${reason}`
-              }
+            await prisma.$transaction(async (tx: any) => {
+              await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+              const booking = await tx.booking.findUnique({ where: { id: bookingId }, include: { assignedWorker: true } });
+              // The ledger credits whoever is on the booking, so that must still be the worker the request names
+              if (!booking?.assignedWorker || booking.workerId !== payload.workerId) throw new Error('WORKER_CHANGED');
+              await tx.workerAdjustment.create({
+                data: {
+                  workerId: booking.workerId, workerName: booking.assignedWorker.fullName, type: 'CREDIT', amountPaise: BigInt(amountPaise),
+                  reasonCode: 'ADMIN_ADJUSTMENT', reason, status: 'APPROVED', approvedById: currentUserId, approvedByName: currentUserId,
+                  requesterId: payload.requesterId || currentUserId, requesterName: payload.requesterId || currentUserId
+                }
+              });
+              await tx.financialLedger.create({
+                data: { bookingId, accountType: 'WORKER_EARNING', entryType: 'CREDIT', amountPaise: BigInt(amountPaise), description: `Approved Financial Adjustment: ${reason}` }
+              });
             });
           }
           executed = true;
@@ -1658,10 +1665,12 @@ export async function adminRoutes(fastify: FastifyInstance) {
         try {
           if (!bookingId || newTotalPaise === undefined) throw new Error('NO_BOOKING_OR_PRICE');
           if (await isCashConfirmed(prisma, bookingId)) throw new Error('CASH_ALREADY_CONFIRMED');
-          await prisma.booking.update({
-            where: { id: bookingId },
+          const changed = await prisma.booking.updateMany({
+            where: { id: bookingId, totalPaise: BigInt(payload.oldTotalPaise ?? -1) },
             data: { totalPaise: BigInt(newTotalPaise) }
           });
+          if (changed.count !== 1) throw new Error('PRICE_CHANGED_SINCE_REQUEST');
+          await oweUpiAfterOverride(prisma, bookingId, BigInt(newTotalPaise), `Price lowered after UPI payment: ${payload.reason || 'approved change'}`, currentUserId ?? null);
           executed = true;
           executionDetails = { action: 'PRICE_ADJUSTMENT_EXECUTED', newTotalPaise };
         } catch (err: any) {
@@ -1679,7 +1688,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
             if (!ids.length || services.length !== ids.length) throw new Error('SERVICE_NOT_FOUND');
             for (const svc of services) {
               const oldPrice = Number(svc.basePricePaise);
-              if (!bulk && oldPrice !== Number(payload.oldPricePaise)) throw new Error('PRICE_CHANGED_SINCE_REQUEST');
+              const shownPrice = bulk ? payload.oldPrices?.[svc.id] : payload.oldPricePaise;
+              if (oldPrice !== Number(shownPrice)) throw new Error('PRICE_CHANGED_SINCE_REQUEST');
               const delta = Math.round(oldPrice * (Number(payload.percent) / 100));
               const newPrice = bulk ? (payload.direction === 'DECREASE' ? Math.max(0, oldPrice - delta) : oldPrice + delta) : Number(payload.newPricePaise);
               if (!Number.isSafeInteger(newPrice) || newPrice < 0) throw new Error('INVALID_PRICE');
@@ -4698,7 +4708,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
               approvalStatus: 'PENDING_APPROVAL',
               approvedBy: request.user?.userId
             }
-          }).catch(() => {});
+          });
         }
 
         if (prisma?.auditLog?.create) {

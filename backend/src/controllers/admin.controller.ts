@@ -1775,6 +1775,7 @@ export async function bulkUpdateServicePriceHandler(request: FastifyRequest, rep
       percent,
       direction,
       diffPaise: bulkPriceDiffPaise(targets, percent, direction),
+      oldPrices: Object.fromEntries(targets.map((s) => [s.id, Number(s.basePricePaise)])),
       reason: reason.trim(),
       requesterId: (request.user as any)?.userId || (request.user as any)?.id,
       status: 'PENDING_APPROVAL',
@@ -4926,6 +4927,23 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     });
   }
 
+  const worker = type === 'WORKER_EARNING_ADJUSTMENT' && workerId
+    ? await prisma.workerProfile.findUnique({ where: { id: workerId } })
+    : null;
+  if (type === 'WORKER_EARNING_ADJUSTMENT' && !worker) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'WORKER_NOT_FOUND', message: 'A valid worker profile is required.', requestId: request.id }
+    });
+  }
+  // The money is credited to the booking's assigned worker, so it must be that worker who was named
+  if (worker && booking.workerId !== worker.id) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'WORKER_NOT_ON_BOOKING', message: 'This worker is not assigned to the booking.', requestId: request.id }
+    });
+  }
+
   // Founder Control Layer: Approval limits & routing (Phase 2.5)
   const { getPlatformControls, isSuperAdmin } = await import('../services/platform-control.service.js');
   const controls = await getPlatformControls(prisma);
@@ -4950,6 +4968,10 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
         });
       }
       approvalPaymentId = target.id;
+      const waiting = await findPendingRefundApproval(prisma as any, target.id);
+      if (waiting) {
+        return reply.status(202).send({ success: true, pendingApproval: true, approvalId: waiting, message: 'A refund of this payment is already waiting for approval.' });
+      }
     }
     const approvalId = `APR-ADJ-${Date.now()}`;
     const approvalPayload = {
@@ -5026,15 +5048,6 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     return reply.status(404).send({
       success: false,
       error: { code: 'CUSTOMER_PROFILE_NOT_FOUND', message: 'Booking customer profile was not found.', requestId: request.id }
-    });
-  }
-  const worker = type === 'WORKER_EARNING_ADJUSTMENT' && workerId
-    ? await prisma.workerProfile.findUnique({ where: { id: workerId } })
-    : null;
-  if (type === 'WORKER_EARNING_ADJUSTMENT' && !worker) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'WORKER_NOT_FOUND', message: 'A valid worker profile is required.', requestId: request.id }
     });
   }
 

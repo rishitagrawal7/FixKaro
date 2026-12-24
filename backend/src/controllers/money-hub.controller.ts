@@ -1,3 +1,4 @@
+import { notifyEligibleWorkers } from '../services/worker-dispatch.service.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
 import { notifyBookingStatus } from '../services/booking-state.service.js';
@@ -1450,6 +1451,8 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         }
         return { updated: await tx.payment.findUniqueOrThrow({ where: { id } }), booking };
       });
+      // Same new-job alert as the webhook and the app's own verify
+      if (booking?.status === 'CONFIRMED') void notifyEligibleWorkers(prisma, target.bookingId);
       if (booking) await notifyBookingStatus(prisma, booking, target.bookingId, 'CONFIRMED');
       return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) }, message: 'Gateway status verified and synchronized' });
     } catch (err: any) {

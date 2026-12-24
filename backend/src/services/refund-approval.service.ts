@@ -24,7 +24,10 @@ export async function refundNeedsFounder(prisma: PrismaClient, userId: string, a
 /** The approval already waiting for this payment's refund, if any (a retry must not make a second one). */
 export async function findPendingRefundApproval(prisma: PrismaClient, paymentId: string): Promise<string | null> {
   const found = await prisma.platformRuleDefinition.findFirst({
-    where: { category: 'APPROVAL_REQUEST', approvalStatus: 'PENDING_APPROVAL', ruleId: { startsWith: 'APR-REF-' }, conditionJson: { contains: `"entityId":"${paymentId}"` } },
+    where: { category: 'APPROVAL_REQUEST', approvalStatus: 'PENDING_APPROVAL', OR: [
+      { ruleId: { startsWith: 'APR-REF-' }, conditionJson: { contains: `"entityId":"${paymentId}"` } },
+      { ruleId: { startsWith: 'APR-ADJ-' }, conditionJson: { contains: `"paymentId":"${paymentId}"` } },
+    ] },
     select: { ruleId: true },
   });
   return found?.ruleId ?? null;

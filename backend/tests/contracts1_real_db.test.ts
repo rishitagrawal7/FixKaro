@@ -53,6 +53,13 @@ describe('contracts 1', () => {
   };
   const makePayment = (bookingId: string, status: any) =>
     prisma.payment.create({ data: { bookingId, amountPaise: 9000000n, status, gateway: 'RAZORPAY', gatewayOrderId: `c1o_${tag}_${seq++}`, gatewayPaymentId: status === 'CAPTURED' ? `c1p_${tag}_${seq++}` : null } });
+  const makeWorker = async (bookingId: string) => {
+    const user = await prisma.user.create({ data: { phone: uniquePhone(), role: 'WORKER', isActive: true } });
+    userIds.push(user.id);
+    const worker = await prisma.workerProfile.create({ data: { userId: user.id, fullName: 'C1 Worker' } });
+    await prisma.booking.update({ where: { id: bookingId }, data: { workerId: worker.id } });
+    return worker.id;
+  };
   const rowFor = async (id: string) => {
     const list = await call('GET', '/api/v1/admin/approvals/requests', founder);
     return list.json().data.find((r: any) => r.id === id);
@@ -91,11 +98,12 @@ describe('contracts 1', () => {
   it('M-05: every kind of real request lists its own paise figure, never 0', async () => {
     const bookingId = await makeBooking();
     const payment = await makePayment(bookingId, 'CAPTURED');
+    const workerId = await makeWorker(bookingId);
     const single = await makeService(100000n);
     const bulk = [await makeService(100000n), await makeService(200000n)];
 
     const refund = requested(await call('POST', '/api/v1/admin/financial-adjustments', admin, { bookingId, paymentId: payment.id, type: 'FULL_REFUND', amountPaise: 9000000, reason: 'c1 refund' }));
-    const payout = requested(await call('POST', '/api/v1/admin/financial-adjustments', admin, { bookingId, type: 'WORKER_EARNING_ADJUSTMENT', amountPaise: 8000000, reason: 'c1 payout' }));
+    const payout = requested(await call('POST', '/api/v1/admin/financial-adjustments', admin, { bookingId, workerId, type: 'WORKER_EARNING_ADJUSTMENT', amountPaise: 8000000, reason: 'c1 payout' }));
     const override = requested(await call('POST', `/api/v1/admin/bookings/${bookingId}/override`, admin, { action: 'ADJUST_PRICE', reason: 'c1 adjust', payload: { newTotalPaise: 1000000 } }));
     const price = requested(await call('PATCH', `/api/v1/admin/services/${single}/price`, admin, { newPricePaise: 150000, reason: 'c1 price' }));
     const bulkDown = requested(await call('POST', '/api/v1/admin/services/bulk-price', admin, { serviceIds: bulk, percent: 30, direction: 'DECREASE', reason: 'c1 bulk' }));
@@ -146,6 +154,58 @@ describe('contracts 1', () => {
     expect((await approve(id)).json().data).toMatchObject({ status: 'APPROVED', executed: true });
     const after = (await prisma.customerProfile.findUniqueOrThrow({ where: { id: customerId } })).walletBalancePaise;
     expect(BigInt(after) - BigInt(before)).toBe(9000000n);
+  });
+
+  const askPayout = (bookingId: string, workerId: string) =>
+    call('POST', '/api/v1/admin/financial-adjustments', admin, { bookingId, workerId, type: 'WORKER_EARNING_ADJUSTMENT', amountPaise: 8000000, reason: 'c1 payout' });
+  const askNewTotal = (bookingId: string) =>
+    call('POST', `/api/v1/admin/bookings/${bookingId}/override`, admin, { action: 'ADJUST_PRICE', reason: 'c1 adjust', payload: { newTotalPaise: 1000000 } });
+
+  it('payout: only the worker on the booking is credited, with the adjustment recorded', async () => {
+    const bookingId = await makeBooking();
+    const named = await makeWorker(bookingId);
+    const id = requested(await askPayout(bookingId, named));
+    const second = requested(await call('POST', '/api/v1/admin/financial-adjustments', admin, { bookingId, workerId: named, type: 'WORKER_EARNING_ADJUSTMENT', amountPaise: 8000000, reason: 'c1 payout again' }));
+    await makeWorker(bookingId); // the booking is reassigned while the request waits
+    expect((await askPayout(bookingId, named)).json().error.code).toBe('WORKER_NOT_ON_BOOKING');
+    expect((await approve(id)).json().data).toMatchObject({ status: 'APPROVED_PENDING', executed: false });
+    expect(await prisma.financialLedger.count({ where: { bookingId, accountType: 'WORKER_EARNING' } })).toBe(0);
+    await prisma.booking.update({ where: { id: bookingId }, data: { workerId: named } });
+    expect((await approve(second)).json().data).toMatchObject({ status: 'APPROVED', executed: true });
+    expect(await prisma.workerAdjustment.count({ where: { workerId: named, amountPaise: 8000000n } })).toBe(1);
+  });
+
+  it('price adjustment: a bill that changed since the request is left alone', async () => {
+    const bookingId = await makeBooking();
+    const id = requested(await askNewTotal(bookingId));
+    await prisma.booking.update({ where: { id: bookingId }, data: { totalPaise: 9500000n } });
+    expect((await approve(id)).json().data).toMatchObject({ status: 'APPROVED_PENDING', executed: false });
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } })).totalPaise).toBe(9500000n);
+  });
+
+  it('price adjustment: money already paid by UPI is listed as owed back', async () => {
+    const bookingId = await makeBooking();
+    await prisma.payment.create({ data: { bookingId, amountPaise: 9000000n, status: 'CAPTURED', gateway: 'RAZORPAY', gatewayOrderId: `youpi_c1_${tag}_${seq++}` } });
+    const id = requested(await askNewTotal(bookingId));
+    expect((await approve(id)).json().data).toMatchObject({ status: 'APPROVED', executed: true });
+    const owed = await prisma.cashRefund.aggregate({ where: { bookingId }, _sum: { amountPaise: true } });
+    expect(owed._sum.amountPaise).toBe(8000000n);
+  });
+
+  it('bulk price: an approval no longer matching the amount shown changes nothing', async () => {
+    const ids = [await makeService(100000n), await makeService(200000n)];
+    const id = requested(await call('POST', '/api/v1/admin/services/bulk-price', admin, { serviceIds: ids, percent: 30, direction: 'INCREASE', reason: 'c1 bulk' }));
+    await prisma.service.update({ where: { id: ids[0] }, data: { basePricePaise: 500000n } });
+    expect((await approve(id)).json().data).toMatchObject({ status: 'APPROVED_PENDING', executed: false });
+    expect((await prisma.service.findUniqueOrThrow({ where: { id: ids[1] } })).basePricePaise).toBe(200000n);
+  });
+
+  it('a payment has one waiting refund approval, whichever screen asked', async () => {
+    const bookingId = await makeBooking();
+    const payment = await makePayment(bookingId, 'CAPTURED');
+    const first = requested(await call('POST', `/api/v1/admin/payments/${payment.id}/refund`, admin, { amountPaise: 4000000, reason: 'c1 first screen' }));
+    const second = requested(await call('POST', '/api/v1/admin/financial-adjustments', admin, { bookingId, type: 'PARTIAL_REFUND', amountPaise: 4000000, reason: 'c1 second screen' }));
+    expect(second).toBe(first);
   });
 
   describe('M-03: Verify with Gateway', () => {
