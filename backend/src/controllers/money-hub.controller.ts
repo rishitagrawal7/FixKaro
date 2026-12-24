@@ -1,3 +1,4 @@
+import { getPlatformControls, isSuperAdmin } from '../services/platform-control.service.js';
 import { notifyEligibleWorkers } from '../services/worker-dispatch.service.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { getPaymentGateway } from '../services/razorpay.service.js';
@@ -670,6 +671,8 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     const actorName = getActorName(req);
 
     try {
+      const { payoutBatchApprovalLimitPaise } = await loadSettings(prisma);
+      const founder = await isSuperAdmin((req as any).user?.userId, prisma);
       // Race-safe: use $transaction with row-level validation
       const batch = await prisma.$transaction(async (tx) => {
         // Lock the row
@@ -689,6 +692,10 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         const items = await tx.payoutBatchItem.findMany({ where: { batchId: id } });
         if (items.some((i: any) => Number(i.amountPaise) < 0)) {
           throw { status: 400, message: 'Payout cannot go negative — batch contains negative items' };
+        }
+        const totalPaise = items.reduce((sum: number, i: any) => sum + Number(i.amountPaise), 0);
+        if (!founder && totalPaise > Number(payoutBatchApprovalLimitPaise)) {
+          throw { status: 403, message: 'This batch is over the founder approval limit. Only the founder can approve it.' };
         }
         // A worker put on hold or suspended since the batch was made must not be paid by it
         const blocked = await tx.workerProfile.findMany({
@@ -1454,7 +1461,13 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       // Same new-job alert as the webhook and the app's own verify
       if (booking?.status === 'CONFIRMED') void notifyEligibleWorkers(prisma, target.bookingId);
       if (booking) await notifyBookingStatus(prisma, booking, target.bookingId, 'CONFIRMED');
-      return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) }, message: 'Gateway status verified and synchronized' });
+      const current = await prisma.booking.findUnique({ where: { id: target.bookingId }, select: { status: true } });
+      const refundRequired = current?.status === 'CANCELLED';
+      return reply.send({
+        success: true,
+        data: { ...updated, amountPaise: Number(updated.amountPaise), refundRequired },
+        message: refundRequired ? 'The money arrived, but this booking is cancelled. Refund it.' : 'Gateway status verified and synchronized'
+      });
     } catch (err: any) {
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
       rethrowIfPrismaError(err);
@@ -1501,6 +1514,11 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message } });
     }
     const { workerId, workerName, type, amountPaise, reasonCode, reason, idempotencyKey } = parsed.data;
+    const userId = (req as any).user?.userId;
+    const { payoutAdjustmentLimitPaise } = await getPlatformControls(prisma);
+    if (BigInt(amountPaise) > BigInt(payoutAdjustmentLimitPaise) && !(await isSuperAdmin(userId, prisma))) {
+      return reply.status(403).send({ success: false, error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'This amount is over the founder approval limit. Only the founder can add it.' } });
+    }
 
     try {
       const actor = getActorName(req);

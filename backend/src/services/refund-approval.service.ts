@@ -33,6 +33,27 @@ export async function findPendingRefundApproval(prisma: PrismaClient, paymentId:
   return found?.ruleId ?? null;
 }
 
+/** False when the request already waiting is for a different amount: that one must be decided first. */
+export async function waitingAmountIs(prisma: PrismaClient, approvalId: string, amountPaise: number): Promise<boolean> {
+  const row = await prisma.platformRuleDefinition.findFirst({ where: { ruleId: approvalId }, select: { conditionJson: true } });
+  try {
+    const waiting = JSON.parse(row?.conditionJson ?? '{}').amountPaise;
+    return waiting === undefined || Number(waiting) === amountPaise;
+  } catch {
+    return true;
+  }
+}
+
+export const otherRefundWaiting = (requestId: string) => ({
+  success: false,
+  error: { code: 'REFUND_APPROVAL_PENDING', message: 'A different refund of this payment is waiting for approval. Approve or reject it first.', requestId }
+});
+
+export const founderLimitReached = (requestId: string) => ({
+  success: false,
+  error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'Earlier refunds of this payment now put it over the founder limit. Send it again to ask the founder.', requestId }
+});
+
 /** Writes the same approval request an admin refund over the limit creates, and returns its id (the existing one on a retry). */
 export async function routeRefundForApproval(
   prisma: PrismaClient,

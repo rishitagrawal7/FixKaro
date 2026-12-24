@@ -6,6 +6,7 @@ import { registerPilotOpsRoutes } from '../controllers/pilot-ops.controller.js';
 import { registerYoupiAdminRoutes } from '../controllers/youpi-admin.controller.js';
 import crypto from 'node:crypto';
 import { isCashConfirmed } from '../services/worker-balance.service.js';
+import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
 import { adminConfirmYoupiPaymentHandler } from '../controllers/youpi.controller.js';
 import { registerAnalyticsRoutes } from '../controllers/analytics.controller.js';
 import { registerAdvancedAdminRoutes } from '../controllers/advanced-admin.controller.js';
@@ -1421,26 +1422,23 @@ export async function adminRoutes(fastify: FastifyInstance) {
       requesterId: request.user?.userId || request.user?.id || 'admin',
       createdAt: new Date().toISOString()
     };
-    approvalRequestsStore.unshift(newReq);
-
     const prisma = (fastify as any).prisma;
     if (prisma?.platformRuleDefinition?.create) {
-      try {
-        await prisma.platformRuleDefinition.create({
-          data: {
-            ruleId: id,
-            ruleName: `${entityType} - ${actionType}`,
-            category: 'APPROVAL_REQUEST',
-            conditionJson: JSON.stringify({ entityType, actionType, amountRupees }),
-            valueJson: reason,
-            priority: 1,
-            isActive: true,
-            approvalStatus: 'PENDING_APPROVAL',
-            approvedBy: request.user?.id || 'admin'
-          }
-        });
-      } catch (_) {}
+      await prisma.platformRuleDefinition.create({
+        data: {
+          ruleId: id,
+          ruleName: `${entityType} - ${actionType}`,
+          category: 'APPROVAL_REQUEST',
+          conditionJson: JSON.stringify({ entityType, actionType, amountRupees }),
+          valueJson: reason,
+          priority: 1,
+          isActive: true,
+          approvalStatus: 'PENDING_APPROVAL',
+          approvedBy: request.user?.userId || 'admin'
+        }
+      });
     }
+    approvalRequestsStore.unshift(newReq);
 
     return reply.status(201).send({ success: true, data: newReq });
   });
@@ -1531,7 +1529,15 @@ export async function adminRoutes(fastify: FastifyInstance) {
       const { getPlatformControls } = await import('../services/platform-control.service.js');
       const controls = await getPlatformControls(prisma);
       const limit = Number(approvalIsRefund ? controls.refundApprovalLimitPaise : controls.payoutAdjustmentLimitPaise);
-      if (Number(payload.amountPaise || 0) > limit) {
+      let already = 0;
+      if (approvalIsRefund) {
+        const paymentId = payload.paymentId || payload.entityId;
+        const earlier = paymentId
+          ? await prisma.paymentRefund?.findMany?.({ where: { paymentId, status: { in: ['PROCESSED', 'PENDING'] } } }).catch(() => null)
+          : null;
+        already = (earlier ?? []).reduce((sum: number, r: any) => sum + Number(r.amountPaise), 0);
+      }
+      if (Number(payload.amountPaise || 0) + already > limit) {
         return reply.status(403).send({
           success: false,
           error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'This amount is over the founder approval limit. Only the founder can approve it.', requestId: request.id }
@@ -4667,11 +4673,34 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       if (!newWorkerId) {
         return reply.status(400).send({ success: false, error: { code: 'WORKER_ID_REQUIRED', message: 'workerId is required for reassignment.' } });
       }
+      if (!['CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE'].includes(booking.status)) {
+        return reply.status(409).send({ success: false, error: { code: 'BOOKING_NOT_ASSIGNABLE', message: `A ${booking.status} booking cannot be reassigned.` } });
+      }
+      const target = await prisma.workerProfile.findUnique({ where: { id: newWorkerId } }).catch(() => null);
+      if (!target || target.verificationStatus !== 'VERIFIED' || target.accountStatus !== 'ACTIVE') {
+        return reply.status(400).send({ success: false, error: { code: 'WORKER_NOT_ELIGIBLE', message: 'This professional cannot take jobs.' } });
+      }
+      const clash = booking.scheduledStartTime && booking.scheduledEndTime
+        ? await prisma.booking.findFirst({
+          where: {
+            id: { not: bookingId },
+            workerId: newWorkerId,
+            status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] },
+            scheduledStartTime: { lt: booking.scheduledEndTime },
+            scheduledEndTime: { gt: booking.scheduledStartTime }
+          }
+        })
+        : null;
+      if (clash) {
+        return reply.status(409).send({ success: false, error: { code: 'SCHEDULE_CONFLICT', message: 'This professional already has a job at that time.' } });
+      }
+      const status = ['CONFIRMED', 'ASSIGNING_WORKER'].includes(booking.status) ? 'ASSIGNED' : booking.status;
       await prisma.booking.update({
         where: { id: bookingId },
-        data: { workerId: newWorkerId }
+        data: { workerId: newWorkerId, status, ...(booking.workerId === newWorkerId ? {} : CLEARED_JOB_CODES) }
       });
       newState.assignedWorkerId = newWorkerId;
+      newState.status = status;
     } else if (action === 'ADJUST_PRICE') {
       const newTotalPaise = payload?.newTotalPaise;
       if (newTotalPaise === undefined || Number(newTotalPaise) < 0) {
@@ -4681,7 +4710,12 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       const { getPlatformControls, isSuperAdmin } = await import('../services/platform-control.service.js');
       const controls = await getPlatformControls(prisma);
       const userIsSuperAdmin = await isSuperAdmin(request.user?.userId, prisma);
-      const diffPaise = Math.abs(Number(newTotalPaise) - Number(booking.totalPaise || 0));
+      const firstChange = await prisma.auditLog?.findFirst?.({
+        where: { entityId: bookingId, action: 'MANUAL_OVERRIDE_ADJUST_PRICE' },
+        orderBy: { createdAt: 'asc' }
+      });
+      const originalPaise = Number((firstChange?.oldState as any)?.totalPaise ?? booking.totalPaise ?? 0);
+      const diffPaise = Math.abs(Number(newTotalPaise) - originalPaise);
 
       if (BigInt(diffPaise) > BigInt(controls.payoutAdjustmentLimitPaise) && !userIsSuperAdmin) {
         const approvalId = `APR-PRICE-${Date.now()}`;
@@ -4754,6 +4788,12 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
         return reply.status(400).send({
           success: false,
           error: { code: 'ALREADY_PAID', message: 'Payment for this booking is already marked as paid/captured.' }
+        });
+      }
+      if (booking.payments?.[0]?.gateway === 'RAZORPAY' && booking.payments[0].gatewayOrderId) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'USE_VERIFY_GATEWAY', message: 'This is an online payment. Use Verify with Gateway in Money Hub; it is marked paid only if the gateway has the money.' }
         });
       }
       if (booking.payments?.[0]) {

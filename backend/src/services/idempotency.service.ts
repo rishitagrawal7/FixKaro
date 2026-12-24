@@ -24,7 +24,7 @@ export function extractIdempotencyKey(request: FastifyRequest): string | undefin
   }
   const userId = request.user?.userId;
   if (!raw || !userId) return undefined;
-  const route = String(request.routeOptions?.url ?? request.url ?? '').split('?')[0];
+  const route = String(request.url ?? request.routeOptions?.url ?? '').split('?')[0];
   return `${userId}:${sha(route).slice(0, 10)}:${raw.length > 150 ? sha(raw) : raw}`;
 }
 
