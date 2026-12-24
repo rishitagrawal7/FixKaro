@@ -1286,7 +1286,6 @@ export async function detectTechnicianScheduleConflict(
     BookingStatus.CONFIRMED,
     BookingStatus.ASSIGNED,
     BookingStatus.WORKER_EN_ROUTE,
-    (BookingStatus as any).WORKER_ARRIVED || 'WORKER_ARRIVED',
     BookingStatus.WORK_IN_PROGRESS,
   ].filter(Boolean);
 
@@ -1444,14 +1443,12 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
   // Allowed status check
   const nonReschedulableStatuses: any[] = [
     BookingStatus.WORKER_EN_ROUTE,
-    'WORKER_ARRIVED',
-    (BookingStatus as any).WORKER_ARRIVED,
     BookingStatus.WORK_IN_PROGRESS,
     BookingStatus.COMPLETED,
     BookingStatus.CANCELLED
   ].filter(Boolean);
   if (nonReschedulableStatuses.includes(booking.status)) {
-    const errorMsg = (booking.status === BookingStatus.WORKER_EN_ROUTE || (booking.status as any) === 'WORKER_ARRIVED')
+    const errorMsg = booking.status === BookingStatus.WORKER_EN_ROUTE
       ? 'Cannot reschedule a booking while the service professional is already en route / already on the way or on-site. Please contact support.'
       : `Cannot reschedule a booking in ${booking.status} status.`;
     return reply.status(400).send({
@@ -1796,11 +1793,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     });
   }
 
-  if (request.user!.role !== 'ADMIN' && (
-    booking.status === BookingStatus.WORK_IN_PROGRESS ||
-    (booking.status as any) === 'WORKER_ARRIVED' ||
-    (booking.status as any) === (BookingStatus as any).WORKER_ARRIVED
-  )) {
+  if (request.user!.role !== 'ADMIN' && booking.status === BookingStatus.WORK_IN_PROGRESS) {
     return reply.status(400).send({
       success: false,
       error: {
@@ -1853,11 +1846,8 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
         code: 'TERMINAL_JOB_STATE'
       });
     }
-    if ((request.user!.role !== 'ADMIN' && (
-      liveBooking.status === BookingStatus.WORK_IN_PROGRESS ||
-      (liveBooking.status as any) === 'WORKER_ARRIVED' ||
-      (liveBooking.status as any) === (BookingStatus as any).WORKER_ARRIVED
-    )) || await customerAfterArrival(txOrPrisma, liveBooking)) {
+    if ((request.user!.role !== 'ADMIN' && liveBooking.status === BookingStatus.WORK_IN_PROGRESS)
+      || await customerAfterArrival(txOrPrisma, liveBooking)) {
       throw Object.assign(new Error('Cannot cancel booking while service is actively in progress or service professional has already arrived on-site.'), {
         code: 'CANCELLATION_NOT_ALLOWED'
       });
