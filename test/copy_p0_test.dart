@@ -148,6 +148,13 @@ void main() {
     }
   });
 
+  test('messages for 10-minute limits say a few minutes', () {
+    for (final key in ['err_too_many_tries', 'step_up.too_many']) {
+      expect(commonStrings['en']![key], contains('a few minutes'), reason: key);
+      expect(commonStrings['hi']![key], contains('कुछ मिनट'), reason: key);
+    }
+  });
+
   test('the payout confirmation says what will happen', () {
     final source = File('lib/features/admin/presentation/admin_payments_payouts_view.dart').readAsStringSync();
     expect(source, contains("'admin.payout.confirm_paid' : 'admin.payout.confirm_reject'"));
