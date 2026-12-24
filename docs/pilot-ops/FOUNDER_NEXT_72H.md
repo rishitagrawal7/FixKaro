@@ -4,6 +4,10 @@ Likha: 2026-12-25, `main` = `97f0745`. Code aur docs padhkar likha hai; **server
 
 **Sabse bada risk:** `--mode pilot` (asli users) ko MSG91 + DLT chahiye. Approval kab aayegi: **UNVERIFIED**. Aaj hi apply karo. Bina iske sirf testers chalenge.
 
+**Update (25 Dec, baad mein):** `main` = `ec4fa40`, **#120 merge ho chuka**, uske findings khule hain (`REVIEW_BATCH_10.md`, branch `review-10`):
+- **HOLD web deploy:** web par "I paid in cash" ke baad bhi "Pay online" chalu rehta hai (do baar payment). `main` aur #122 dono mein.
+- **HOLD release APK:** `main` par photos mein GPS reh sakta hai. #122 app side par hataata hai (mera review nahi hua); server par hatana phir bhi baaki (U-04).
+
 ## 0. Gates aaj (`main` 97f0745, code se dobara padha)
 
 **22 mein se: 15 CLOSED, 6 PARTIAL, 1 OPEN.** (24 Dec ko `GATES_ON_MAIN.md`, PR #104: 5 / 5 / 12.)
@@ -22,7 +26,7 @@ CLOSED: 1-6, 8, 9, 12, 14-18, 22 (numbers `LAUNCH_GATES.md` wale, PR #118). Note
 - Gate 17 (Copy): #106 se daave hat gaye. Ek "5% GST" string `strings_common.dart:315` mein bachi hai; mujhe koi screen use karti nahi mili. Phone par padho.
 - Gate 5 sirf Money Hub refund ka hai; price change par founder limit nahi.
 
-## 1. Merge order (18 open PR)
+## 1. Merge order
 
 #106 aur #109-#112 merge ho chuke. **#113 merge hone tak koi deploy nahi.**
 
@@ -30,7 +34,7 @@ CLOSED: 1-6, 8, 9, 12, 14-18, 22 (numbers `LAUNCH_GATES.md` wale, PR #118). Note
 |---|---|---|---|
 | 1 | **#113** fix-v3 | GitHub par conflict: `scripts/tests/mutants.json`. `main` ko branch mein merge (dono sides), full suite, QA, phir aap merge. Code review MERGE-OK `e5ab8db` par (`REVIEW_BATCH_8.md`, branch `review-8`) | Agent 2, phir aap |
 | 2 | **#118** go_nogo gates | Independent review baaki; CI nahi chala. #113 ke baad `main` merge karna pad sakta hai (`mutants.json`) | Review agent, Agent 3 |
-| 3 | **#120** low-end phone + slow network | 43 files, review baaki. APK se pehle merge karo, ya pilot ke baad tak roko | Review agent, Agent 1 |
+| 3 | **#122** flutter fixes 5 (**#120 already merged**) | **HOLD** jab tak web double-pay aur GPS findings fix na hon; phir naye head par review. #122 mein GPS ka app-side fix hai, web double-pay ka nahi | Agent 1, review agent |
 | 4 | #89 (run sheet), #93 (Truecaller check) | Docs; neeche ka plan inhe use karta hai, pehle merge | Aap |
 | 5 | #82, #86, #87, #88, #99, #100, #103, #104, #105, phir #92 (docs index, sabse last) | Docs; local check mein conflict nahi. #104 ke gate numbers purane hain | Aap |
 | - | #33 | **Close karo**: conflict hai, runbook `main` par pehle se hai | Aap |
@@ -52,7 +56,7 @@ CLOSED: 1-6, 8, 9, 12, 14-18, 22 (numbers `LAUNCH_GATES.md` wale, PR #118). Note
 | Keystore: `scripts\release\make_keystore.ps1`, 2 offline backups (`FOUNDER_STEP_BY_STEP.md` section 1) | - | 2 jagah copy; SHA-1 note |
 | `DATA_ENCRYPTION_KEY`, 2 backups (section 5) | - | 2 jagah copy |
 | AWS account, domain, budget alert (`scripts\cloud\budget_alert.ps1`). Cost ~$13-16/month (section 6, 18 Dec ka check) | - | Login ho gaya, domain aapke paas |
-| #113 green hone par merge | Agent 2: #113 conflict. Review agent: #118, #120 | #113 merged |
+| #113 green hone par merge | Agent 2: #113 conflict. Review agent: #118, #122. Agent 1: web double-pay fix | #113 merged |
 
 ### 26 Dec: server
 
@@ -70,10 +74,10 @@ Server par `seed_gwalior_pilot.ts` **mat** chalao (woh mana karta hai). Admin ph
 
 | Aap | Agent | Done matlab |
 |---|---|---|
-| Firebase worker app + `google-services.json` (section 3); `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` `staging.env` mein; backend restart | Agent 3: `server_env_check.sh` | Check pass |
+| Firebase worker app + `google-services.json` (section 3); `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_STORAGE_BUCKET` `staging.env` mein (bucket uploads ke liye; #118 merge hone ke baad iske bina pilot preflight FAIL); backend restart | Agent 3: `server_env_check.sh` | Check pass |
 | Truecaller release credential: `in.fixkaro.customer`, `in.fixkaro.worker` + release SHA-1 (section 4, `TRUECALLER_SETUP_CHECK.md`). Flag **OFF** rakho | - | Submit ho gaya; client IDs `android/local.properties` aur `staging.env` mein |
 | Admin panel: pincodes, services, prices (D5), GST (D6), online + YouPI OFF (D9) | - | Test address par price sahi |
-| APK: `scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<d>` (nayi keystore ho to `-ExpectedSha1 <SHA-1>` do) | Agent 1: build error fix | Customer + worker signed APK, SHA-1 match |
+| GPS wala HOLD hatne ke baad APK: `scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<d>` (nayi keystore ho to `-ExpectedSha1 <SHA-1>` do) | Agent 1: build error fix | Customer + worker signed APK, SHA-1 match |
 
 `TRUECALLER_SETUP_CHECK.md` ka "PR #83 merge karo" step **ho chuka** (partner app ab flags load karta hai).
 
@@ -96,6 +100,8 @@ Server par `seed_gwalior_pilot.ts` **mat** chalao (woh mana karta hai). Admin ph
 
 `-AskAdminToken` aur gate checks **#118 merge hone ke baad** hi milte hain. Token sirf us hidden prompt mein.
 
+**Rule:** live host par `-AskAdminToken` **tab tak mat lagao** jab tak preflight aur smoke PASS na hon. Pehle bina is switch ke chalao (nateeja NO-GO hi aayega, admin checks NOT CHECKED), preflight + smoke PASS dekho, URL dobara padho, tab switch ke saath chalao.
+
 ### 30 Dec: decision + training
 
 - Aap: section 3 bharo, GO / NO-GO likho. 5-10 partner aur customer se time lo.
@@ -112,6 +118,7 @@ Section 5. NO-GO ho to sirf bache hue tests; date aage badhao.
 
 - [ ] Gates 1, 2, 8, 9, 17 phone/server par sahi chale; gate 10 ka delete test pass
 - [ ] #113 merged aur deployed
+- [ ] Web double-pay fixed; photos se GPS hatta hai (`REVIEW_BATCH_10.md`)
 - [ ] 12 must-pass 12/12
 - [ ] `go_nogo.ps1` GO, aur uski MANUAL list aapne tick ki (script ka GO unhe cover nahi karta)
 - [ ] `restore-test.sh` pass; keys/keystore ke 2 backups
