@@ -53,20 +53,18 @@ class _WorkerEarningsPayoutScreenState
     });
     try {
       final paymentAccount = await _repository.fetchPaymentAccount(throwOnError: true);
-      if (paymentAccount != null) {
-        final availPaise = paymentAccount['availableBalancePaise'] as num? ?? 0;
-        final earnedPaise = paymentAccount['totalEarnedPaise'] as num? ?? 0;
-        final pendingPaise = paymentAccount['pendingPayoutPaise'] as num? ?? 0;
-        final withdrawnPaise = paymentAccount['totalWithdrawnPaise'] as num? ?? 0;
-        _availableBalanceRupees = availPaise / 100.0;
-        _totalEarnedRupees = earnedPaise / 100.0;
-        _pendingPayoutRupees = pendingPaise / 100.0;
-        _totalWithdrawnRupees = withdrawnPaise / 100.0;
-      } else {
-        final profile = _repository.profileNotifier.value;
-        _totalEarnedRupees = profile.todayEarnings + profile.weekEarnings;
-        _availableBalanceRupees = _totalEarnedRupees;
+      // No account figure: show the error and Retry, never a balance worked out on the phone
+      final availPaise = paymentAccount?['availableBalancePaise'];
+      if (paymentAccount == null || availPaise is! num) {
+        throw const FormatException('payment account returned no data');
       }
+      final earnedPaise = paymentAccount['totalEarnedPaise'] as num? ?? 0;
+      final pendingPaise = paymentAccount['pendingPayoutPaise'] as num? ?? 0;
+      final withdrawnPaise = paymentAccount['totalWithdrawnPaise'] as num? ?? 0;
+      _availableBalanceRupees = availPaise / 100.0;
+      _totalEarnedRupees = earnedPaise / 100.0;
+      _pendingPayoutRupees = pendingPaise / 100.0;
+      _totalWithdrawnRupees = withdrawnPaise / 100.0;
       _payoutPause = await _repository.fetchPayoutPauseReason();
       _payoutHistory = await _repository.fetchPayouts(throwOnError: _repository.isLoggedInNotifier.value);
       _paymentMethods = await _repository.fetchPaymentMethods(throwOnError: true);
