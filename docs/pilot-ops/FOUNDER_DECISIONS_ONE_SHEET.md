@@ -1,4 +1,4 @@
-# Founder decisions: one sheet (30)
+# Founder decisions: one sheet (35)
 
 2026-12-24. Reply like `D1=A, D2=B, D3=A...`. Likh kar badalna ho to: `D12=B: <aapka jawab>`.
 
@@ -47,6 +47,18 @@ A1 = Flutter app, A2 = backend, A3 = server/build/scripts.
 | D28 | Data kitne din rakhein (ID, bookings, logs, backup), kahan, aur consent wapas kaise? | `[[FILL]]`; ID "sirf partner verify karne ke liye"; wapas support se | Privacy policy, Play Data Safety | Lawyer + Founder; A1; A3 |
 | D29 | Play account personal ya organisation? | Personal (closed test chahiye) | Play schedule | Founder |
 | D30 | Truecaller login pilot mein chahiye? | OFF; OTP chalta hai | Kuch nahi | Founder; partner app ke liye PR #83 merge (A1) |
+
+## Security ke 5 sawaal (`AUTHZ_TEST_SPECS.md`)
+
+D31 (Play reviewer) PR #101 mein hai, isliye yahan D32 se. Ye faisle likhne se code nahi badalta.
+
+| id | Sawaal | Safe default (A) | Kya ruka hai | Kaun badlega |
+|---|---|---|---|---|
+| D32 | Poori ho chuki, paise wali booking dobara kholna? | Sirf ADMIN, reason + audit ke saath; refund apne aap nahi | M1 fix aur uska test | A2 |
+| D33 | Founder limit se upar ka refund kaun kare? Dhyan: aaj admin refund par limit se upar founder approval chahiye; A se non-founder ADMIN ka cancel-refund limit ke upar ho sakega | Sirf ADMIN (STAFF/OPS nahi) | M1 fix | A2 |
+| D34 | Payout "paid" mark karne ke liye bank UTR zaroori? | Haan | M2 fix | A2 |
+| D35 | Payout batches pilot mein chalayein? | Nahi; batch mat banayein (screen abhi band nahi hai) | M8 fix | Founder; A2 |
+| D36 | Blocked worker dobara onboarding kare to? (Audit ka O4 alag case hai: VERIFIED worker naye skills bina review jod leta hai) | Sirf admin approval se | O4 fix | A2 |
 
 ## Source notes
 
