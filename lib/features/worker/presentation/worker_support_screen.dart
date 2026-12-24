@@ -11,6 +11,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import '../../../core/l10n/status_labels.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/network/user_message.dart';
 
 class WorkerSupportScreen extends StatefulWidget {
   const WorkerSupportScreen({super.key, this.repository});
@@ -74,12 +75,20 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
           Future<void> pickAndUpload(ImageSource source) async {
             if (pickedPhotos.length >= 3) return;
             final picker = ImagePicker();
-            final XFile? file = await picker.pickImage(
-              source: source,
-              imageQuality: 75,
-              maxWidth: 1280,
-            );
-            if (file == null) return;
+            final XFile? chosen;
+            try {
+              chosen = await picker.pickImage(
+                source: source,
+                imageQuality: 75,
+                maxWidth: 1280,
+                maxHeight: 1280,
+              );
+            } catch (_) {
+              setSheetState(() => uploadError = tr('err_photo_unreadable'));
+              return;
+            }
+            if (chosen == null) return;
+            final XFile file = chosen;
 
             setSheetState(() {
               isUploadingPhoto = true;
@@ -97,7 +106,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
               setSheetState(() {
                 pickedPhotos.removeLast();
                 isUploadingPhoto = false;
-                uploadError = tr('worker.support.photo_upload_failed_please');
+                uploadError = userMessage(e, fallbackKey: 'worker.support.photo_upload_failed_please');
               });
             }
           }

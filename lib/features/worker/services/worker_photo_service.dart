@@ -2,14 +2,28 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/upload_content_type.dart';
+import '../../../core/services/localization_service.dart';
 
 class WorkerPhotoService {
   /// The bytes to upload for a picked photo: shrunk first, so a 2G/3G upload is not several megabytes.
-  /// If shrinking fails the original goes up as it is.
-  static Future<Uint8List> bytesForUpload(XFile picked) async {
-    if (kIsWeb) return picked.readAsBytes();
-    final smaller = await compressForUpload(File(picked.path));
-    return smaller.readAsBytes();
+  /// If shrinking fails the original goes up as it is. The size is checked before the file is read into
+  /// memory; a file that is too big or unreadable throws an [ApiException] that [userMessage] explains.
+  static Future<Uint8List> bytesForUpload(XFile picked, {String kind = 'support'}) async {
+    try {
+      if (kIsWeb) {
+        checkUploadSize(kind, await picked.length());
+        return await picked.readAsBytes();
+      }
+      final smaller = await compressForUpload(File(picked.path));
+      checkUploadSize(kind, smaller.lengthSync());
+      return await smaller.readAsBytes();
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw ApiException(code: 'PHOTO_UNREADABLE', message: tr('err_photo_unreadable'), statusCode: 415);
+    }
   }
 
   static const int maxTargetBytes = 500 * 1024;

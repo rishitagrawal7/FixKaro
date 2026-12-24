@@ -10,6 +10,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
 import 'widgets/worker_consent.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/network/user_message.dart';
 
 /// The server sends an overall status and every document; this screen shows the newest one.
 /// It used to look for fields the server never sends, so a rejected worker saw "not submitted"
@@ -81,12 +82,20 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
 
   Future<void> _pickDocumentImage(ImageSource source) async {
     final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: source,
-      imageQuality: 80,
-      maxWidth: 1600,
-    );
-    if (file == null) return;
+    final XFile? file;
+    try {
+      file = await picker.pickImage(
+        source: source,
+        imageQuality: 80,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+    } catch (_) {
+      // Permission refused, or the camera/gallery failed
+      if (mounted) setState(() => _uploadError = tr('err_photo_unreadable'));
+      return;
+    }
+    if (file == null || !mounted) return;
 
     setState(() {
       _docImageFile = file;
@@ -96,7 +105,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
     });
 
     try {
-      final url = await _repository.api.uploadFile('kyc', await WorkerPhotoService.bytesForUpload(file));
+      final url = await _repository.api.uploadFile('kyc', await WorkerPhotoService.bytesForUpload(file, kind: 'kyc'));
 
       if (mounted) {
         setState(() {
@@ -110,7 +119,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
           _docImageFile = null;
           _uploadedDocUrl = null;
           _isUploading = false;
-          _uploadError = tr('worker.kyc.upload_failed_please_retry');
+          _uploadError = userMessage(e, fallbackKey: 'worker.kyc.upload_failed_please_retry');
         });
       }
     }

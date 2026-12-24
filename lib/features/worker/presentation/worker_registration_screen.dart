@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import '../services/worker_photo_service.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/widgets/legal_consent.dart';
@@ -65,6 +66,8 @@ String avatarProblemKey(ApiException e) {
   switch (e.code) {
     case 'FILE_TOO_LARGE':
       return 'avatar.too_large';
+    case 'PHOTO_UNREADABLE':
+      return 'avatar.unsupported';
     case 'UNSUPPORTED_FILE':
       return 'avatar.unsupported';
     case 'FORBIDDEN':
@@ -129,11 +132,19 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
 
   Future<void> _pickPhoto() async {
     final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 800,
-      imageQuality: 85,
-    );
+    final XFile? chosen;
+    try {
+      chosen = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+      );
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('err_photo_unreadable'))));
+      return;
+    }
+    final file = chosen;
     if (file != null && mounted) {
       setState(() => _avatarPath = file.path);
     }
@@ -181,7 +192,7 @@ class _WorkerRegistrationScreenState extends State<WorkerRegistrationScreen> {
       (avatarUrl, photoProblem) = await uploadWorkerPhoto(
         _repository,
         _avatarPath,
-        widget.readPhoto ?? (String path) => File(path).readAsBytes(),
+        widget.readPhoto ?? (String path) => WorkerPhotoService.bytesForUpload(XFile(path), kind: 'avatar'),
       );
       if (avatarUrl != null) {
         _uploadedAvatarUrl = avatarUrl;

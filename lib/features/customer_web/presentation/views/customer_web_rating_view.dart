@@ -127,6 +127,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
     });
 
     List<String> uploadedUrls = [];
+    String? photoProblem;
 
     try {
       if (_photos.isNotEmpty) {
@@ -140,6 +141,8 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
             photos: _photos,
           );
         } catch (e) {
+          // The review still goes; the customer is told the photos did not
+          if (e is ReviewPhotoUploadException) photoProblem = e.message;
           debugPrint('Photo upload fallback: $e');
         }
       }
@@ -162,7 +165,7 @@ class _CustomerWebRatingViewState extends State<CustomerWebRatingView> {
 
       if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('web.rating.thank_you_your_rating_and'))),
+          SnackBar(content: Text(photoProblem ?? tr('web.rating.thank_you_your_rating_and'))),
         );
         widget.onSubmitted?.call();
       } else {

@@ -220,7 +220,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
   }) {
     if (tasks.isEmpty) {
       final empty = Center(
-        child: Padding(
+        child: SingleChildScrollView(child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -260,7 +260,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
               ),
             ],
           ),
-        ),
+        )),
       );
       // "No jobs" only when the server said so
       return ValueListenableBuilder<({bool loading, bool failed, bool historyFailed})>(
