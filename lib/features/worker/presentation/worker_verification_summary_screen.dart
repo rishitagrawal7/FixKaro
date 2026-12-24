@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/l10n/status_labels.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerVerificationSummaryScreen extends StatefulWidget {
@@ -33,19 +34,28 @@ class _WorkerVerificationSummaryScreenState extends State<WorkerVerificationSumm
 
   List<Map<String, dynamic>> get _docs => (_data?['documents'] as List<dynamic>? ?? []).map((e) => e as Map<String, dynamic>).toList();
 
+  /// The key of the overall status; [_statusText] puts it into words.
   String _overallStatus() {
     final docs = _docs;
-    if (docs.isEmpty) return 'Not Started';
+    if (docs.isEmpty) return 'not_started';
     final approved = docs.where((d) => d['status'] == 'APPROVED').length;
     final rejected = docs.where((d) => d['status'] == 'REJECTED').length;
     final pending = docs.where((d) => d['status'] == 'PENDING').length;
-    if (rejected > 0 && approved == docs.length - rejected) return 'Partially Verified';
-    if (rejected > 0) return 'Rejected / Action Required';
-    if (pending > 0 && approved == docs.length - pending) return 'Partially Verified';
-    if (pending > 0) return 'Documents Pending';
-    if (approved == docs.length) return 'Verified';
-    return 'Not Started';
+    if (rejected > 0 && approved == docs.length - rejected) return 'partial';
+    if (rejected > 0) return 'rejected';
+    if (pending > 0 && approved == docs.length - pending) return 'partial';
+    if (pending > 0) return 'pending';
+    if (approved == docs.length) return 'verified';
+    return 'not_started';
   }
+
+  static String _statusText(String key) => switch (key) {
+        'verified' => tr('documents.status_verified'),
+        'rejected' => tr('documents.status_rejected'),
+        'partial' => tr('worker.verification_summary.partially_verified'),
+        'pending' => tr('worker.verification_summary.documents_pending'),
+        _ => tr('documents.status_not_started'),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +67,7 @@ class _WorkerVerificationSummaryScreenState extends State<WorkerVerificationSumm
             FixKaroSectionCard(child: Column(children: [
               Text(tr('worker.verification_summary.overall_status'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 8),
-              Chip(label: Text(_overallStatus()), backgroundColor: _overallStatus() == 'Verified' ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.15) : (_overallStatus().contains('Rejected') ? FixKaroDesignSystem.errorRose.withValues(alpha: 0.15) : FixKaroTheme.softFawn.withValues(alpha: 0.15))),
+              Chip(label: Text(_statusText(_overallStatus())), backgroundColor: _overallStatus() == 'verified' ? FixKaroDesignSystem.successGreen.withValues(alpha: 0.15) : (_overallStatus() == 'rejected' ? FixKaroDesignSystem.errorRose.withValues(alpha: 0.15) : FixKaroTheme.softFawn.withValues(alpha: 0.15))),
             ])),
             const SizedBox(height: 16),
             if (_docs.isNotEmpty) ...[
@@ -65,18 +75,18 @@ class _WorkerVerificationSummaryScreenState extends State<WorkerVerificationSumm
               const SizedBox(height: 8),
               ..._docs.map((d) {
                 final status = d['status']?.toString() ?? 'NOT_UPLOADED';
-                final type = d['documentType']?.toString() ?? d['type']?.toString() ?? 'Document';
+                final type = d['documentType']?.toString() ?? d['type']?.toString() ?? tr('worker.verification_summary.document');
                 return Card(child: ListTile(
                   title: Text(type),
                   subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(tr('worker.common.status_status', {'status': status})),
+                    Text(tr('worker.common.status_status', {'status': workerStatusLabel(status)})),
                     if (d['rejectionReason'] != null) Text(tr('worker.common.reason_value', {'reason': d['rejectionReason']}), style: const TextStyle(color: Colors.red, fontSize: 12)),
                     if (d['uploadDate'] != null) Text(tr('worker.common.uploaded_value', {'date': d['uploadDate']})),
                   ]),
                   trailing: status == 'REJECTED' ? ElevatedButton(onPressed: () {}, child: Text(tr('worker.verification_summary.re_upload'))) : null,
                 ));
               }),
-            ] else FixKaroEmptyState(title: tr('worker.verification_summary.no_documents'), description: 'Upload documents to begin verification.'),
+            ] else FixKaroEmptyState(title: tr('worker.verification_summary.no_documents'), description: tr('worker.verification_summary.upload_to_begin')),
           ])),
     );
   }

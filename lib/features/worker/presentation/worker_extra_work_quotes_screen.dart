@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
@@ -26,6 +27,7 @@ class WorkerExtraWorkQuotesScreen extends StatefulWidget {
 class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScreen> {
   late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   bool _isLoading = true;
+  bool _loadFailed = false;
   List<Map<String, dynamic>> _quotes = [];
 
   @override
@@ -37,15 +39,21 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
   Future<void> _loadQuotes() async {
     setState(() => _isLoading = true);
     try {
-      final list = await _repository.fetchExtraWorkQuotes(widget.jobId);
+      final list = await _repository.fetchExtraWorkQuotes(widget.jobId, throwOnError: true);
       if (mounted) {
         setState(() {
           _quotes = list;
           _isLoading = false;
+          _loadFailed = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      }
     }
   }
 
@@ -228,7 +236,9 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : _quotes.isEmpty
+          : _quotes.isEmpty && _loadFailed
+              ? LoadFailedView(onRetry: _loadQuotes)
+              : _quotes.isEmpty
               ? Center(
                   child: FixKaroEmptyState(
                     title: tr('worker.extra_work_quotes.no_extra_work_quotes'),
@@ -241,7 +251,7 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
                   itemBuilder: (ctx, i) {
                     final q = _quotes[i];
                     final quoteId = q['id'] ?? '';
-                    final title = q['title'] ?? 'Additional Work';
+                    final title = q['title'] ?? tr('worker.extra_work.additional_work');
                     final desc = q['description'] ?? '';
                     final totalPaise = q['totalAmountPaise'] as num? ?? 0;
                     final totalRupees = (totalPaise / 100).toStringAsFixed(0);

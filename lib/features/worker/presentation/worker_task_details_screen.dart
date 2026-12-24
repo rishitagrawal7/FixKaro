@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../../profile/data/notification_repository.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
@@ -44,6 +45,8 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
   final Set<String> _checkedChecklistItems = {};
   List<Map<String, dynamic>>? _serverChecklist;
   bool _isActionInProgress = false;
+  bool _detailsLoading = true;
+  bool _detailsFailed = false;
 
   @override
   void initState() {
@@ -55,7 +58,27 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
 
   /// The full job from the server (customer's notes, payment), then its checklist once it is this worker's.
   Future<void> _loadDetails() async {
-    final task = await _repository.fetchJobDetailsFromBackend(widget.taskId);
+    if (mounted && (!_detailsLoading || _detailsFailed)) {
+      setState(() {
+        _detailsLoading = true;
+        _detailsFailed = false;
+      });
+    }
+    WorkerTask? task;
+    var failed = false;
+    try {
+      task = await _repository.fetchJobDetailsFromBackend(widget.taskId, throwOnError: true);
+    } catch (_) {
+      // A copy already on the phone is still shown
+      failed = true;
+      task = _repository.getTaskById(widget.taskId);
+    }
+    if (mounted) {
+      setState(() {
+        _detailsLoading = false;
+        _detailsFailed = failed;
+      });
+    }
     if (mounted && task != null && task.status != WorkerTaskStatus.pending) await _loadServerChecklist();
   }
 
@@ -133,12 +156,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         if (task == null) {
           return Scaffold(
             appBar: AppBar(title: Text(tr('worker.task_details.task_details'))),
-            body: Center(
-              child: FixKaroEmptyState(
-                title: tr('worker.task_details.task_not_found'),
-                description: tr('worker.task_details.this_service_task_may'),
-              ),
-            ),
+            body: _detailsLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _detailsFailed
+                    ? LoadFailedView(onRetry: _loadDetails)
+                    : Center(
+                        child: FixKaroEmptyState(
+                          title: tr('worker.task_details.task_not_found'),
+                          description: tr('worker.task_details.this_service_task_may'),
+                        ),
+                      ),
           );
         }
 
@@ -653,9 +680,10 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     final checklistKeys = useServer
         ? serverItems.map(_checklistKey).toList()
         : defaultChecklist;
+    // The English rows are the keys that are saved; the rows on screen are translated
     final checklistLabels = useServer
         ? serverItems.map((e) => e['title']?.toString() ?? e['id']?.toString() ?? '').toList()
-        : defaultChecklist;
+        : [for (var i = 1; i <= defaultChecklist.length; i++) tr('worker.checklist.step_$i')];
 
     return FixKaroSectionCard(
       child: Column(

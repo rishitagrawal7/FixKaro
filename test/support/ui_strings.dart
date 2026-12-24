@@ -11,6 +11,7 @@ const uiFolders = [
   'lib/features/profile',
   'lib/features/worker',
   'lib/core/widgets',
+  'lib/features/auth',
 ];
 
 /// Where a string literal is shown to people: widget text, labels, hints, titles, messages.
@@ -52,6 +53,7 @@ List<UiString> findHardcodedUiStrings() {
         final lineText = source.substring(lineStart, lineEnd < 0 ? source.length : lineEnd);
         if (lineText.trimLeft().startsWith('//') || lineText.contains('debugPrint(')) continue;
         final text = m.group(2)!;
+        if (_dataLiterals[path.split('/').last]?.contains(text) ?? false) continue;
         // Only data in it (a date, a rating): nothing to translate
         if (!RegExp('[A-Za-z]').hasMatch(text.replaceAll(RegExp(r'\$\{[^}]*\}|\$\w+'), ''))) continue;
         // Brand names and bare symbols are the same in every language
@@ -65,9 +67,9 @@ List<UiString> findHardcodedUiStrings() {
   return found.where((f) => seen.add(f.toString())).toList();
 }
 
-/// Customer app and customer web folders: every English sentence or badge word written in
-/// the code must go through tr(). Worker screens are only held to the narrower rules above.
-const _customerFolders = [
+/// Customer, worker and web folders: every English sentence or badge word written in
+/// the code must go through tr().
+const _sentenceFolders = [
   'lib/features/booking/',
   'lib/features/cart/',
   'lib/features/customer/',
@@ -76,6 +78,8 @@ const _customerFolders = [
   'lib/features/profile/',
   'lib/features/support/',
   'lib/core/widgets/',
+  'lib/features/worker/',
+  'lib/features/auth/',
 ];
 
 /// English literals that are data, not text on screen: values sent to the server, stored or compared,
@@ -194,6 +198,60 @@ const _dataLiterals = <String, Set<String>>{
   // Server ticket category, and a crash-report reason that never reaches the screen
   'report_problem_sheet.dart': {'TECHNICAL', 'Report a problem failed'},
   'home_screen.dart': {'Verified', 'Upfront'},
+  // Worker app: server codes (shown through workerStatusLabel / ticketStatusLabel / a key map) ...
+  'cash_upi_earnings_screen.dart': {'PENDING', 'BANK'},
+  'worker_activity_view.dart': {'PROCESSED'},
+  'worker_certificates_screen.dart': {'PENDING'},
+  'worker_earnings_payout_screen.dart': {'REQUESTED', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED'},
+  'worker_earnings_view.dart': {'REQUESTED', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED'},
+  'worker_extra_work_quotes_screen.dart': {'EXECUTED'},
+  'worker_incentives_screen.dart': {'CREDITED'},
+  'worker_kyc_screen.dart': {'VERIFIED', 'PENDING', 'REJECTED', 'AADHAAR', 'PAN'},
+  'worker_material_requests_screen.dart': {'PURCHASED', 'REQUESTED'},
+  'worker_referrals_screen.dart': {'ACTIVE'},
+  'worker_support_screen.dart': {
+    'PAYMENT',
+    'ACCOUNT',
+    'TECHNICAL',
+    'OTHER',
+    'LOW',
+    'MEDIUM',
+    'HIGH',
+    'OPEN',
+    // Sent to support staff with the ticket
+    '[Photo Attachment]: \u0000',
+  },
+  // ... and values sent to the server or stored as written, with a translated label on screen
+  'worker_customer_no_show_screen.dart': {'CALL', 'CHAT', 'Attempted \u0000 contact with customer at doorstep'},
+  'worker_dashboard_view.dart': {'Declined by worker'},
+  'worker_documents_screen.dart': {'Not Started', 'VERIFIED', 'PENDING', 'PAN', 'Address Proof', 'Bank / Payment Proof', 'Not Uploaded'},
+  'worker_earnings_dashboard_screen.dart': {'Last Month', 'Custom Date Range'},
+  'worker_task_details_screen.dart': {
+    '1. Initial Diagnostic & Client Consultation',
+    '2. Safety Inspection & Electrical/Pressure Verification',
+    '3. Part / Spare Material Verification & Installation',
+    '4. Final Service Performance & Quality Test',
+    '5. Work Area Clean-up & Client Sign-off',
+    'Customer Unavailable at Address',
+    'Address / Gate Access Problem',
+    'Specialized Tool / Spare Part Missing',
+    'Safety / Worksite Hazard',
+    'Price / Scope Dispute with Client',
+    'HIGH',
+    'Field issue: \u0000 (\u0000)',
+    'Declined by specialist',
+    'Job completed and verified by client.',
+  },
+  // Debug builds only: the GPS test booking
+  'worker_tasks_view.dart': {'Ensure backend is running.'},
+  // Reminders are built in English and Hindi side by side
+  'worker_job_reminder_service.dart': {
+    '\u0000 starts in \u0000 min',
+    '\u0000 starts in \u0000 min — get ready!',
+    'Late arrival warning: \u0000 (\u0000 min overdue)',
+  },
+  // Exception text for the log; the screen shows its own translated message
+  'truecaller_wiring.dart': {'Truecaller sign-in was refused'},
   // Image descriptions for the logo: the same in every language
   'fixkaro_logo.dart': {'FixKaro Logo', 'FixKaro Official Logo', 'FixKaro Brand', 'FixKaro Symbol', 'FixKaro App Icon'},
 };
@@ -207,6 +265,9 @@ final _dataLine = RegExp(
 final _dataPrefix = RegExp(
   r'''(?:\bcase\s|[=!]=\s*|[\w\]\)]\[\s*|\b(?:contains|startsWith|endsWith|replaceAll|replaceFirst|split|parse|tryParse|containsKey|byName|trim)\(\s*)$''',
 );
+
+/// The English after `l10n?.key ??`: the Hindi comes from lib/l10n/app_hi.arb.
+final _arbFallback = RegExp(r'''(?:l10n|AppLocalizations\.of\(context\))\?\.\w+\s*\?\?\s*$''');
 
 /// Two English words in a row, with an apostrophe or a symbol like `&` or `/` between them allowed.
 final _englishWords = RegExp(r'[A-Za-z]{2,}(?: [&/–-]+)? [A-Za-z]{2,}');
@@ -233,10 +294,12 @@ class _Lit {
 }
 
 List<UiString> _findEnglishLiterals(String path, String source) {
-  if (!_customerFolders.any(path.contains)) return const [];
+  if (!_sentenceFolders.any(path.contains)) return const [];
   final literals = <_Lit>[];
   _scanCode(source, 0, literals, false);
   final name = path.split('/').last;
+  // The worker voice and button dictionary: each entry holds the English and the Hindi (l10n_test checks both)
+  if (name == 'worker_language_voice_service.dart') return const [];
   final found = <UiString>[];
   for (final lit in literals) {
     final text = lit.text;
@@ -250,6 +313,7 @@ List<UiString> _findEnglishLiterals(String path, String source) {
     if (!_englishWords.hasMatch(text.replaceAll("'", '')) && !_englishBadge.hasMatch(text) && !_englishLabel.hasMatch(text) && !isWord) continue;
     if (_dataLine.hasMatch(line)) continue;
     if (_dataPrefix.hasMatch(before)) continue;
+    if (_arbFallback.hasMatch(source.substring(math.max(0, lit.start - 120), lit.start))) continue;
     // `'Booked by mistake' => tr(...)`: the English is the value being looked up, not shown
     if (RegExp(r'^\s*=>').hasMatch(source.substring(lit.end, math.min(source.length, lit.end + 12)))) continue;
     found.add(UiString(path, '\n'.allMatches(source.substring(0, lit.start)).length + 1, text));

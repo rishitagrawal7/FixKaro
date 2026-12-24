@@ -200,9 +200,9 @@ class _WorkerSecuritySessionsScreenState extends State<WorkerSecuritySessionsScr
                   else
                     ..._sessions.map((s) {
                       final sessionId = s['id']?.toString() ?? '';
-                      final deviceName = s['device'] ?? s['userAgent'] ?? 'Mobile Device';
-                      final location = s['location'] ?? s['city'] ?? 'India';
-                      final dateStr = s['lastActive'] ?? s['createdAt']?.toString().split('T').first ?? 'Recent';
+                      final deviceName = s['device'] ?? s['userAgent'] ?? tr('worker.sessions.mobile_device');
+                      final location = s['location'] ?? s['city'] ?? tr('worker.sessions.location_unknown');
+                      final dateStr = s['lastActive'] ?? s['createdAt']?.toString().split('T').first ?? tr('worker.common.date_unknown');
 
                       return Card(
                         margin: const EdgeInsets.only(bottom: 10),

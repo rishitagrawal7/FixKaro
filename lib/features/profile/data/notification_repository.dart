@@ -634,10 +634,11 @@ class NotificationRepository {
   /// when the server cannot be reached.
   Future<void> syncFromServer() async {
     if (!ProfileRepository.instance.isLoggedInNotifier.value) return;
+    syncStateNotifier.value = (loading: true, failed: false);
     try {
       final res = await ApiClient().get(ApiConfig.customerNotifications);
       final list = res is List ? res : (res is Map ? res['data'] : null);
-      if (list is! List) return;
+      if (list is! List) throw const FormatException('notifications: not a list');
       final read = _readIds;
       final fromServer = <FixKaroNotification>[
         for (final item in list)
@@ -659,10 +660,15 @@ class NotificationRepository {
       final local = notificationsNotifier.value.where((n) => !ids.contains(n.id));
       notificationsNotifier.value = [...fromServer, ...local]
         ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      syncStateNotifier.value = (loading: false, failed: false);
     } catch (e) {
       debugPrint('NotificationRepository: sync failed: $e');
+      syncStateNotifier.value = (loading: false, failed: true);
     }
   }
+
+  /// Lets the screen tell "nothing yet" from "still reading" and "could not read".
+  final ValueNotifier<({bool loading, bool failed})> syncStateNotifier = ValueNotifier((loading: false, failed: false));
 
   static final NotificationRepository instance =
       NotificationRepository._internal();

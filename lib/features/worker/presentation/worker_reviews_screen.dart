@@ -2,6 +2,7 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
@@ -24,12 +25,17 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
     _loadRatingsAndReviews();
   }
 
+  bool _loadFailed = false;
+
   Future<void> _loadRatingsAndReviews() async {
     setState(() => _isLoading = true);
     try {
-      _summary = await _repository.fetchRatingsSummary();
-      _reviews = await _repository.fetchRatingsList();
-    } catch (_) {}
+      _summary = await _repository.fetchRatingsSummary(throwOnError: true);
+      _reviews = await _repository.fetchRatingsList(throwOnError: true);
+      _loadFailed = false;
+    } catch (_) {
+      _loadFailed = true;
+    }
     if (mounted) setState(() => _isLoading = false);
   }
 
@@ -51,7 +57,10 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
+          // No rating or count to show: not 0.0 and "0 reviews"
+          : _loadFailed && _reviews.isEmpty
+              ? LoadFailedView(onRetry: _loadRatingsAndReviews)
+              : RefreshIndicator(
               onRefresh: _loadRatingsAndReviews,
               child: ListView(
                 padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),

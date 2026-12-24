@@ -50,6 +50,7 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
 
   @override
   void dispose() {
+    FeatureFlagService.instance.removeListener(_onFlags);
     _waitTimer?.cancel();
     super.dispose();
   }
@@ -60,11 +61,25 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
   @override
   void initState() {
     super.initState();
-    if (_supportedPlatform && _flagOn) {
-      widget.flow.gateway.status().then((status) {
-        if (mounted) setState(() => _status = status);
-      });
-    }
+    // On a cold start the flags arrive after this screen is up; start-up does not wait for them
+    FeatureFlagService.instance.addListener(_onFlags);
+    _askSdk();
+  }
+
+  bool _asked = false;
+
+  void _askSdk() {
+    if (_asked || !_supportedPlatform || !_flagOn) return;
+    _asked = true;
+    widget.flow.gateway.status().then((status) {
+      if (mounted) setState(() => _status = status);
+    });
+  }
+
+  void _onFlags() {
+    if (!mounted) return;
+    _askSdk();
+    setState(() {});
   }
 
   Future<void> _tap() async {

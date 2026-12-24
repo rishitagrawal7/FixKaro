@@ -4,6 +4,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
 import 'worker_task_details_screen.dart';
+import '../../../core/l10n/status_labels.dart';
 import '../../../core/services/localization_service.dart';
 
 enum ActivityFilter { all, jobs, payouts }
@@ -127,7 +128,7 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
             WorkerActivityItem(
               id: 'payout_${p['id'] ?? date.millisecondsSinceEpoch}',
               title: tr('worker.activity.bank_transfer_settlement'),
-              subtitle: tr('worker.activity.status_status_sent_to', {'status': status}),
+              subtitle: tr('worker.activity.status_status_sent_to', {'status': workerStatusLabel(status)}),
               amountFormatted: '-₹${amt.toStringAsFixed(0)}',
               isPositiveAmount: false,
               timestamp: date,

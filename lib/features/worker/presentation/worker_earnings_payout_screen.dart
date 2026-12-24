@@ -52,24 +52,22 @@ class _WorkerEarningsPayoutScreenState
       _errorMessage = null;
     });
     try {
-      final paymentAccount = await _repository.fetchPaymentAccount();
-      if (paymentAccount != null) {
-        final availPaise = paymentAccount['availableBalancePaise'] as num? ?? 0;
-        final earnedPaise = paymentAccount['totalEarnedPaise'] as num? ?? 0;
-        final pendingPaise = paymentAccount['pendingPayoutPaise'] as num? ?? 0;
-        final withdrawnPaise = paymentAccount['totalWithdrawnPaise'] as num? ?? 0;
-        _availableBalanceRupees = availPaise / 100.0;
-        _totalEarnedRupees = earnedPaise / 100.0;
-        _pendingPayoutRupees = pendingPaise / 100.0;
-        _totalWithdrawnRupees = withdrawnPaise / 100.0;
-      } else {
-        final profile = _repository.profileNotifier.value;
-        _totalEarnedRupees = profile.todayEarnings + profile.weekEarnings;
-        _availableBalanceRupees = _totalEarnedRupees;
+      final paymentAccount = await _repository.fetchPaymentAccount(throwOnError: true);
+      // No account figure: show the error and Retry, never a balance worked out on the phone
+      final availPaise = paymentAccount?['availableBalancePaise'];
+      if (paymentAccount == null || availPaise is! num) {
+        throw const FormatException('payment account returned no data');
       }
+      final earnedPaise = paymentAccount['totalEarnedPaise'] as num? ?? 0;
+      final pendingPaise = paymentAccount['pendingPayoutPaise'] as num? ?? 0;
+      final withdrawnPaise = paymentAccount['totalWithdrawnPaise'] as num? ?? 0;
+      _availableBalanceRupees = availPaise / 100.0;
+      _totalEarnedRupees = earnedPaise / 100.0;
+      _pendingPayoutRupees = pendingPaise / 100.0;
+      _totalWithdrawnRupees = withdrawnPaise / 100.0;
       _payoutPause = await _repository.fetchPayoutPauseReason();
-      _payoutHistory = await _repository.fetchPayouts();
-      _paymentMethods = await _repository.fetchPaymentMethods();
+      _payoutHistory = await _repository.fetchPayouts(throwOnError: _repository.isLoggedInNotifier.value);
+      _paymentMethods = await _repository.fetchPaymentMethods(throwOnError: true);
     } catch (_) {
       _errorMessage = tr('worker.earnings_payout.could_not_load_financial');
     } finally {
@@ -522,8 +520,8 @@ class _WorkerEarningsPayoutScreenState
                     m['type'] == 'UPI' ? Icons.account_balance_wallet_rounded : Icons.account_balance_rounded,
                     color: FixKaroTheme.softFawn,
                   ),
-                  title: Text(m['type'] == 'UPI' ? 'UPI ID' : 'Bank Account'),
-                  subtitle: Text(m['details'] != null ? '•••• ${m['details'].toString().padLeft(4).substring(m['details'].toString().length - 4)}' : 'Verified Destination'),
+                  title: Text(m['type'] == 'UPI' ? tr('worker.earnings_payout.upi_id') : tr('worker.earnings_payout.bank_account')),
+                  subtitle: Text(m['details'] != null ? '•••• ${m['details'].toString().padLeft(4).substring(m['details'].toString().length - 4)}' : tr('worker.earnings_payout.verified_destination')),
                   trailing: m['isDefault'] == true
                       ? Chip(label: Text(tr('worker.earnings_payout.default'), style: TextStyle(fontSize: 10)))
                       : null,

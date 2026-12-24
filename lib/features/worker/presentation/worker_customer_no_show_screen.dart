@@ -100,7 +100,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(res['message'] ?? 'No-show resolved. ₹150 credited.'),
+            content: Text(res['message'] ?? tr('worker.no_show.recorded')),
             backgroundColor: FixKaroDesignSystem.successGreen,
           ),
         );
@@ -279,7 +279,7 @@ class _WorkerCustomerNoShowScreenState extends State<WorkerCustomerNoShowScreen>
                           : const Icon(Icons.person_off_rounded),
                       label: Text(
                         _isResolving
-                            ? 'Processing...'
+                            ? tr('worker.no_show.processing')
                             : (canResolve ? tr('worker.customer_no_show.submit_no_show_claim') : tr('worker.customer_no_show.waiting_for_timer_2')),
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                       ),

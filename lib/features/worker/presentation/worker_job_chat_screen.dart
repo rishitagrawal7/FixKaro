@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../data/worker_repository.dart';
 import '../../../core/services/localization_service.dart';
 
@@ -30,6 +31,7 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
 
   bool _isLoading = false;
   bool _isSending = false;
+  bool _loadFailed = false;
   List<Map<String, dynamic>> _messages = [];
 
   @override
@@ -49,8 +51,11 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
   Future<void> _loadMessages() async {
     setState(() => _isLoading = true);
     try {
-      _messages = await _repository.fetchJobChatMessages(widget.jobId);
-    } catch (_) {}
+      _messages = await _repository.fetchJobChatMessages(widget.jobId, throwOnError: true);
+      _loadFailed = false;
+    } catch (_) {
+      _loadFailed = true;
+    }
     if (mounted) {
       setState(() => _isLoading = false);
       _scrollToBottom();
@@ -233,7 +238,9 @@ class _WorkerJobChatScreenState extends State<WorkerJobChatScreen> {
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : _messages.isEmpty
+                  : _messages.isEmpty && _loadFailed
+                      ? LoadFailedView(onRetry: _loadMessages)
+                      : _messages.isEmpty
                       ? Center(
                           child: FixKaroEmptyState(
                             title: tr('worker.job_chat.no_messages_yet'),

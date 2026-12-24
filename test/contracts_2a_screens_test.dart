@@ -207,7 +207,7 @@ void main() {
         await tester.pumpWidget(const MaterialApp(home: WorkerCertificatesScreen()));
         await tester.pumpAndSettle();
         expect(find.text('ITI Electrician'), findsOneWidget);
-        expect(find.text('VERIFIED'), findsOneWidget);
+        expect(find.text('Verified'), findsOneWidget);
 
         await tester.tap(find.byIcon(Icons.add_rounded).first);
         await tester.pumpAndSettle();
