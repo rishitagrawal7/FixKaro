@@ -9004,19 +9004,6 @@ class AdminRepository {
   }
 
   // Founder Control Layer (Phase 2.5) Helpers
-  Future<Map<String, dynamic>?> fetchAdminAlerts() async {
-    try {
-      final res = await ApiClient().get(ApiConfig.adminAlerts);
-      if (res is Map<String, dynamic>) {
-        if (apiData(res) is Map<String, dynamic>) return apiData(res) as Map<String, dynamic>;
-        return res;
-      }
-    } catch (e) {
-      debugPrint('AdminRepository: fetchAdminAlerts failed: $e');
-    }
-    return null;
-  }
-
   Future<Map<String, dynamic>?> fetchBookingEconomics(String bookingId) async {
     try {
       final res = await ApiClient().get(ApiConfig.adminBookingEconomics(bookingId));
