@@ -3,6 +3,8 @@
 #   monitor.sh                 run all checks, alert on change (rate-limited), recovery message when fixed
 #   monitor.sh --self-test     send one test message through every configured channel (weekly timer)
 #   monitor.sh --status        print the checks once, send nothing
+#   monitor.sh --digest        send the founder's daily summary (daily timer)
+# Log and database numbers are counts only: no log line, name or phone is stored or sent.
 # Settings: /etc/fixkaro/alert.env (root, 600). Staging folder: FIXKARO_STAGING (set by the unit).
 # Never prints or logs a token, password or staging.env value.
 set -uo pipefail
@@ -20,6 +22,8 @@ log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >> "${LOG}"; }
 # ---- settings (root-only file; refuse anything looser) --------------------------------------------------------
 TELEGRAM_BOT_TOKEN=""; TELEGRAM_CHAT_ID=""; SMTP_URL=""; SMTP_USER=""; SMTP_PASSWORD=""; ALERT_EMAIL_FROM=""; ALERT_EMAIL_TO=""
 DISK_WARN_PCT=80; CERT_WARN_DAYS=14; BACKUP_MAX_AGE_HOURS=26; FAIL_AFTER=2; REALERT_MINUTES=60; MAX_ALERTS_PER_HOUR=10
+MEM_WARN_PCT=90; ERROR_WINDOW_MINUTES=15; MAX_5XX=10; MAX_OTP_SEND_FAIL=3; MAX_OTP_REFUSED=20; MAX_PAYMENT_FAIL=3; WAITING_MINUTES=15
+HEARTBEAT_URL=""
 if [ -f "${ALERT_ENV}" ]; then
   mode="$(stat -c %a "${ALERT_ENV}")"; owner="$(stat -c %u "${ALERT_ENV}")"
   if [ $(( 8#${mode} & 8#077 )) -ne 0 ] || { [ "${owner}" != 0 ] && [ -z "${FIXKARO_MONITOR_TEST:-}" ]; }; then
@@ -28,12 +32,13 @@ if [ -f "${ALERT_ENV}" ]; then
   # Only known keys, read as plain values (the file is never executed)
   while IFS='=' read -r k v; do
     case "${k}" in
-      TELEGRAM_BOT_TOKEN|TELEGRAM_CHAT_ID|SMTP_URL|SMTP_USER|SMTP_PASSWORD|ALERT_EMAIL_FROM|ALERT_EMAIL_TO|DISK_WARN_PCT|CERT_WARN_DAYS|BACKUP_MAX_AGE_HOURS|FAIL_AFTER|REALERT_MINUTES|MAX_ALERTS_PER_HOUR)
+      TELEGRAM_BOT_TOKEN|TELEGRAM_CHAT_ID|SMTP_URL|SMTP_USER|SMTP_PASSWORD|ALERT_EMAIL_FROM|ALERT_EMAIL_TO|DISK_WARN_PCT|CERT_WARN_DAYS|BACKUP_MAX_AGE_HOURS|FAIL_AFTER|REALERT_MINUTES|MAX_ALERTS_PER_HOUR|MEM_WARN_PCT|ERROR_WINDOW_MINUTES|MAX_5XX|MAX_OTP_SEND_FAIL|MAX_OTP_REFUSED|MAX_PAYMENT_FAIL|WAITING_MINUTES|HEARTBEAT_URL)
         v="${v%$'\r'}"; v="${v#\"}"; v="${v%\"}"; printf -v "${k}" '%s' "${v}";;
     esac
   done < <(grep -E '^[A-Z_]+=' "${ALERT_ENV}")
 fi
-for n in DISK_WARN_PCT CERT_WARN_DAYS BACKUP_MAX_AGE_HOURS FAIL_AFTER REALERT_MINUTES MAX_ALERTS_PER_HOUR; do
+for n in DISK_WARN_PCT CERT_WARN_DAYS BACKUP_MAX_AGE_HOURS FAIL_AFTER REALERT_MINUTES MAX_ALERTS_PER_HOUR \
+         MEM_WARN_PCT ERROR_WINDOW_MINUTES MAX_5XX MAX_OTP_SEND_FAIL MAX_OTP_REFUSED MAX_PAYMENT_FAIL WAITING_MINUTES; do
   [[ "${!n}" =~ ^[0-9]+$ ]] || { log "bad ${n}"; exit 1; }
 done
 HOST="$(hostname -s)"
@@ -51,7 +56,7 @@ send() {  # send TEXT -> 0 if at least one channel accepted it
   fi
   if [ -n "${SMTP_URL}" ] && [ -n "${ALERT_EMAIL_TO}" ]; then
     local from="${ALERT_EMAIL_FROM:-${SMTP_USER}}"
-    if printf 'From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n' "${from}" "${ALERT_EMAIL_TO}" "${text:0:120}" "${text}" > "${STATE}/mail.txt" &&
+    if printf 'From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n' "${from}" "${ALERT_EMAIL_TO}" "$(printf '%s' "${text%%$'\n'*}" | cut -c1-120)" "${text}" > "${STATE}/mail.txt" &&
        printf 'url = "%s"\nuser = "%s:%s"\n' "$(cfg_quote "${SMTP_URL}")" "$(cfg_quote "${SMTP_USER}")" "$(cfg_quote "${SMTP_PASSWORD}")" \
         | curl -sS --max-time 30 -K - --ssl-reqd --mail-from "${from}" --mail-rcpt "${ALERT_EMAIL_TO}" --upload-file "${STATE}/mail.txt" >/dev/null 2>&1; then
       sent=0
@@ -145,10 +150,97 @@ c_backup() {
   [ "${age}" -lt "${BACKUP_MAX_AGE_HOURS}" ] && echo "ok backup ${age}h old" || echo "fail newest uploaded backup is ${age}h old (read backups/backup.log)"
 }
 
-CHECKS="health ready disk containers restarts cert backup"
+c_memory() {
+  local pct; pct="$(awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END { if (t>0 && a!="") printf "%d", (t-a)*100/t }' "${FIXKARO_MEMINFO:-/proc/meminfo}" 2>/dev/null)"
+  [ -n "${pct}" ] || { echo "fail memory: /proc/meminfo unreadable"; return; }
+  [ "${pct}" -lt "${MEM_WARN_PCT}" ] && echo "ok memory ${pct}%" || echo "fail memory ${pct}% used (warn at ${MEM_WARN_PCT}%): docker stats --no-stream"
+}
+cid() { docker ps -q --filter label=com.docker.compose.project=fixkaro-staging --filter "label=com.docker.compose.service=$1" 2>/dev/null | head -1; }
+log_counts() {  # log_counts SINCE -> "server_errors otp_send_failed otp_refused payment_failed"; non-zero if unreadable
+  local id; id="$(cid backend)"; [ -n "${id}" ] || return 1
+  # Lines are counted as they stream past and never written anywhere. pino: the URL is on "incoming request",
+  # the status on "request completed", joined by reqId
+  docker logs --since "$1" "${id}" 2>&1 | awk '
+    function field(re,   v) { if (!match($0, re)) return ""; v = substr($0, RSTART, RLENGTH); sub(/^[^:]*:"?/, "", v); sub(/"$/, "", v); return v }
+    { r = field("\"reqId\":\"[^\"]*\"") }
+    /"msg":"incoming request"/ { u = field("\"url\":\"[^\"]*\""); if (u ~ /\/auth\/verify-otp/) kind[r] = "otp"; else if (u ~ /\/api\/v1\/payments\/(verify|razorpay|webhook)/) kind[r] = "pay" }
+    /"msg":"request completed"/ { s = field("\"statusCode\":[0-9]+") + 0
+      if (s >= 500) e++; if (s >= 400 && kind[r] == "otp") o++; if (s >= 400 && kind[r] == "pay") p++; delete kind[r] }
+    /"msg":"OTP SMS could not be sent"/ { f++ }
+    END { printf "%d %d %d %d\n", e, f, o, p }'
+}
+logs_now() {  # one read of the recent log per run, shared by the three checks
+  [ -n "${RECENT+x}" ] || RECENT="$(log_counts "${ERROR_WINDOW_MINUTES}m")" || RECENT=""
+}
+c_errors() {
+  local e f o p; logs_now; read -r e f o p <<< "${RECENT}"
+  [ -n "${e:-}" ] || { echo "fail server errors: backend log unreadable"; return; }
+  [ "${e}" -lt "${MAX_5XX}" ] && echo "ok server errors ${e}" || echo "fail ${e} server errors (5xx) in ${ERROR_WINDOW_MINUTES} min: docker compose logs backend"
+}
+c_otp() {
+  local e f o p; logs_now; read -r e f o p <<< "${RECENT}"
+  [ -n "${e:-}" ] || { echo "fail OTP: backend log unreadable"; return; }
+  [ "${f}" -lt "${MAX_OTP_SEND_FAIL}" ] && [ "${o}" -lt "${MAX_OTP_REFUSED}" ] && echo "ok OTP send failed ${f}, refused ${o}" \
+    || echo "fail OTP in ${ERROR_WINDOW_MINUTES} min: ${f} SMS not sent, ${o} logins refused (check the SMS provider)"
+}
+c_payments() {
+  local e f o p; logs_now; read -r e f o p <<< "${RECENT}"
+  [ -n "${e:-}" ] || { echo "fail payments: backend log unreadable"; return; }
+  [ "${p}" -lt "${MAX_PAYMENT_FAIL}" ] && echo "ok payment failures ${p}" || echo "fail ${p} failed payment requests in ${ERROR_WINDOW_MINUTES} min"
+}
+sql() {  # sql QUERY -> read-only, counts only
+  local id; id="$(cid postgres)"; [ -n "${id}" ] || return 1
+  docker exec -e PGOPTIONS='-c default_transaction_read_only=on' "${id}" psql -U fixkaro -d fixkaro -v ON_ERROR_STOP=1 -tAF ' ' -c "$1" 2>/dev/null
+}
+WAITING_SQL="status IN ('CONFIRMED','ASSIGNING_WORKER') AND worker_id IS NULL"
+SOS_SQL="action IN ('CUSTOMER_SOS_RAISED','WORKER_TRIGGERED_SOS')"
+c_waiting() {
+  local n; n="$(sql "SELECT count(*) FROM bookings WHERE ${WAITING_SQL} AND created_at < now() - interval '${WAITING_MINUTES} minutes'")"
+  [[ "${n}" =~ ^[0-9]+$ ]] || { echo "fail waiting bookings: database did not answer"; return; }
+  [ "${n}" -eq 0 ] && echo "ok no booking waiting" || echo "fail ${n} booking(s) without a worker for over ${WAITING_MINUTES} min: Admin > Live Dispatch Board"
+}
+c_sos() {  # an event: every new SOS is reported once; the mark moves only when the alert was delivered
+  local since n last out
+  [ -f "${STATE}/sos" ] || echo $(( $(date +%s) - 900 )) > "${STATE}/sos"
+  since="$(cat "${STATE}/sos")"; [[ "${since}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || since=0
+  out="$(sql "SELECT count(*), coalesce(max(extract(epoch FROM created_at)), ${since}) FROM audit_logs WHERE ${SOS_SQL} AND created_at > to_timestamp(${since})")"
+  read -r n last <<< "${out}"
+  [[ "${n:-}" =~ ^[0-9]+$ ]] || { echo "fail SOS check: database did not answer"; return; }
+  [ "${n}" -eq 0 ] && { echo "ok no new SOS"; return; }
+  echo "${last}" > "${STATE}/sos.new"
+  echo "fail SOS raised ${n} time(s): open Admin > Issues > SOS and call now"
+}
+
+CHECKS="health ready disk memory containers restarts cert backup errors otp payments waiting sos"
+logs_now   # once here: each check runs in its own subshell
 if [ "${MODE}" = --status ]; then
   rc=0
   for c in ${CHECKS}; do line="$("c_${c}")"; printf '%-11s %s\n' "${c}" "${line}"; [ "${line%% *}" = ok ] || rc=1; done; exit "${rc}"
+fi
+
+if [ "${MODE}" = --digest ]; then
+  problems=""
+  for c in ${CHECKS}; do
+    [ "${c}" = sos ] && continue   # counted below; reading it here would not move its mark anyway
+    line="$("c_${c}")"; [ "${line%% *}" = ok ] || problems="${problems}
+- ${line#* }"
+  done
+  counts="$(log_counts 24h)" || counts=""
+  if [ -n "${counts}" ]; then read -r e f o p <<< "${counts}"; logs="server errors ${e}, OTP not sent ${f}, OTP refused ${o}, payment failures ${p}"
+  else logs="backend log unreadable"; fi
+  day="created_at > now() - interval '24 hours'"
+  db="$(sql "SELECT (SELECT count(*) FROM bookings WHERE ${day}), (SELECT count(*) FROM bookings WHERE status='COMPLETED' AND updated_at > now() - interval '24 hours'), (SELECT count(*) FROM bookings WHERE status='CANCELLED' AND updated_at > now() - interval '24 hours'), (SELECT count(*) FROM bookings WHERE ${WAITING_SQL}), (SELECT count(*) FROM audit_logs WHERE ${SOS_SQL} AND ${day}), (SELECT count(*) FROM worker_support_tickets WHERE status IN ('OPEN','IN_PROGRESS')) + (SELECT count(*) FROM customer_support_tickets WHERE status IN ('OPEN','IN_PROGRESS'))")"
+  read -r made done_ cancelled waiting sos tickets <<< "${db}"
+  if [ -n "${tickets:-}" ]; then business="bookings ${made} new, ${done_} completed, ${cancelled} cancelled; waiting now ${waiting}; SOS ${sos}; open tickets ${tickets}"
+  else business="database did not answer"; fi
+  text="daily digest
+Now: ${problems:-all checks OK}
+Last 24h: ${logs}
+Last 24h: ${business}
+By hand: scripts/ops/pilot_daily.ps1 and the cash sheet."
+  if [ -z "${TELEGRAM_BOT_TOKEN}${SMTP_URL}" ]; then log "digest not sent: no alert channel configured"; echo "digest not sent: no alert channel configured"; exit 0; fi
+  if send "${text}"; then log "digest sent"; echo "digest sent"; exit 0; fi
+  log "digest FAILED: no channel delivered"; echo "digest FAILED: no channel delivered (see ${LOG})"; exit 1
 fi
 
 # ---- state machine per check: alert after FAIL_AFTER fails, remind every REALERT_MINUTES, recovery once ----------
@@ -158,7 +250,7 @@ for c in ${CHECKS}; do
   result="$("c_${c}")"; status="${result%% *}"; msg="${result#* }"
   f="${STATE}/check_${c}"; fails=0; alerted=0; last=0
   [ -f "${f}" ] && read -r fails alerted last < "${f}"
-  event=false; case "${c}:${msg}" in restarts:"containers restarted"*) event=true;; esac
+  event=false; case "${c}:${msg}" in restarts:"containers restarted"*|sos:"SOS raised"*) event=true;; esac
   need="${FAIL_AFTER}"; [ "${event}" = true ] && need=1
   [ "${event}" = true ] && alerted=0   # every new restart is reported
   if [ "${status}" = ok ]; then
@@ -172,11 +264,15 @@ for c in ${CHECKS}; do
       # Marked as alerted only when delivered, so an unreachable channel is retried next minute
       if notify "${prefix} ${c}: ${msg}"; then
         alerted=1; last="${NOW}"
-        [ "${event}" = true ] && mv -f "${STATE}/restarts.new" "${STATE}/restarts"
+        [ "${event}" = true ] && mv -f "${STATE}/${c}.new" "${STATE}/${c}"
       fi
     fi
     [ "${event}" = true ] && alerted=0   # an event, not a state: no recovery message
     echo "${fails} ${alerted} ${last}" > "${f}"
   fi
 done
+# Dead-man switch for the one thing this box cannot report itself: being down. Off unless HEARTBEAT_URL is set
+if [ -n "${HEARTBEAT_URL}" ]; then
+  printf 'url = "%s"\n' "$(cfg_quote "${HEARTBEAT_URL}")" | curl -fsS --max-time 10 -o /dev/null -K - >/dev/null 2>&1 || log "heartbeat ping failed"
+fi
 exit 0

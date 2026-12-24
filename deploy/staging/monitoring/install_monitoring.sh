@@ -41,7 +41,7 @@ if [ ! -f "${ALERT}" ]; then
       K="$1" V="${v}" awk 'BEGIN{k=ENVIRON["K"];v=ENVIRON["V"]} index($0,k"=")==1{print k"="v;next}{print}' "${ALERT}" > "${ALERT}.tmp"
       chmod 600 "${ALERT}.tmp"; mv "${ALERT}.tmp" "${ALERT}"
     }
-    for k in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID SMTP_URL SMTP_USER SMTP_PASSWORD ALERT_EMAIL_FROM ALERT_EMAIL_TO; do setv "${k}"; done
+    for k in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID SMTP_URL SMTP_USER SMTP_PASSWORD ALERT_EMAIL_FROM ALERT_EMAIL_TO HEARTBEAT_URL; do setv "${k}"; done
   fi
   echo "OK    ${ALERT} created (root, 600)"
 else
@@ -84,10 +84,27 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+cat > /etc/systemd/system/fixkaro-digest.service <<EOF
+[Unit]
+Description=FixKaro daily digest to the founder
+[Service]
+Type=oneshot
+Environment=FIXKARO_STAGING=${STAGING}
+ExecStart=/bin/bash /usr/local/lib/fixkaro-monitor/monitor.sh --digest
+EOF
+cat > /etc/systemd/system/fixkaro-digest.timer <<'EOF'
+[Unit]
+Description=FixKaro daily digest (21:00 IST)
+[Timer]
+OnCalendar=*-*-* 15:30:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
 chmod 644 /etc/systemd/system/fixkaro-*.service /etc/systemd/system/fixkaro-*.timer
 systemctl daemon-reload
-systemctl enable --now fixkaro-monitor.timer fixkaro-alert-selftest.timer >/dev/null 2>&1
-echo "OK    timers enabled: fixkaro-monitor (1 min), fixkaro-alert-selftest (weekly)"
+systemctl enable --now fixkaro-monitor.timer fixkaro-alert-selftest.timer fixkaro-digest.timer >/dev/null 2>&1
+echo "OK    timers enabled: fixkaro-monitor (1 min), fixkaro-alert-selftest (weekly), fixkaro-digest (daily 21:00 IST)"
 
 cat > /etc/logrotate.d/fixkaro <<EOF
 /var/log/fixkaro-monitor.log {
