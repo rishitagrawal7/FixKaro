@@ -1957,8 +1957,6 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
   }
 
   void _showCompletionSheet(BuildContext context, WorkerTask task) {
-    // The work is finished: the customer may now confirm it in their app too (B-04). The PIN works without this.
-    unawaited(_repository.markReadyForCompletion(task.id));
     final notesController = TextEditingController();
     final pinController = TextEditingController();
     String? pinError;
@@ -2180,6 +2178,42 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                       Text(tr('worker.common.uploading'), style: TextStyle(fontSize: 12)),
                     ],
                   ],
+                ),
+                const SizedBox(height: 16),
+                // Instead of the PIN: the customer confirms in their own app. Explicit, never on just opening (B-04)
+                OutlinedButton.icon(
+                  key: const Key('ask_customer_confirm'),
+                  icon: const Icon(Icons.phone_android_rounded, size: 16),
+                  label: Text(tr('worker.task_details.ask_customer_to_confirm')),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          final yes = await showDialog<bool>(
+                            context: sheetCtx,
+                            builder: (dialogCtx) => AlertDialog(
+                              content: Text(tr('worker.task_details.is_work_fully_finished')),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.of(dialogCtx).pop(false),
+                                  child: Text(tr('worker.common.cancel')),
+                                ),
+                                ElevatedButton(
+                                  key: const Key('ask_customer_confirm_yes'),
+                                  onPressed: () => Navigator.of(dialogCtx).pop(true),
+                                  child: Text(tr('worker.task_details.yes_work_finished')),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (yes != true) return;
+                          final sent = await _repository.markReadyForCompletion(task.id);
+                          if (!sheetCtx.mounted) return;
+                          ScaffoldMessenger.of(sheetCtx).showSnackBar(SnackBar(
+                            content: Text(tr(sent
+                                ? 'worker.task_details.customer_can_confirm_now'
+                                : 'worker.task_details.could_not_ask_customer')),
+                          ));
+                        },
                 ),
                 const SizedBox(height: 16),
                 TextField(

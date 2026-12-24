@@ -117,7 +117,7 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       }));
 
-  testWidgets('B-04: finishing a job tells the server it is ready for completion', (tester) => _onServer(() async {
+  testWidgets('B-04: ready for completion is sent only on the explicit confirm, never on opening the sheet', (tester) => _onServer(() async {
         _tallScreen(tester);
         _answer = (r) => r.url.path.endsWith('/progress')
             ? _ok({'bookingId': 'job-9', 'progress': 'READY_FOR_COMPLETION'})
@@ -129,8 +129,21 @@ void main() {
 
         await tester.tap(find.text(WorkerLanguageVoiceService.instance.t('complete_service')));
         await tester.pumpAndSettle();
+        expect(_sent.where((r) => r.url.path.endsWith('/progress')), isEmpty, reason: 'opening the sheet says nothing');
 
+        // Cancelling the question sends nothing either
+        await tester.tap(find.byKey(const Key('ask_customer_confirm')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(tr('worker.common.cancel')));
+        await tester.pumpAndSettle();
+        expect(_sent.where((r) => r.url.path.endsWith('/progress')), isEmpty);
+
+        await tester.tap(find.byKey(const Key('ask_customer_confirm')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('ask_customer_confirm_yes')));
+        await tester.pumpAndSettle();
         expect(_bodyOf('PATCH', '/api/v1/bookings/job-9/progress'), {'progress': 'READY_FOR_COMPLETION'});
+        expect(find.text(tr('worker.task_details.customer_can_confirm_now')), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       }));
 
