@@ -1,0 +1,24 @@
+app,category,data_type,collected,shared,ephemeral,required_or_optional,purposes,encrypted_in_transit,user_can_delete,evidence,verify
+both,Personal info,Name,Yes,No,No,Required,"Account; App functionality",Yes,"Yes (replaced); customer name may stay on invoices",audit: PV table and section 6 Name rows,
+both,Personal info,Email address,Yes,No,No,Optional,Account,Yes,Yes,audit: section 6 Email,
+both,Personal info,Phone number,Yes,No,No,Required,"Account; App functionality; Fraud prevention, security",Yes,"Yes; full number also written to server logs",audit: PV-05; section 6 Phone,Truecaller reads the number on the phone when that button is used
+both,Personal info,Address,Yes,No,No,Required to book or register,App functionality,Yes,"Partly: city, state, PIN stay",audit: section 6 Address,
+both,Personal info,User IDs,Yes,No,No,Required,"Account; App functionality",Yes,"Partly: anonymised id stays",audit: section 7,
+partner,Personal info,"Other info (date of birth, gender, services)",Yes,No,No,"[[VERIFY]] which are mandatory","Account; App functionality",Yes,Yes,audit: section 6 Gender DOB,Server does not require date of birth
+partner,Personal info,"Government ID number (Aadhaar last 4; PAN and others in full)",Yes,No,No,Required,"Fraud prevention, security; Compliance",Yes,Yes,backend/src/utils/kyc-number.ts; audit: PV-09,
+customer,Location,Approximate location,Yes,"Yes [[VERIFY]]",No,Optional,App functionality,Yes,Yes (address coordinates),lib/features/booking/presentation/map_location_picker_screen.dart:134,Shared = OpenStreetMap lookup; lawyer to confirm
+customer,Location,Precise location,Yes,"Yes [[VERIFY]]",No,Optional,App functionality,Yes,Yes (address coordinates),same; lib/features/home/data/location_service_platform.dart,Same
+partner,Location,Approximate location,Yes,No,No,Required for jobs,App functionality,Yes,Yes (last point cleared),lib/features/worker/services/worker_location_service.dart,
+partner,Location,"Precise location, also with app in background during a job",Yes,No,No,Required for jobs,App functionality,Yes,Yes (last point cleared),worker_location_service.dart; shown to the assigned customer,
+partner,Financial info,"Other: bank account, IFSC, UPI ID, earnings",Yes,No,No,Required for payouts,App functionality,Yes,"Bank/UPI yes; earnings records no",audit: section 6 Payout,UPI ID stored unencrypted
+customer,Financial info,Purchase history,Yes,No,No,Required,"App functionality; Compliance",Yes,"No: kept as records",audit: section 6 Booking history,
+customer,Financial info,"User payment info (entered in Razorpay; no card number stored by FixKaro)",Yes,No,No,Optional,App functionality,Yes,Saved methods yes,pubspec.yaml razorpay_flutter,[[VERIFY]] Razorpay SDK data disclosure
+customer,Photos and videos,Photos (review photos),Yes,No,No,Optional,App functionality,Yes,Yes,lib/features/booking/presentation/rating_review_dialog.dart,
+partner,Photos and videos,"Photos (ID documents, profile, job proof, support)",Yes,No,No,"ID and job proof required","App functionality; Compliance",Yes,"Partly: support photos are never deleted (PV-07)",worker_kyc_screen.dart; worker_task_details_screen.dart; audit: PV-07 PV-09,Uploaded Aadhaar image shows the full number
+partner,Files and docs,KYC or certificate PDF,Yes,No,No,Optional,Compliance,Yes,Yes,audit: section 6 KYC,
+both,Messages,Other in-app messages (chat),Yes,No,No,Optional,App functionality,Yes,"Partly: own messages blanked",audit: section 6 Booking chat,
+both,App activity,"Other user-generated content (reviews, tickets, claims, safety reports)",Yes,No,No,Optional,App functionality,Yes,"Partly: star rating stays",audit: section 6,
+both,App info and performance,Crash logs,Yes,No,No,Required,Analytics,Yes,No in-app control,lib/core/services/firebase_crash_reporting.dart,[[VERIFY]] Firebase Crashlytics disclosure
+both,App info and performance,Diagnostics,Yes,No,No,Required,Analytics,Yes,No in-app control,same,[[VERIFY]] Firebase SDK disclosure
+both,Device or other IDs,"Push token (FCM), app device id, Firebase installation id",Yes,No,No,Required,"App functionality; Fraud prevention, security",Yes,"Push token and sessions yes",audit: section 6 FCM and Device id,[[VERIFY]] Truecaller SDK device data
+both,Contacts,Contacts,No,No,,,,,,No contacts permission in any manifest,
