@@ -718,13 +718,18 @@ class _AdminEarningsWithdrawalsViewState extends State<AdminEarningsWithdrawalsV
       ElevatedButton(
         onPressed: () async {
           if (reasonCtrl.text.trim().isEmpty) return;
-          await widget.repository.upsertB17PayoutScheduleConfig({
-            'schedule': _schedule,
-            'minPayout': int.tryParse(_minPayoutCtrl.text) ?? 100,
-            'bankChangeCoolingDays': int.tryParse(_coolingCtrl.text) ?? 7,
-            'reason': reasonCtrl.text.trim(),
-          });
-          _load();
+          await runAdminAction(
+            context,
+            () => widget.repository.upsertB17PayoutScheduleConfig({
+              'schedule': _schedule,
+              'minPayout': int.tryParse(_minPayoutCtrl.text) ?? 100,
+              'bankChangeCoolingDays': int.tryParse(_coolingCtrl.text) ?? 7,
+              'reason': reasonCtrl.text.trim(),
+            }),
+            failure: 'Payout schedule not saved',
+            success: 'Payout schedule saved',
+          );
+          if (mounted) _load();
         },
         child: const Text('Save Payout Schedule'),
       ),

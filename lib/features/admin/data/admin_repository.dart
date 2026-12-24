@@ -3842,17 +3842,11 @@ class AdminRepository {
     }
   }
 
-  Future<bool> revokeMembership(String id) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/memberships/subscribers/$id/revoke',
-        body: {},
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: revokeMembership failed: $e');
-      return false;
-    }
+  Future<void> revokeMembership(String id) async {
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/memberships/subscribers/$id/revoke',
+      body: {},
+    ));
   }
 
   // 33. Index 44: Worker Recruitment & Onboarding Center
@@ -4173,7 +4167,7 @@ class AdminRepository {
     return [];
   }
 
-  Future<bool> createIncentiveProgram({
+  Future<void> createIncentiveProgram({
     required String programName,
     required num targetJobs,
     required num rewardRupees,
@@ -4181,23 +4175,17 @@ class AdminRepository {
     String? category,
     String? city,
   }) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/incentives/programs',
-        body: {
-          'programName': programName,
-          'targetJobs': targetJobs,
-          'rewardRupees': rewardRupees,
-          'description': description,
-          'category': category,
-          'city': city,
-        },
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: createIncentiveProgram failed: $e');
-      return false;
-    }
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/incentives/programs',
+      body: {
+        'programName': programName,
+        'targetJobs': targetJobs,
+        'rewardRupees': rewardRupees,
+        'description': description,
+        'category': category,
+        'city': city,
+      },
+    ));
   }
 
   Future<List<Map<String, dynamic>>> fetchWorkerIncentiveProgress({
@@ -6214,16 +6202,10 @@ class AdminRepository {
     }
   }
 
-  Future<bool> revokeApiKey(String appId) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/api-portal/applications/$appId/revoke',
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: revokeApiKey failed: $e');
-      return false;
-    }
+  Future<void> revokeApiKey(String appId) async {
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/api-portal/applications/$appId/revoke',
+    ));
   }
 
   Future<Map<String, dynamic>?> verifyApiWebhook(

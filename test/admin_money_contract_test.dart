@@ -394,4 +394,18 @@ void main() {
     });
     expect(find.text('Reward not approved: Not your role.'), findsOneWidget);
   });
+
+  test('revoking a key or a membership, and creating a reward program, throw the reason', () async {
+    final fake = FakeApi({
+      'POST /applications/k1/revoke': refuse(403, 'FORBIDDEN', 'No'),
+      'POST /subscribers/m1/revoke': refuse(404, 'NOT_FOUND', 'Gone'),
+      'POST /incentives/programs': refuse(400, 'BAD', 'Bad target'),
+    });
+    await fake.run(() async {
+      await expectLater(AdminRepository().revokeApiKey('k1'), refused('No'));
+      await expectLater(AdminRepository().revokeMembership('m1'), refused('Gone'));
+      await expectLater(
+          AdminRepository().createIncentiveProgram(programName: 'P', targetJobs: 1, rewardRupees: 1), refused('Bad target'));
+    });
+  });
 }

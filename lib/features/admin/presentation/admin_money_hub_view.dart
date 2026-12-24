@@ -646,8 +646,13 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   // =========================================================================
   Future<void> _reloadRefunds() async {
     final status = _refundStatusFilter == 'ALL' ? null : _refundStatusFilter;
-    final res = await _hubRepo.fetchRefunds(status: status).catchError((_) => <Map<String, dynamic>>[]);
-    if (mounted) setState(() => _refunds = res);
+    try {
+      final res = await _hubRepo.fetchRefunds(status: status);
+      if (mounted) setState(() => _refunds = res);
+    } catch (e) {
+      // Keep the rows: an emptied list would read as "nothing there"
+      _showError('Refunds not reloaded', e);
+    }
   }
 
   Future<void> _recheckRefund(Map<String, dynamic> refund) async {
