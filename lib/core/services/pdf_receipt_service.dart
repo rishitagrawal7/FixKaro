@@ -91,7 +91,7 @@ class PdfReceiptService {
     // Policy & Warranty Note
     contentStream.writeln('0 -24 Td');
     contentStream.writeln('/F2 10 Tf');
-    contentStream.writeln('(FixKaro 30-Day Service Guarantee) Tj');
+    contentStream.writeln('(FixKaro 30-day service warranty) Tj');
 
     contentStream.writeln('0 -14 Td');
     contentStream.writeln('/F1 8.5 Tf');
@@ -152,7 +152,7 @@ class PdfReceiptService {
       await SharePlus.instance.share(
         ShareParams(
           files: [file],
-          subject: 'FixKaro Tax Invoice & Receipt - ${booking.id}',
+          subject: 'FixKaro receipt - ${booking.id}',
           text: 'Here is your official FixKaro service receipt for ${booking.service.name}.',
         ),
       );

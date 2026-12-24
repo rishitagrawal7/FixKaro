@@ -153,7 +153,7 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(decision == 'PAID' ? 'Approve & Release Payout' : 'Reject Payout'),
-        content: Text('Confirm mark payout transaction as $decision?'),
+        content: Text(decision == 'PAID' ? 'Mark this payout as paid? Check the amount and name first.' : 'Reject this payout?'),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(

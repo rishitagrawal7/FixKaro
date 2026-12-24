@@ -74,7 +74,7 @@ void main() {
       expect(pdfString.contains('FixKaro Home Services'), isTrue);
       expect(pdfString.contains('FK-20261028-001234'), isTrue);
       expect(pdfString.contains('Kitchen Tap Leakage Repair'), isTrue);
-      expect(pdfString.contains('30-Day Service Guarantee'), isTrue);
+      expect(pdfString.contains('30-day service warranty'), isTrue);
     });
   });
 
@@ -95,7 +95,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('30-Day FixKaro Guarantee'), findsOneWidget);
+      expect(find.text('30-day warranty'), findsOneWidget);
       expect(find.text('Kitchen Tap Leakage Repair'), findsOneWidget);
       expect(find.text('Issue Category'), findsOneWidget);
       expect(find.text('Describe the Problem'), findsOneWidget);
