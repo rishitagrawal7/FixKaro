@@ -137,5 +137,5 @@
   ["hard: no body cap at the edge", "deploy/staging/Caddyfile", "max_size 6MB", "max_size 600MB", "hardening", "caps the request body"],
   ["hard: nginx logs full request", "backend/deployment/nginx.conf", "$request_method $uri $server_protocol", "$request", "hardening", "logs no query string"],
   ["hard: reboot flag ignored", "deploy/staging/monitoring/monitor.sh", "[ -f \"${REBOOT_FILE:-/var/run/reboot-required}\" ]", "false", "monitor", "pending reboot"],
-  ["hard: go_nogo confirms only production", "scripts/release/go_nogo.ps1", "  if ($kind -ne 'local') {", "  if ($kind -eq 'production') {", "gonogo", "host confirmed"]
+  ["hard: go_nogo confirms only production", "scripts/release/go_nogo.ps1", "needs the confirmation\n  if ($kind -ne 'local') {", "needs the confirmation\n  if ($kind -eq 'production') {", "gonogo", "host confirmed"]
 ]
