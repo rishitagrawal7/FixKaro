@@ -76,7 +76,7 @@ void main() {
   // Unkeepable claims, invented amounts and times, and fake contact numbers.
   final banned = RegExp(
     r'guarantee|गारंटी|instant|तुरंत|100%|tax invoice|1800|\+91|'
-    r'background.?(checked|verified)|audited|authoritative|26AS|194C|'
+    r'background.?(checked|verified)|police|पुलिस|audited|authoritative|26AS|194C|'
     r'₹ ?\d|\b60[ -]?min|60 मिनट',
     caseSensitive: false,
   );
