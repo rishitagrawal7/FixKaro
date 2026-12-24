@@ -125,7 +125,8 @@ jobs:
           ./gitleaks version
       - name: Scan every commit not yet on main
         run: |
-          git fetch --no-tags origin main
+          # No "git fetch" here: the checkout kept no token. fetch-depth 0 already brought origin/main
+          git rev-parse --verify -q origin/main >/dev/null
           # On main itself, scan the newest commit; elsewhere, everything this branch adds over main
           if [ "${GITHUB_REF_NAME}" = "main" ]; then RANGE="HEAD~1..HEAD"; else RANGE="origin/main..HEAD"; fi
           ./gitleaks git --redact --no-banner --exit-code 0 --report-format json --report-path gitleaks.json --log-opts="${RANGE}" .
