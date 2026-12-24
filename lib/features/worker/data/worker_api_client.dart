@@ -682,11 +682,13 @@ class WorkerApiClient {
         statusCode: 408,
         outcomeUnknown: changes,
       );
-    } on SocketException {
+    } on SocketException catch (e) {
+      final unknown = changes && !neverSent(e);
       throw ApiException(
-        code: 'NO_INTERNET',
-        message: tr('err_offline'),
+        code: unknown ? 'NETWORK_ERROR' : 'NO_INTERNET',
+        message: tr(unknown ? 'err_result_unknown' : 'err_offline'),
         statusCode: 0,
+        outcomeUnknown: unknown,
       );
     } on http.ClientException {
       throw ApiException(
@@ -695,6 +697,15 @@ class WorkerApiClient {
         statusCode: 0,
         outcomeUnknown: changes,
       );
+    } on ApiException catch (e) {
+      if (!changes || !gatewayLeftUnknown(e.statusCode, e.code)) rethrow;
+      throw ApiException(
+        code: e.code,
+        message: tr('err_result_unknown'),
+        statusCode: e.statusCode,
+        requestId: e.requestId,
+        outcomeUnknown: true,
+      );
     } on FormatException {
       throw ApiException(
         code: 'INVALID_RESPONSE',
@@ -702,7 +713,6 @@ class WorkerApiClient {
         statusCode: 500,
       );
     } catch (e) {
-      if (e is ApiException) rethrow;
       throw ApiException(
         code: 'UNKNOWN_ERROR',
         message: e.toString(),

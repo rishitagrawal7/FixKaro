@@ -178,11 +178,13 @@ class ApiClient {
         statusCode: 408,
         outcomeUnknown: changes,
       );
-    } on SocketException {
-      throw const ApiException(
-        code: 'NO_INTERNET',
+    } on SocketException catch (e) {
+      final unknown = changes && !neverSent(e);
+      throw ApiException(
+        code: unknown ? 'NETWORK_ERROR' : 'NO_INTERNET',
         message: 'Unable to connect to server. Please check your network connection.',
         statusCode: 0,
+        outcomeUnknown: unknown,
       );
     } on http.ClientException catch (e) {
       throw ApiException(
@@ -191,6 +193,15 @@ class ApiClient {
         statusCode: 0,
         outcomeUnknown: changes,
       );
+    } on ApiException catch (e) {
+      if (!changes || !gatewayLeftUnknown(e.statusCode, e.code)) rethrow;
+      throw ApiException(
+        code: e.code,
+        message: e.message,
+        statusCode: e.statusCode,
+        requestId: e.requestId,
+        outcomeUnknown: true,
+      );
     } on FormatException {
       throw const ApiException(
         code: 'INVALID_RESPONSE',
@@ -198,7 +209,6 @@ class ApiClient {
         statusCode: 500,
       );
     } catch (e) {
-      if (e is ApiException) rethrow;
       throw ApiException(
         code: 'UNKNOWN_ERROR',
         message: e.toString(),

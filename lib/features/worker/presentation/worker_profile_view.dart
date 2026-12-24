@@ -30,6 +30,7 @@ import 'worker_reliability_screen.dart';
 import 'worker_language_voice_screen.dart';
 import 'worker_registration_screen.dart' show uploadWorkerPhoto;
 import '../services/worker_photo_service.dart';
+import '../services/worker_reliability_service.dart';
 import 'worker_tax_document_screen.dart';
 import '../../../core/config/admin_feature_flags.dart';
 
@@ -728,17 +729,19 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             ),
           ),
           const Divider(height: 1),
-          _buildMenuTile(
-            context,
-            icon: Icons.notifications_active_rounded,
-            iconColor: FixKaroDesignSystem.warningAmber,
-            title: tr('worker.reliability.title'),
-            subtitle: tr('worker.reliability.profile_subtitle'),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WorkerReliabilityScreen()),
+          if (WorkerReliabilityService.instance.isSupported) ...[
+            _buildMenuTile(
+              context,
+              icon: Icons.notifications_active_rounded,
+              iconColor: FixKaroDesignSystem.warningAmber,
+              title: tr('worker.reliability.title'),
+              subtitle: tr('worker.reliability.profile_subtitle'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const WorkerReliabilityScreen()),
+              ),
             ),
-          ),
-          const Divider(height: 1),
+            const Divider(height: 1),
+          ],
           _buildMenuTile(
             context,
             icon: Icons.security_rounded,

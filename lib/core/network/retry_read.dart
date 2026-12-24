@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -27,6 +28,18 @@ Future<http.Response> sendRead(Future<http.Response> Function() send, Duration t
     if (readRetryDelays[attempt] > Duration.zero) await Future<void>.delayed(readRetryDelays[attempt]);
   }
 }
+
+/// True only when the connection was never made (DNS or connect failure), so nothing reached the server.
+/// package:http reports a reset after the request left as a [SocketException] too: that one is not proof.
+bool neverSent(SocketException e) {
+  final text = '${e.message} ${e.osError?.message ?? ''}'.toLowerCase();
+  return const ['failed host lookup', 'connection refused', 'network is unreachable', 'no route to host'].any(text.contains);
+}
+
+/// A gateway gave up on a change: the server behind it may still have done it. GATEWAY_ERROR is the
+/// server's own answer that the payment provider refused.
+bool gatewayLeftUnknown(int statusCode, String code) =>
+    (statusCode == 502 || statusCode == 504) && code != 'GATEWAY_ERROR';
 
 /// POSTs that only ask a question, and uploads: not getting an answer changes nothing the person must check.
 final RegExp _harmlessPost = RegExp(r'/(quote|check-eligibility|validate|preview|refresh)(\?|$)|/uploads/');

@@ -54,14 +54,15 @@ class WorkerReliabilityService {
   /// The banner was closed; it comes back the next time the app starts.
   final ValueNotifier<bool> bannerDismissedNotifier = ValueNotifier(false);
 
-  bool get _supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  /// Only the Android app has these settings; elsewhere there is nothing to set up.
+  bool get isSupported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   bool get guideSeen => FixKaroStorageService.instance.getString(guideSeenKey) != null;
 
   Future<void> markGuideSeen() => FixKaroStorageService.instance.setString(guideSeenKey, '1');
 
   Future<WorkerReliabilityStatus?> refresh() async {
-    if (!_supported) return null;
+    if (!isSupported) return null;
     try {
       final map = await channel.invokeMapMethod<String, Object?>('getStatus');
       if (map == null) return null;
