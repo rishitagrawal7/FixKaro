@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/save_text_file.dart';
+import '../../../core/utils/money_text.dart';
 import '../data/admin_bookings_center_repository.dart';
 
 class AdminBookingsCenterView extends StatefulWidget {
@@ -354,6 +356,19 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     );
   }
 
+  /// Online money the server's payment rows say was received.
+  num _capturedPaise(Map<String, dynamic> booking) => ((booking['payments'] as List?) ?? const [])
+      .whereType<Map>()
+      .where((p) => p['status'] == 'CAPTURED')
+      .fold<num>(0, (sum, p) => sum + (num.tryParse('${p['amountPaise']}') ?? 0));
+
+  String _paidLabel(Map<String, dynamic> booking) {
+    final paise = _capturedPaise(booking);
+    if (paise > 0) return 'Total Paid: Rs ${rupeeText(paise / 100)}';
+    final refunded = ((booking['payments'] as List?) ?? const []).any((p) => p is Map && p['status'] == 'REFUNDED');
+    return refunded ? 'Online payment refunded' : 'No online payment received';
+  }
+
   Future<void> _showCancelDialog(Map<String, dynamic> booking) async {
     final reasonCtrl = TextEditingController();
     final feeCtrl = TextEditingController(text: '99');
@@ -367,9 +382,12 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) {
-          final totalRupees = (booking['totalRupees'] ?? 0).toDouble();
+          // The detail reply carries the total inside moneyBreakdown
+          final totalRupees = ((booking['totalRupees'] ?? (booking['moneyBreakdown'] as Map?)?['totalRupees'] ?? 0) as num).toDouble();
           final feeRupees = applyFee ? (double.tryParse(feeCtrl.text) ?? 99) : 0;
-          final estRefund = (totalRupees - feeRupees).clamp(0, totalRupees);
+          // Only money received online can go back
+          final refundable = booking['payments'] is List ? _capturedPaise(booking) / 100 : totalRupees;
+          final estRefund = refundChoice == 'NONE' ? 0 : (refundable - feeRupees).clamp(0, refundable);
 
           return AlertDialog(
             backgroundColor: const Color(0xFF1E293B),
@@ -390,7 +408,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(color: Colors.white.withAlpha(15), borderRadius: BorderRadius.circular(8)),
                       child: Text(
-                        'Fee Preview: Total Rs ${totalRupees.toStringAsFixed(0)} | Fee Rs ${feeRupees.toStringAsFixed(0)} | Refund Rs ${estRefund.toStringAsFixed(0)}',
+                        'Fee Preview: Total Rs ${rupeeText(totalRupees)} | Fee Rs ${rupeeText(feeRupees)} | Refund Rs ${rupeeText(estRefund)}',
                         style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
                       ),
                     ),
@@ -526,6 +544,110 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                         setD(() {
                           saving = false;
                           err = e.toString();
+                        });
+                      }
+                    },
+              child: const Text('Submit'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The price-adjust route records no refund owed, so a bill that is (or may be) paid must not be
+  /// lowered through it. Null when the change may be sent. Read fresh: the list row can be old.
+  Future<String?> _lowerPriceBlock(String id, int newPaise) async {
+    final detail = await _repository.fetchBookingDetails(id);
+    final total = num.tryParse('${(detail['moneyBreakdown'] as Map?)?['totalPaise'] ?? detail['totalPaise']}');
+    if (total != null && newPaise >= total) return null;
+    final payments = detail['payments'];
+    if (total == null || payments is! List) {
+      return 'Not saved: could not check how this bill was paid, so it was not lowered.';
+    }
+    // Only unpaid cash is safe: an open online or UPI order can still be paid at the old amount
+    final mayBePaid = payments.any((p) =>
+        p is! Map ||
+        p['gateway'] != 'PAY_ON_DELIVERY' ||
+        !const {'CREATED', 'PENDING', 'FAILED'}.contains(p['status']));
+    return mayBePaid
+        ? 'Not saved: this bill is paid, or has an online or UPI payment started. Lowering it here records no refund owed to the customer.'
+        : null;
+  }
+
+  Future<void> _showPriceAdjustDialog(Map<String, dynamic> booking) async {
+    final current = num.tryParse('${(booking['moneyBreakdown'] as Map?)?['totalPaise'] ?? booking['totalPaise']}');
+    String rupees(num paise) => (paise / 100).toStringAsFixed(paise % 100 == 0 ? 0 : 2);
+    final amountCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+    String? err;
+    bool saving = false;
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('Credit / Price Adjust', style: TextStyle(color: Colors.white)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (err != null) Text(err!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+              if (current != null) Text('Current total: Rs ${rupees(current)}', style: const TextStyle(color: Colors.white70)),
+              TextField(
+                key: const Key('price_adjust_amount'),
+                controller: amountCtrl,
+                keyboardType: TextInputType.number,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(labelText: 'New total (Rs) *', labelStyle: TextStyle(color: Colors.white70)),
+              ),
+              TextField(
+                key: const Key('price_adjust_reason'),
+                controller: reasonCtrl,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(labelText: 'Reason *', labelStyle: TextStyle(color: Colors.white70)),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final paise = ((double.tryParse(amountCtrl.text.trim()) ?? 0) * 100).round();
+                      if (paise <= 0 || reasonCtrl.text.trim().length < 3) {
+                        setD(() => err = 'Enter the new total and a reason of at least 3 chars');
+                        return;
+                      }
+                      setD(() {
+                        saving = true;
+                        err = null;
+                      });
+                      try {
+                        final block = await _lowerPriceBlock(booking['id'].toString(), paise);
+                        if (!ctx.mounted) return;
+                        if (block != null) {
+                          setD(() {
+                            saving = false;
+                            err = block;
+                          });
+                          return;
+                        }
+                        final res = await _repository.adjustPrice(booking['id'].toString(), {
+                          'adjustedTotalPaise': paise,
+                          'reason': reasonCtrl.text.trim(),
+                        });
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        final saved = num.tryParse('${res['adjustedTotalPaise']}') ?? paise;
+                        _toast(res['status'] == 'PENDING'
+                            ? 'Price change to Rs ${rupees(saved)} is pending approval. The price has not changed, and no app screen can approve it yet.'
+                            : 'Price changed to Rs ${rupees(saved)}');
+                        _loadBookings();
+                      } catch (e) {
+                        setD(() {
+                          saving = false;
+                          err = e is ApiException ? e.message : '$e';
                         });
                       }
                     },
@@ -695,7 +817,8 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                               Text('Subtotal: Rs ${money['subtotalRupees'] ?? detail['subtotalRupees'] ?? 0}', style: const TextStyle(color: Colors.white)),
                               Text('Discount: Rs ${money['discountRupees'] ?? detail['discountRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
                               Text('GST / Tax: Rs ${money['taxRupees'] ?? detail['taxRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
-                              Text('Total Paid: Rs ${money['totalRupees'] ?? detail['totalRupees'] ?? 0}', style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+                              Text('Booking Total: Rs ${money['totalRupees'] ?? detail['totalRupees'] ?? 0}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                              Text(_paidLabel(detail), style: TextStyle(color: _capturedPaise(detail) > 0 ? Colors.greenAccent : Colors.amberAccent, fontWeight: FontWeight.bold)),
                               const SizedBox(height: 12),
                               Wrap(
                                 spacing: 8,
@@ -712,14 +835,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                                   OutlinedButton.icon(
                                     icon: const Icon(Icons.price_change, size: 16),
                                     label: const Text('Price Adjust / Credit'),
-                                    onPressed: () => _showSimpleReasonAction(
-                                      detail,
-                                      title: 'Credit / Price Adjust',
-                                      onSubmit: (r) => _repository.adjustPrice(detail['id'].toString(), {
-                                        'newTotalPaise': ((detail['totalPaise'] as num?)?.toInt() ?? 0),
-                                        'reason': r,
-                                      }),
-                                    ),
+                                    onPressed: () => _showPriceAdjustDialog(detail),
                                   ),
                                 ],
                               ),

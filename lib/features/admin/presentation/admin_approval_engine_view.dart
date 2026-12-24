@@ -185,7 +185,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Request marked $status.'), backgroundColor: FixKaroDesignSystem.successGreen));
         _loadApprovals();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Self-approval denied or request already processed.'), backgroundColor: FixKaroDesignSystem.errorRose));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_repository.lastApprovalError ?? 'The request could not be processed. Please try again.'), backgroundColor: FixKaroDesignSystem.errorRose));
       }
     }
   }

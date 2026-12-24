@@ -33,6 +33,10 @@ class ApiException implements Exception {
   String toString() => 'ApiException [$code] (status $statusCode): $message (requestId: $requestId)';
 }
 
+/// No answer (offline, timeout) or a server error: the request may still have gone through.
+bool isResultUnknown(Object error) =>
+    error is ApiException && (error.statusCode == 0 || error.statusCode == 408 || error.statusCode >= 500);
+
 /// Seconds in a Retry-After header. Only the number form is used; a date, nothing or nonsense gives null.
 int? parseRetryAfter(String? value) {
   final seconds = int.tryParse((value ?? '').trim());

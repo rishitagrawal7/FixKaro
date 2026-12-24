@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/money_text.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 
@@ -40,7 +41,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
         _isLoading = false;
         _unassignedBookings = bookings;
         _pendingKycDocs = kycDocs;
-        _pendingPayouts = payouts.where((p) => p['status'] == 'PROCESSING').toList();
+        _pendingPayouts = payouts.where((p) => p['status'] == 'REQUESTED' || p['status'] == 'PROCESSING').toList();
       });
     } catch (_) {
       if (mounted) {
@@ -155,7 +156,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
                           children: [
                             Text('Booking Reference: $ref', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                             const SizedBox(height: 2),
-                            Text('Amount: ₹${(totalPaise / 100).toStringAsFixed(0)} • Needs Manual Dispatch', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
+                            Text('Amount: ₹${rupeeText(totalPaise / 100)} • Needs Manual Dispatch', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                           ],
                         ),
                       ),
@@ -251,7 +252,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Payout Request: ₹${(amountPaise / 100).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                            Text('Payout Request: ₹${rupeeText(amountPaise / 100)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                             const SizedBox(height: 2),
                             Text('Partner ID: $workerId', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                           ],

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:fixkaro_app/core/network/api_client.dart';
 import 'package:fixkaro_app/core/network/api_config.dart';
 import 'admin_base_repository.dart';
 
@@ -6,6 +7,17 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
   static AdminMoneyHubRepository _instance = AdminMoneyHubRepository();
   static AdminMoneyHubRepository get instance => _instance;
   static set instance(AdminMoneyHubRepository repo) => _instance = repo;
+  /// These lists come 20 to a page unless asked (100 at most): read every page.
+  Future<List<Map<String, dynamic>>> _allPages(String url) async {
+    final join = url.contains('?') ? '&' : '?';
+    final all = <Map<String, dynamic>>[];
+    for (var page = 1;; page++) {
+      final rows = unwrapList(await apiClient.get('$url${join}page=$page&limit=100'));
+      all.addAll(rows);
+      if (rows.length < 100) return all;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> fetchCommissions() async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/commissions';
@@ -43,8 +55,7 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     try {
       var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/refunds';
       if (status != null && status.isNotEmpty) url += '?status=$status';
-      final res = await apiClient.get(url);
-      return unwrapList(res);
+      return await _allPages(url);
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: fetchRefunds failed: $e');
       rethrow;
@@ -78,8 +89,11 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
 
   Future<Map<String, dynamic>> fetchYoupiReport(String date) async => _data(await apiClient.get('$_youpi/report?date=$date'));
 
-  static Map<String, dynamic> _data(dynamic res) =>
-      (res is Map && res['data'] is Map) ? Map<String, dynamic>.from(res['data'] as Map) : <String, dynamic>{};
+  /// ApiClient already hands back `data`; a raw {data: {...}} envelope is accepted too.
+  static Map<String, dynamic> _data(dynamic res) {
+    final data = res is Map && res['data'] is Map ? res['data'] : res;
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+  }
 
   Future<String> fetchDailyMetricsCsv() async {
     final res = await apiClient.get('${ApiConfig.baseUrl}/api/v1/admin/reports/daily-metrics');
@@ -118,6 +132,21 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: approveRefund failed: $e');
       rethrow;
+    }
+  }
+
+  /// Asks the gateway again about a refund it never confirmed; it cannot pay twice.
+  Future<void> reconcileRefund(String refundId) async {
+    await apiClient.post('${ApiConfig.baseUrl}/api/v1/admin/money-hub/refunds/$refundId/reconcile');
+  }
+
+  /// Every worker on the server, a page (50 at most) at a time.
+  Future<List<Map<String, dynamic>>> fetchWorkerChoices() async {
+    final all = <Map<String, dynamic>>[];
+    for (var page = 1;; page++) {
+      final rows = unwrapList(await apiClient.get('${ApiConfig.baseUrl}/api/v1/admin/workers?page=$page&limit=50'));
+      all.addAll(rows);
+      if (rows.length < 50) return all;
     }
   }
 
@@ -185,8 +214,19 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     try {
       var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/reconciliation';
       if (status != null && status.isNotEmpty) url += '?status=$status';
-      final res = await apiClient.get(url);
-      return unwrapItem(res);
+      // The reply's `data` is the list itself; its `summary` sibling is dropped by ApiClient, so it is
+      // counted here the same way. 'rec_sample_*' rows are made up by the server when it has none.
+      final rows = unwrapList(await apiClient.get(url))
+          .where((r) => !'${r['id']}'.startsWith('rec_sample_'))
+          .toList();
+      return {
+        'data': rows,
+        'summary': {
+          'totalChecked': rows.length,
+          'matchedCount': rows.where((r) => r['status'] == 'MATCHED').length,
+          'discrepancyCount': rows.where((r) => r['status'] == 'DISCREPANCY').length,
+        },
+      };
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: fetchReconciliation failed: $e');
       rethrow;
@@ -220,8 +260,7 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     try {
       var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/invoices';
       if (status != null && status.isNotEmpty) url += '?status=$status';
-      final res = await apiClient.get(url);
-      return unwrapList(res);
+      return await _allPages(url);
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: fetchInvoices failed: $e');
       rethrow;
@@ -241,10 +280,16 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
 
   Future<Map<String, dynamic>> fetchLedger({String? bookingId}) async {
     try {
-      var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/ledger';
-      if (bookingId != null && bookingId.isNotEmpty) url += '?bookingId=$bookingId';
-      final res = await apiClient.get(url);
-      return unwrapItem(res);
+      var url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/ledger?limit=200';
+      if (bookingId != null && bookingId.isNotEmpty) url += '&bookingId=$bookingId';
+      // The totals cover the whole ledger; the entries come a page at a time
+      final entries = <dynamic>[];
+      for (var page = 1;; page++) {
+        final ledger = unwrapItem(await apiClient.get('$url&page=$page'));
+        final rows = ledger['entries'] as List? ?? const [];
+        entries.addAll(rows);
+        if (rows.length < 200) return {...ledger, 'entries': entries};
+      }
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: fetchLedger failed: $e');
       rethrow;
@@ -259,8 +304,7 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
       if (search != null && search.isNotEmpty) params.add('search=${Uri.encodeComponent(search)}');
       if (mode != null && mode.isNotEmpty) params.add('mode=$mode');
       if (params.isNotEmpty) url += '?${params.join('&')}';
-      final res = await apiClient.get(url);
-      return unwrapList(res);
+      return await _allPages(url);
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: fetchPayments failed: $e');
       rethrow;
@@ -313,13 +357,15 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
       if (workerId != null && workerId.isNotEmpty) params.add('workerId=$workerId');
       if (type != null && type.isNotEmpty) params.add('type=$type');
       if (params.isNotEmpty) url += '?${params.join('&')}';
-      final res = await apiClient.get(url);
-      return unwrapList(res);
+      return await _allPages(url);
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: fetchAdjustments failed: $e');
       rethrow;
     }
   }
+
+  /// One key per bonus or penalty until the server answers, so a retry after a lost reply cannot post it twice.
+  static final Map<String, String> _adjustmentKeys = {};
 
   Future<Map<String, dynamic>> createAdjustment({
     required String workerId,
@@ -330,6 +376,7 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     required String reason,
     String? idempotencyKey,
   }) async {
+    final what = '$workerId|$type|$amountPaise|$reasonCode|$reason';
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/adjustments';
       final res = await apiClient.post(url, body: {
@@ -339,10 +386,14 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
         'amountPaise': amountPaise,
         'reasonCode': reasonCode,
         'reason': reason,
-        'idempotencyKey': idempotencyKey ?? 'idem_adj_${workerId}_${DateTime.now().millisecondsSinceEpoch}',
+        'idempotencyKey': idempotencyKey ?? _adjustmentKeys.putIfAbsent(what, () => 'idem_adj_${workerId}_${DateTime.now().microsecondsSinceEpoch}'),
       });
+      _adjustmentKeys.remove(what);
       return unwrapItem(res);
     } catch (e) {
+      // Only "already recorded" (409) ends it. After any other refusal an earlier lost try may still have
+      // saved, so the key is kept; the server stores a key only when it saves.
+      if (e is ApiException && e.statusCode == 409) _adjustmentKeys.remove(what);
       debugPrint('AdminMoneyHubRepository: createAdjustment failed: $e');
       rethrow;
     }
