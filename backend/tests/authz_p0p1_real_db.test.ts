@@ -469,3 +469,26 @@ it('a blocked worker cannot onboard again; an admin has to approve them', async 
   const after = await prisma.workerProfile.findUniqueOrThrow({ where: { userId: w.id } });
   expect(after).toMatchObject({ accountStatus: 'SUSPENDED', selectedServices: ['plumbing-test'] });
 });
+
+it.sequential('approving a bonus counts what the worker already had today, approved bonuses included', async () => {
+  const L = Number((await getPlatformControls(prisma)).payoutAdjustmentLimitPaise);
+  const [a1, a2, a3] = [await staff('ADMIN'), await staff('ADMIN'), await staff('ADMIN')];
+  const w = await worker();
+  const who = { id: w.id, profileId: w.profileId, token: w.token };
+  const b = await booking(c, who as any, 'COMPLETED', 1000n);
+  const part = Math.floor(L * 0.6);
+  const request = () => call('POST', '/api/v1/admin/financial-adjustments', a1.token,
+    { bookingId: b.id, workerId: w.profileId, type: 'WORKER_EARNING_ADJUSTMENT', amountPaise: L + 100, reason: 'authz over limit' });
+  // Over the limit in one go: raised for approval, and a non-founder cannot approve it
+  const raised = await request();
+  const id = raised.json().data?.approvalId ?? raised.json().approvalId;
+  expect(id, raised.body).toBeTruthy();
+  const approve = (approvalId: string, token: string) => call('POST', `/api/v1/admin/approvals/requests/${approvalId}/process`, token, { decision: 'APPROVED' });
+  expect((await approve(id, a2.token)).statusCode).toBe(403);
+  const byFounder = await approve(id, founder.token);
+  expect(byFounder.statusCode, byFounder.body).toBe(200);                 // control
+  // The founder's approved bonus is today's money: the next small one is over the limit
+  const next = await call('POST', '/api/v1/admin/financial-adjustments', a3.token,
+    { bookingId: b.id, workerId: w.profileId, type: 'WORKER_EARNING_ADJUSTMENT', amountPaise: part, reason: 'authz next' });
+  expect(next.statusCode, next.body).toBe(202);
+});
