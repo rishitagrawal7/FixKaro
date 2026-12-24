@@ -14,3 +14,9 @@ Future<void> loadRealFont() async {
   }
   await loader.load();
 }
+
+/// Devanagari under the first name in the app theme's fallback list, as a phone would supply it.
+Future<void> loadDevanagariFont(File font) async {
+  final loader = FontLoader('Noto Sans Devanagari')..addFont(font.readAsBytes().then(ByteData.sublistView));
+  await loader.load();
+}

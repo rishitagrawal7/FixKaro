@@ -529,22 +529,38 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             ),
           ],
           const Divider(height: 24),
-          Row(
-            children: [
-              const Icon(Icons.event_rounded, size: 18, color: FixKaroTheme.mutedText),
-              const SizedBox(width: 8),
-              Text(
-                tr('worker.task_details.date_day_month_year', {'day': task.scheduledDate.day, 'month': task.scheduledDate.month, 'year': task.scheduledDate.year}),
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-              const Spacer(),
-              const Icon(Icons.access_time_rounded, size: 18, color: FixKaroTheme.mutedText),
-              const SizedBox(width: 8),
-              Text(
-                task.timeSlot,
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-            ],
+          // The time moves under the date when both do not fit
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.event_rounded, size: 18, color: FixKaroTheme.mutedText),
+                    const SizedBox(width: 8),
+                    Text(
+                      tr('worker.task_details.date_day_month_year', {'day': task.scheduledDate.day, 'month': task.scheduledDate.month, 'year': task.scheduledDate.year}),
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.access_time_rounded, size: 18, color: FixKaroTheme.mutedText),
+                    const SizedBox(width: 8),
+                    Text(
+                      task.timeSlot,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           if (task.rejectReason != null) ...[
             const Divider(height: 24),

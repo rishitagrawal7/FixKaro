@@ -26,6 +26,7 @@ import 'worker_service_areas_screen.dart';
 import 'worker_service_selection_grid.dart';
 import 'worker_support_screen.dart';
 import 'worker_accessibility_screen.dart';
+import 'worker_reliability_screen.dart';
 import 'worker_language_voice_screen.dart';
 import 'worker_registration_screen.dart' show uploadWorkerPhoto;
 import '../services/worker_photo_service.dart';
@@ -211,8 +212,11 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                 ),
           ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -229,16 +233,20 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              const Icon(Icons.verified_rounded, color: Color(0xFF3B82F6), size: 18),
-              const SizedBox(width: 4),
-              Text(
-                tr('worker.profile.verified_specialist'),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF3B82F6),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.verified_rounded, color: Color(0xFF3B82F6), size: 18),
+                  const SizedBox(width: 4),
+                  Flexible(child: Text(
+                    tr('worker.profile.verified_specialist'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF3B82F6),
+                    ),
+                  )),
+                ],
               ),
             ],
           ),
@@ -363,12 +371,12 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
+              Expanded(child: Text(
                 tr('worker.profile.contact_information'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
-              ),
+              )),
               TextButton.icon(
                 icon: const Icon(Icons.edit_rounded, size: 14),
                 label: Text(tr('worker.profile.edit')),
@@ -481,14 +489,14 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
         children: [
           Icon(icon, size: 18, color: color),
           const SizedBox(width: 8),
-          Text(
+          Expanded(child: Text(
             title,
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
               color: color,
             ),
-          ),
+          )),
         ],
       ),
     );
@@ -717,6 +725,17 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
             subtitle: tr('worker.profile.high_contrast_large_fonts'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WorkerAccessibilityScreen()),
+            ),
+          ),
+          const Divider(height: 1),
+          _buildMenuTile(
+            context,
+            icon: Icons.notifications_active_rounded,
+            iconColor: FixKaroDesignSystem.warningAmber,
+            title: tr('worker.reliability.title'),
+            subtitle: tr('worker.reliability.profile_subtitle'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WorkerReliabilityScreen()),
             ),
           ),
           const Divider(height: 1),
