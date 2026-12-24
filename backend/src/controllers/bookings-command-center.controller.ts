@@ -683,7 +683,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
             return { error: { status: 409, code: 'BOOKING_CHANGED', message: 'Booking changed while assignment was being processed.' } };
           }
           const target = await tx.workerProfile.findUnique({ where: { id: workerId } });
-          if (!target || target.verificationStatus !== 'VERIFIED' || target.accountStatus !== 'ACTIVE') {
+          if (!target || !['VERIFIED', 'APPROVED'].includes(target.verificationStatus) || target.accountStatus !== 'ACTIVE') {
             return { error: { status: 400, code: 'WORKER_NOT_ELIGIBLE', message: 'Selected worker is no longer eligible for assignment.' } };
           }
           const overlapping = await tx.booking.count({

@@ -63,6 +63,11 @@ describe('fix v2', () => {
   });
 
   afterAll(async () => {
+    // Leftover bookings would slow the scheduled-job tests that scan the whole table
+    const mine = { bookingId: { in: (await prisma.booking.findMany({ where: { customerId }, select: { id: true } })).map((b) => b.id) } };
+    await prisma.bookingTimeline.deleteMany({ where: mine });
+    await prisma.cashCollection.deleteMany({ where: mine });
+    await prisma.booking.deleteMany({ where: { customerId } });
     await cleanupCreatedPhones(prisma);
     await app.close();
     await prisma.$disconnect();
