@@ -208,7 +208,7 @@ if want monitor; then
   "ps -q"*service=backend*) echo be;; "ps -q"*service=postgres*) echo pg;;
   logs*) [ -f "$F/nologs" ] && exit 1; cat "$F/applog";;
   exec*default_transaction_read_only=on*) [ -f "$F/pgdown" ] && exit 2
-    case "$*" in *"count(*), coalesce"*) cat "$F/sos";; *"SELECT (SELECT"*) echo "12 9 1 0 1 2";; *) cat "$F/waiting";; esac;;
+    case "$*" in *"count(*), coalesce"*) cat "$F/sos";; *"SELECT (SELECT"*) echo "$*" > "$F/q.digest"; echo "12 9 1 0 1 2";; *) echo "$*" > "$F/q.waiting"; cat "$F/waiting";; esac;;
   exec*) exit 9;; esac'
   shim "${O}/bin/curl" 'F="'"${O}"'"; for a in "$@"; do [ "$a" = -K ] && { cfg="$(cat)"; case "$cfg" in
     *api.telegram.org*) printf "%s\n" "$*" >> "$F/msgs"; cat "$F/code";; *smtp*) cp "$F/state/mail.txt" "$F/mail";; *) echo "$cfg" >> "$F/beats";; esac; exit 0; }; done
@@ -217,11 +217,12 @@ if want monitor; then
     local i; for i in $(seq "$1"); do R=$((R+1))
       printf '{"level":30,"reqId":"r%s","req":{"method":"POST","url":"%s"},"msg":"incoming request"}\n{"level":30,"reqId":"r%s","res":{"statusCode":%s},"msg":"request completed"}\n' $R "$2" $R "$3"; done >> "${O}/applog"; }
   reset() {
-    rm -rf "${O}/state" "${O}/msgs" "${O}/beats" "${O}/mail" "${O}/log" "${O}/pgdown" "${O}/nologs"; R=0; echo '{"phone":"9812345678","msg":"OTP verification record generated"}' > "${O}/applog"
+    rm -rf "${O}"/q.* "${O}/state" "${O}/msgs" "${O}/beats" "${O}/mail" "${O}/log" "${O}/pgdown" "${O}/nologs"; R=0; echo '{"phone":"9812345678","msg":"OTP verification record generated"}' > "${O}/applog"
     echo '0 0' > "${O}/sos"; echo 0 > "${O}/waiting"; echo 200 > "${O}/code"
     printf 'MemTotal: 1000 kB\nMemAvailable: 500 kB\n' > "${O}/meminfo"
     printf 'TELEGRAM_BOT_TOKEN=1:fake\nTELEGRAM_CHAT_ID=1\nFAIL_AFTER=1\n' > "${O}/alert.env"; }
   obs() { run env PATH="${O}/bin:${PATH}" FIXKARO_STAGING="${M}/st" FIXKARO_ALERT_ENV="${O}/alert.env" FIXKARO_MONITOR_STATE="${O}/state" FIXKARO_MONITOR_LOG="${O}/log" FIXKARO_MONITOR_TEST=1 FIXKARO_MEMINFO="${O}/meminfo" bash "${ROOT}/deploy/staging/monitoring/monitor.sh" "$@"; }
+  SQ="'"
   no_pii() { ! grep -rq 9812345678 "${T}/out" "${O}/state" "${O}/log" "${O}/msgs" "${O}/mail" 2>/dev/null; }
 
   reset; req 9 /api/v1/bookings 500; req 2 /api/v1/auth/verify-otp 401; obs --status
@@ -233,7 +234,7 @@ if want monitor; then
   reset; req 3 /api/v1/payments/verify 400; req 5 /api/v1/bookings 400; obs --status; expect 'monitor: failed payment requests fail, other 4xx do not count' 1 --has '3 failed payment requests'
   check 'monitor: no log line or phone number is printed or stored' 'no_pii'
   reset; : > "${O}/nologs"; obs --status; expect 'monitor: an unreadable backend log is never ok' 1 --has 'backend log unreadable' --not 'ok server errors'
-  reset; echo 2 > "${O}/waiting"; obs --status; expect 'monitor: a booking without a worker fails' 1 --has '2 booking(s) without a worker'
+  reset; echo 2 > "${O}/waiting"; obs --status; expect 'monitor: a booking without a worker fails' 1 --has '2 booking(s) due within 2 hours without a worker'
   reset; : > "${O}/pgdown"; obs --status; expect 'monitor: a silent database is never ok' 1 --has 'database did not answer' --not 'no booking waiting' --not 'no new SOS'
   reset; printf 'MemTotal: 1000 kB\nMemAvailable: 40 kB\n' > "${O}/meminfo"; obs --status; expect 'monitor: full memory fails' 1 --has 'memory 96% used'
   reset; echo '1 4102444800.5' > "${O}/sos"; echo 500 > "${O}/code"; obs
@@ -242,6 +243,17 @@ if want monitor; then
   check 'monitor: a new SOS is delivered and marked read' '[ "$(cat "${O}/state/sos")" = 4102444800.5 ] && grep -q "SOS raised 1" "${O}/msgs"'
   check 'monitor: an SOS sends no "recovered" message' '! grep -q "RECOVERED sos" "${O}/msgs"'
 
+  reset; mkdir -p "${O}/state"; for i in $(seq 10); do date +%s; done > "${O}/state/sent.log"; echo '1 4102444800.5' > "${O}/sos"; obs; cp "${O}/msgs" "${T}/out" 2>/dev/null
+  check 'monitor: an SOS goes out even when the hourly cap is used up' 'grep -q "SOS raised 1" "${O}/msgs"'
+  reset; echo 'MAX_5XX=50' >> "${O}/alert.env"; req 12 /api/v1/bookings 500; obs --status; expect 'monitor: MAX_5XX from alert.env is applied' 0 --has 'ok server errors 12'
+  reset; req 3 /api/v1/payments/create-order 502; obs --status; expect 'monitor: failed order creation is a payment failure' 1 --has '3 failed payment requests'
+  reset; req 3 /api/v1/payments/razorpay/webhook 400; req 3 /api/v1/payments/verify 401; obs --status; expect 'monitor: outsiders cannot raise a payment alert' 0 --has 'ok payment failures 0'
+  reset; obs --status
+  check 'monitor: waiting means a near slot, never a test booking' 'grep -q "NOT is_test_booking" "${O}/q.waiting" && grep -qF "scheduled_start_time < now() + interval ${SQ}2 hours${SQ}" "${O}/q.waiting" && grep -qF "scheduled_start_time > now() - interval ${SQ}24 hours${SQ}" "${O}/q.waiting"'
+  reset; echo 1 > "${O}/waiting"; obs; obs; one="$(grep -c 'waiting:' "${O}/msgs")"; echo 2 > "${O}/waiting"; obs; two="$(grep -c 'waiting:' "${O}/msgs")"; cp "${O}/msgs" "${T}/out"
+  check 'monitor: one more waiting booking alerts again at once, the same number does not' '[ "${one}" = 1 ] && [ "${two}" = 2 ]'
+  reset; obs --digest
+  check 'digest: completed and cancelled use their own times, without test bookings' 'grep -q "completed_at > now()" "${O}/q.digest" && grep -q "cancelled_at > now()" "${O}/q.digest" && grep -q "NOT is_test_booking" "${O}/q.digest"'
   reset; req 4 /api/v1/bookings 500; echo 1 > "${O}/waiting"; obs --digest; cp "${O}/msgs" "${T}/msg" 2>/dev/null
   check 'digest: sends what is wrong now and the last 24 h as counts' '[ "${RC}" = 0 ] && grep -q "without a worker" "${T}/msg" && grep -q "server errors 4" "${T}/msg" && grep -q "bookings 12 new, 9 completed, 1 cancelled" "${T}/msg" && grep -q "open tickets 2" "${T}/msg" && no_pii'
   reset; : > "${O}/pgdown"; : > "${O}/nologs"; obs --digest; cp "${O}/msgs" "${T}/msg"

@@ -35,7 +35,7 @@ if [ -f "${ALERT_ENV}" ]; then
       TELEGRAM_BOT_TOKEN|TELEGRAM_CHAT_ID|SMTP_URL|SMTP_USER|SMTP_PASSWORD|ALERT_EMAIL_FROM|ALERT_EMAIL_TO|DISK_WARN_PCT|CERT_WARN_DAYS|BACKUP_MAX_AGE_HOURS|FAIL_AFTER|REALERT_MINUTES|MAX_ALERTS_PER_HOUR|MEM_WARN_PCT|ERROR_WINDOW_MINUTES|MAX_5XX|MAX_OTP_SEND_FAIL|MAX_OTP_REFUSED|MAX_PAYMENT_FAIL|WAITING_MINUTES|HEARTBEAT_URL)
         v="${v%$'\r'}"; v="${v#\"}"; v="${v%\"}"; printf -v "${k}" '%s' "${v}";;
     esac
-  done < <(grep -E '^[A-Z_]+=' "${ALERT_ENV}")
+  done < <(grep -E '^[A-Z0-9_]+=' "${ALERT_ENV}")
 fi
 for n in DISK_WARN_PCT CERT_WARN_DAYS BACKUP_MAX_AGE_HOURS FAIL_AFTER REALERT_MINUTES MAX_ALERTS_PER_HOUR \
          MEM_WARN_PCT ERROR_WINDOW_MINUTES MAX_5XX MAX_OTP_SEND_FAIL MAX_OTP_REFUSED MAX_PAYMENT_FAIL WAITING_MINUTES; do
@@ -74,10 +74,11 @@ rate_ok() {
   awk -v c="${cutoff}" '$1 >= c' "${STATE}/sent.log" > "${STATE}/sent.tmp"; mv "${STATE}/sent.tmp" "${STATE}/sent.log"
   [ "$(wc -l < "${STATE}/sent.log")" -lt "${MAX_ALERTS_PER_HOUR}" ]
 }
-notify() {  # notify TEXT
+notify() {  # notify TEXT [urgent]
   local delivered=1
   log "ALERT $1"
-  if rate_ok; then
+  if [ "${2:-}" = urgent ]; then send "$1" && delivered=0   # SOS: never held back by the hourly cap
+  elif rate_ok; then
     rm -f "${STATE}/suppressed"
     if send "$1"; then date +%s >> "${STATE}/sent.log"; delivered=0; fi
   elif [ ! -f "${STATE}/suppressed" ]; then
@@ -163,9 +164,9 @@ log_counts() {  # log_counts SINCE -> "server_errors otp_send_failed otp_refused
   docker logs --since "$1" "${id}" 2>&1 | awk '
     function field(re,   v) { if (!match($0, re)) return ""; v = substr($0, RSTART, RLENGTH); sub(/^[^:]*:"?/, "", v); sub(/"$/, "", v); return v }
     { r = field("\"reqId\":\"[^\"]*\"") }
-    /"msg":"incoming request"/ { u = field("\"url\":\"[^\"]*\""); if (u ~ /\/auth\/verify-otp/) kind[r] = "otp"; else if (u ~ /\/api\/v1\/payments\/(verify|razorpay|webhook)/) kind[r] = "pay" }
+    /"msg":"incoming request"/ { u = field("\"url\":\"[^\"]*\""); if (u ~ /\/auth\/verify-otp/) kind[r] = "otp"; else if (u ~ /\/api\/v1\/payments\/(verify|retry|create-order|razorpay\/order)/) kind[r] = "pay" }
     /"msg":"request completed"/ { s = field("\"statusCode\":[0-9]+") + 0
-      if (s >= 500) e++; if (s >= 400 && kind[r] == "otp") o++; if (s >= 400 && kind[r] == "pay") p++; delete kind[r] }
+      if (s >= 500) e++; if (s >= 400 && kind[r] == "otp") o++; if ((s == 400 || s >= 500) && kind[r] == "pay") p++; delete kind[r] }
     /"msg":"OTP SMS could not be sent"/ { f++ }
     END { printf "%d %d %d %d\n", e, f, o, p }'
 }
@@ -192,12 +193,14 @@ sql() {  # sql QUERY -> read-only, counts only
   local id; id="$(cid postgres)"; [ -n "${id}" ] || return 1
   docker exec -e PGOPTIONS='-c default_transaction_read_only=on' "${id}" psql -U fixkaro -d fixkaro -v ON_ERROR_STOP=1 -tAF ' ' -c "$1" 2>/dev/null
 }
-WAITING_SQL="status IN ('CONFIRMED','ASSIGNING_WORKER') AND worker_id IS NULL"
+WAITING_SQL="status IN ('CONFIRMED','ASSIGNING_WORKER') AND worker_id IS NULL AND NOT is_test_booking"
+# Urgent = the slot is near: a booking for tomorrow, or a forgotten one from days ago, must not alarm all night
+NEAR_SQL="scheduled_start_time < now() + interval '2 hours' AND scheduled_start_time > now() - interval '24 hours'"
 SOS_SQL="action IN ('CUSTOMER_SOS_RAISED','WORKER_TRIGGERED_SOS')"
 c_waiting() {
-  local n; n="$(sql "SELECT count(*) FROM bookings WHERE ${WAITING_SQL} AND created_at < now() - interval '${WAITING_MINUTES} minutes'")"
+  local n; n="$(sql "SELECT count(*) FROM bookings WHERE ${WAITING_SQL} AND created_at < now() - interval '${WAITING_MINUTES} minutes' AND ${NEAR_SQL}")"
   [[ "${n}" =~ ^[0-9]+$ ]] || { echo "fail waiting bookings: database did not answer"; return; }
-  [ "${n}" -eq 0 ] && echo "ok no booking waiting" || echo "fail ${n} booking(s) without a worker for over ${WAITING_MINUTES} min: Admin > Live Dispatch Board"
+  [ "${n}" -eq 0 ] && echo "ok no booking waiting" || echo "fail ${n} booking(s) due within 2 hours without a worker: Admin > Live Dispatch Board"
 }
 c_sos() {  # an event: every new SOS is reported once; the mark moves only when the alert was delivered
   local since n last out
@@ -211,7 +214,7 @@ c_sos() {  # an event: every new SOS is reported once; the mark moves only when 
   echo "fail SOS raised ${n} time(s): open Admin > Issues > SOS and call now"
 }
 
-CHECKS="health ready disk memory containers restarts cert backup errors otp payments waiting sos"
+CHECKS="sos health ready disk memory containers restarts cert backup errors otp payments waiting"
 logs_now   # once here: each check runs in its own subshell
 if [ "${MODE}" = --status ]; then
   rc=0
@@ -229,13 +232,13 @@ if [ "${MODE}" = --digest ]; then
   if [ -n "${counts}" ]; then read -r e f o p <<< "${counts}"; logs="server errors ${e}, OTP not sent ${f}, OTP refused ${o}, payment failures ${p}"
   else logs="backend log unreadable"; fi
   day="created_at > now() - interval '24 hours'"
-  db="$(sql "SELECT (SELECT count(*) FROM bookings WHERE ${day}), (SELECT count(*) FROM bookings WHERE status='COMPLETED' AND updated_at > now() - interval '24 hours'), (SELECT count(*) FROM bookings WHERE status='CANCELLED' AND updated_at > now() - interval '24 hours'), (SELECT count(*) FROM bookings WHERE ${WAITING_SQL}), (SELECT count(*) FROM audit_logs WHERE ${SOS_SQL} AND ${day}), (SELECT count(*) FROM worker_support_tickets WHERE status IN ('OPEN','IN_PROGRESS')) + (SELECT count(*) FROM customer_support_tickets WHERE status IN ('OPEN','IN_PROGRESS'))")"
+  db="$(sql "SELECT (SELECT count(*) FROM bookings WHERE ${day} AND NOT is_test_booking), (SELECT count(*) FROM bookings WHERE completed_at > now() - interval '24 hours' AND NOT is_test_booking), (SELECT count(*) FROM bookings WHERE cancelled_at > now() - interval '24 hours' AND NOT is_test_booking), (SELECT count(*) FROM bookings WHERE ${WAITING_SQL}), (SELECT count(*) FROM audit_logs WHERE ${SOS_SQL} AND ${day}), (SELECT count(*) FROM worker_support_tickets WHERE status IN ('OPEN','IN_PROGRESS')) + (SELECT count(*) FROM customer_support_tickets WHERE status IN ('OPEN','IN_PROGRESS'))")"
   read -r made done_ cancelled waiting sos tickets <<< "${db}"
-  if [ -n "${tickets:-}" ]; then business="bookings ${made} new, ${done_} completed, ${cancelled} cancelled; waiting now ${waiting}; SOS ${sos}; open tickets ${tickets}"
+  if [ -n "${tickets:-}" ]; then business="bookings ${made} new, ${done_} completed, ${cancelled} cancelled; without a worker now (any slot) ${waiting}; SOS ${sos}; open tickets ${tickets}"
   else business="database did not answer"; fi
   text="daily digest
 Now: ${problems:-all checks OK}
-Last 24h: ${logs}
+App log, last 24h or since the last deploy: ${logs}
 Last 24h: ${business}
 By hand: scripts/ops/pilot_daily.ps1 and the cash sheet."
   if [ -z "${TELEGRAM_BOT_TOKEN}${SMTP_URL}" ]; then log "digest not sent: no alert channel configured"; echo "digest not sent: no alert channel configured"; exit 0; fi
@@ -252,6 +255,12 @@ for c in ${CHECKS}; do
   [ -f "${f}" ] && read -r fails alerted last < "${f}"
   event=false; case "${c}:${msg}" in restarts:"containers restarted"*|sos:"SOS raised"*) event=true;; esac
   need="${FAIL_AFTER}"; [ "${event}" = true ] && need=1
+  urgent=""; [ "${c}" = sos ] && urgent=urgent
+  count=""; if [ "${c}" = waiting ]; then   # one more booking waiting is news: do not sit out the reminder interval
+    [ "${status}" = ok ] && rm -f "${STATE}/waiting.n"
+    [ "${status}" = fail ] && [[ "${msg%% *}" =~ ^[0-9]+$ ]] && count="${msg%% *}"
+    [ -n "${count}" ] && [ "${count}" -gt "$(cat "${STATE}/waiting.n" 2>/dev/null || echo "${count}")" ] && alerted=0
+  fi
   [ "${event}" = true ] && alerted=0   # every new restart is reported
   if [ "${status}" = ok ]; then
     if [ "${alerted}" = 1 ] && ! notify "RECOVERED ${c}: ${msg}"; then echo "0 1 ${last}" > "${f}"   # not delivered: try again
@@ -262,8 +271,9 @@ for c in ${CHECKS}; do
     if [ "${fails}" -ge "${need}" ] && { [ "${alerted}" = 0 ] || [ $(( NOW - last )) -ge $(( REALERT_MINUTES * 60 )) ]; }; then
       prefix="FAILING"; [ "${alerted}" = 1 ] && prefix="STILL FAILING"
       # Marked as alerted only when delivered, so an unreachable channel is retried next minute
-      if notify "${prefix} ${c}: ${msg}"; then
+      if notify "${prefix} ${c}: ${msg}" "${urgent}"; then
         alerted=1; last="${NOW}"
+        [ -n "${count}" ] && echo "${count}" > "${STATE}/waiting.n"
         [ "${event}" = true ] && mv -f "${STATE}/${c}.new" "${STATE}/${c}"
       fi
     fi

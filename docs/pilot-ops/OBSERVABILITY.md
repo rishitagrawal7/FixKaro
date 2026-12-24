@@ -9,7 +9,7 @@ Check now: `sudo bash /usr/local/lib/fixkaro-monitor/monitor.sh --status`
 |---|---|
 | within minutes | /health, /ready, containers, restarts, disk, memory, certificate, backup age |
 | within minutes | 5xx burst, OTP not sent or refused, failed payment requests (counts from the backend log) |
-| within minutes | booking with no worker for 15 minutes, any SOS (read-only database counts) |
+| within minutes | booking due within 2 hours with no worker after 15 minutes, any SOS (never held back by the hourly cap) (read-only database counts) |
 | 21:00 IST | daily digest: what is wrong now and the last 24 hours as counts |
 | Monday 10:00 IST | test message, proving the alert path works |
 
