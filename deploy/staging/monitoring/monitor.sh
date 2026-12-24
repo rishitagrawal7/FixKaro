@@ -260,6 +260,7 @@ for c in ${CHECKS}; do
     [ "${status}" = ok ] && rm -f "${STATE}/waiting.n"
     [ "${status}" = fail ] && [[ "${msg%% *}" =~ ^[0-9]+$ ]] && count="${msg%% *}"
     [ -n "${count}" ] && [ "${count}" -gt "$(cat "${STATE}/waiting.n" 2>/dev/null || echo "${count}")" ] && alerted=0
+    [ -n "${count}" ] && [ "${count}" -lt "$(cat "${STATE}/waiting.n" 2>/dev/null || echo "${count}")" ] && echo "${count}" > "${STATE}/waiting.n"   # a later rise is news again
   fi
   [ "${event}" = true ] && alerted=0   # every new restart is reported
   if [ "${status}" = ok ]; then

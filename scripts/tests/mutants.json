@@ -89,6 +89,7 @@
 ["obs: webhook counted", "deploy/staging/monitoring/monitor.sh", "create-order|razorpay\\/order)", "create-order|razorpay)", "monitor", "outsiders"],
 ["obs: 401 counted as payment failure", "deploy/staging/monitoring/monitor.sh", "(s == 400 || s >= 500) && kind[r] == \"pay\"", "s >= 400 && kind[r] == \"pay\"", "monitor", "outsiders"],
 ["obs: slot ignored", "deploy/staging/monitoring/monitor.sh", " AND ${NEAR_SQL}\")", "\")", "monitor", "near slot"],
-["obs: rise not reported", "deploy/staging/monitoring/monitor.sh", "&& alerted=0\n  fi", "&& true\n  fi", "monitor", "one more waiting"],
-["obs: digest uses updated_at", "deploy/staging/monitoring/monitor.sh", "WHERE completed_at > now()", "WHERE updated_at > now()", "monitor", "own times"]
+["obs: rise not reported", "deploy/staging/monitoring/monitor.sh", "&& alerted=0\n    [ -n", "&& true\n    [ -n", "monitor", "one more waiting"],
+["obs: digest uses updated_at", "deploy/staging/monitoring/monitor.sh", "WHERE completed_at > now()", "WHERE updated_at > now()", "monitor", "own times"],
+["obs: drop not remembered", "deploy/staging/monitoring/monitor.sh", "    [ -n \"${count}\" ] && [ \"${count}\" -lt \"$(cat \"${STATE}/waiting.n\" 2>/dev/null || echo \"${count}\")\" ] && echo \"${count}\" > \"${STATE}/waiting.n\"   # a later rise is news again\n", "", "monitor", "rise after a drop"]
 ]

@@ -252,6 +252,8 @@ if want monitor; then
   check 'monitor: waiting means a near slot, never a test booking' 'grep -q "NOT is_test_booking" "${O}/q.waiting" && grep -qF "scheduled_start_time < now() + interval ${SQ}2 hours${SQ}" "${O}/q.waiting" && grep -qF "scheduled_start_time > now() - interval ${SQ}24 hours${SQ}" "${O}/q.waiting"'
   reset; echo 1 > "${O}/waiting"; obs; obs; one="$(grep -c 'waiting:' "${O}/msgs")"; echo 2 > "${O}/waiting"; obs; two="$(grep -c 'waiting:' "${O}/msgs")"; cp "${O}/msgs" "${T}/out"
   check 'monitor: one more waiting booking alerts again at once, the same number does not' '[ "${one}" = 1 ] && [ "${two}" = 2 ]'
+  reset; for n in 3 1 2; do echo $n > "${O}/waiting"; obs; done; cp "${O}/msgs" "${T}/out"
+  check 'monitor: a rise after a drop alerts again' '[ "$(grep -c "waiting:" "${O}/msgs")" = 2 ]'
   reset; obs --digest
   check 'digest: completed and cancelled use their own times, without test bookings' 'grep -q "completed_at > now()" "${O}/q.digest" && grep -q "cancelled_at > now()" "${O}/q.digest" && grep -q "NOT is_test_booking" "${O}/q.digest"'
   reset; req 4 /api/v1/bookings 500; echo 1 > "${O}/waiting"; obs --digest; cp "${O}/msgs" "${T}/msg" 2>/dev/null
