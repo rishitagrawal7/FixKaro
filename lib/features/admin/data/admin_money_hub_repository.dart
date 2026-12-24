@@ -391,8 +391,9 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
       _adjustmentKeys.remove(what);
       return unwrapItem(res);
     } catch (e) {
-      // A refusal is an answer; no answer keeps the key
-      if (e is ApiException && !isResultUnknown(e)) _adjustmentKeys.remove(what);
+      // Only "already recorded" (409) ends it. After any other refusal an earlier lost try may still have
+      // saved, so the key is kept; the server stores a key only when it saves.
+      if (e is ApiException && e.statusCode == 409) _adjustmentKeys.remove(what);
       debugPrint('AdminMoneyHubRepository: createAdjustment failed: $e');
       rethrow;
     }

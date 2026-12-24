@@ -361,12 +361,16 @@ void main() {
       await bonus();
       expect(find.textContaining('Result unknown, check the list'), findsOneWidget);
       expect(find.textContaining('Not saved'), findsNothing);
+      // Refused now, but the first try may have saved: still the same key
+      answer = refused(429, 'RATE_LIMIT_EXCEEDED');
+      await bonus();
       answer = ok({'id': 'adj_1'});
       await bonus();
       await bonus();
     });
     expect(keys[1], keys[0]);
-    expect(keys[2], isNot(keys[0]));
+    expect(keys[2], keys[0]);
+    expect(keys[3], isNot(keys[0]));
   });
 
   Future<void> creditNote(WidgetTester tester, String amount) async {

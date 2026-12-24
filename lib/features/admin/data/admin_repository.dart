@@ -8811,7 +8811,8 @@ class AdminRepository {
       debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
       // The money may already have left: this is not a rejection, so say what the server says
       if (e.code == 'REFUND_PENDING_RECONCILE') return {'refundPendingReconcile': true, 'message': e.message};
-      if (isResultUnknown(e)) return {'resultUnknown': true};
+      // GATEWAY_ERROR is the gateway saying no (the server marks the refund FAILED): a refusal, not unknown
+      if (e.code != 'GATEWAY_ERROR' && isResultUnknown(e)) return {'resultUnknown': true};
     } catch (e) {
       debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
     }
