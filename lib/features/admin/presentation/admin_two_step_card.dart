@@ -65,7 +65,7 @@ class _AdminTwoStepCardState extends State<AdminTwoStepCard> {
         );
         if (code == null) return;
         await _repository.verifyTotp(code);
-        messenger.showSnackBar(const SnackBar(content: Text('2FA is now active')));
+        messenger.showSnackBar(const SnackBar(content: Text('2FA is now active. You may be asked to sign in again.')));
       }
       await _load();
     } catch (e) {

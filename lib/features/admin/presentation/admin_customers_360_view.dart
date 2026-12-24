@@ -92,7 +92,7 @@ class _AdminCustomers360ViewState extends State<AdminCustomers360View> {
             onPressed: () async {
               try {
                 await saveTextFile('customers.csv', await _repo.exportCsv(segment: _selectedSegment.isEmpty ? null : _selectedSegment, isBlocked: _selectedBlocked));
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CSV exported (PII masked)')));
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CSV exported (PII masked). It is not filtered: up to 1000 latest customers.')));
               } catch (e) {
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e'), backgroundColor: Colors.red));
               }

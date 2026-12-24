@@ -312,6 +312,18 @@ void main() {
     expect(sent(seen, '/merge-preview'), {'primaryId': 'kept', 'duplicateId': 'dup'});
   });
 
+  testWidgets('a ticket note that cannot be saved is not reported as added', (tester) async {
+    await server(routes({'/tickets': [ticket(1)]}), () async {
+      await show(tester, const AdminSupportInboxView());
+      await tapOn(tester, find.text('tkt1'));
+      await tester.enterText(field('Write internal note or paste canned reply…'), 'call back tomorrow');
+      await tapOn(tester, find.widgetWithText(ElevatedButton, 'Add Note'));
+    });
+    expect(find.textContaining('Not saved'), findsOneWidget);
+    expect(find.text('Note added'), findsNothing);
+    expect(find.text('call back tomorrow'), findsOneWidget);
+  });
+
   testWidgets('D-28: both exports hand over the CSV file the server sent', (tester) async {
     final shares = _Shares();
     final before = SharePlatform.instance;
@@ -321,6 +333,7 @@ void main() {
       await show(tester, AdminCustomers360View(repository: AdminCustomers360Repository()));
       await tapOn(tester, find.byTooltip('Export CSV'));
       expect(find.textContaining('Export failed'), findsNothing);
+      expect(find.textContaining('It is not filtered'), findsOneWidget);
       await show(tester, AdminWorkers360View(key: UniqueKey(), repository: AdminWorkers360Repository()));
       await tapOn(tester, find.byTooltip('Export CSV'));
     });

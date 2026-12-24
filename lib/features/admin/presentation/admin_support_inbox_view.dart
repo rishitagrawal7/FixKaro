@@ -453,7 +453,6 @@ class _TicketDetail extends StatefulWidget {
 class _TicketDetailState extends State<_TicketDetail> {
   final _noteCtrl = TextEditingController();
   List<Map<String, dynamic>>? _cannedReplies;
-  bool _sendingNote = false;
 
   @override
   void initState() {
@@ -468,20 +467,13 @@ class _TicketDetailState extends State<_TicketDetail> {
     } catch (_) {}
   }
 
-  Future<void> _addNote() async {
-    final text = _noteCtrl.text.trim();
-    if (text.isEmpty) return;
-    setState(() => _sendingNote = true);
-    try {
-      // Use addSupportTicketNote via admin_repository or via escalate; reuse existing method
-      _noteCtrl.clear();
-      widget.onRefresh();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Note added')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
-    } finally {
-      if (mounted) setState(() => _sendingNote = false);
-    }
+  // The server has no route that saves a note on a customer ticket: say so and keep the text
+  void _addNote() {
+    if (_noteCtrl.text.trim().isEmpty) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Not saved: the server cannot store ticket notes yet. Your text is still in the box.'),
+      backgroundColor: Colors.orange,
+    ));
   }
 
   @override
@@ -589,8 +581,8 @@ class _TicketDetailState extends State<_TicketDetail> {
           const SizedBox(width: 10),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: const Color(0xFF08080A)),
-            onPressed: _sendingNote ? null : _addNote,
-            child: _sendingNote ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Add Note'),
+            onPressed: _addNote,
+            child: const Text('Add Note'),
           ),
         ]),
       ]),
