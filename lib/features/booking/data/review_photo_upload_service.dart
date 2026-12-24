@@ -3,9 +3,9 @@ import 'dart:typed_data';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/network/api_client.dart';
-import '../../../core/network/upload_content_type.dart';
 import '../../../core/network/user_message.dart';
 import '../../../core/services/localization_service.dart';
+import '../../worker/services/worker_photo_service.dart';
 
 /// Uploads review photos through the backend.
 /// Returns download URLs that are safe to persist in [BookingReview.photoUrls].
@@ -37,20 +37,17 @@ class ReviewPhotoUploadService {
       final photo = photos[i];
 
       // ── Validation ────────────────────────────────────────────────
-      // Size first, so a huge file is never read into memory
-      final Uint8List bytes;
-      try {
-        checkUploadSize('review', await photo.length());
-        bytes = await photo.readAsBytes();
-      } on ApiException catch (e) {
-        throw ReviewPhotoUploadException(userMessage(e));
-      } catch (_) {
-        throw ReviewPhotoUploadException(tr('err_photo_unreadable'));
-      }
-
       final ext = photo.name.split('.').last.toLowerCase();
       if (!allowedExtensions.contains(ext)) {
         throw ReviewPhotoUploadException(tr('err_bad_file'));
+      }
+
+      // Shrunk before it goes up; the size is checked before the file is read into memory
+      final Uint8List bytes;
+      try {
+        bytes = await WorkerPhotoService.bytesForUpload(photo, kind: 'review');
+      } on ApiException catch (e) {
+        throw ReviewPhotoUploadException(userMessage(e));
       }
 
       onProgress?.call(i, 0);

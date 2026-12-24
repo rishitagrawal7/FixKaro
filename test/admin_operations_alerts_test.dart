@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fixkaro_app/core/services/storage_service.dart';
@@ -23,7 +24,9 @@ const _unclaimed = {
 };
 const _lowRating = {'id': 'ALT-RTG-1', 'type': 'LOW_RATING', 'severity': 'HIGH', 'title': 'Low Worker Rating', 'message': '2/5'};
 
-Object _alerts(List<Object> rows) => {'totalAlerts': rows.length, 'alerts': rows};
+// failedSources: the contract for a server that says whether each of its checks ran
+Object _alerts(List<Object> rows, {List<String>? failed = const []}) =>
+    {'totalAlerts': rows.length, 'alerts': rows, if (failed != null) 'failedSources': failed};
 Object _health(bool breached, {int openSos = 0}) => {
       'info': {
         'support': {'openTickets': 0, 'openSos': openSos},
@@ -50,6 +53,8 @@ void main() {
 
   final answers = <String, Object>{};
   AdminNavSection? opened;
+  var alertCalls = 0;
+  Completer<void>? hold;
 
   void panelTest(String name, Future<void> Function(WidgetTester) body) {
     testWidgets(name, (tester) => http.runWithClient(() async {
@@ -58,12 +63,18 @@ void main() {
           await FixKaroStorageService.instance.init();
         });
         opened = null;
+        alertCalls = 0;
+        hold = null;
         await tester.pumpWidget(MaterialApp(
           home: Scaffold(body: SingleChildScrollView(child: AdminOperationsAlertsPanel(onNavigate: (s) => opened = s))),
         ));
         await tester.pumpAndSettle();
         await body(tester);
       }, () => MockClient((request) async {
+            if (request.url.path.endsWith('/admin/alerts')) {
+              alertCalls++;
+              await hold?.future;
+            }
             final answer = answers.entries.firstWhere((e) => request.url.path.endsWith(e.key)).value;
             final headers = {'content-type': 'application/json; charset=utf-8'};
             if (answer is int) {
@@ -156,6 +167,79 @@ void main() {
       expect(find.text('Stuck payments: your role cannot see this.'), findsOneWidget);
       expect(find.text('Normal'), findsNothing);
     });
+  });
+
+  group('a server that does not say which checks failed', () {
+    setUp(() => answers['/admin/alerts'] = _alerts([], failed: null));
+
+    panelTest('is "Not checked", never "Normal"', (tester) async {
+      expect(find.text('Not checked'), findsOneWidget);
+      expect(find.text('Normal'), findsNothing);
+      expect(find.text('No open alerts reported by the server.'), findsNothing);
+      expect(find.textContaining('does not say whether every check ran'), findsOneWidget);
+    });
+  });
+
+  group('a server that names failed checks', () {
+    setUp(() => answers['/admin/alerts'] = _alerts([_lowRating], failed: ['WORKER_SOS', 'REFUND_FAILED']));
+
+    panelTest('lists them as not checked, beside the rows it has', (tester) async {
+      expect(find.text('Server alerts not checked: WORKER_SOS, REFUND_FAILED.'), findsOneWidget);
+      expect(find.text('Low Worker Rating'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    });
+  });
+
+  group("a partner's SOS ticket", () {
+    setUp(() => answers['/admin/alerts'] = _alerts([
+          {
+            'type': 'WORKER_SOS',
+            'severity': 'CRITICAL',
+            'title': 'EMERGENCY SOS: Worker Alert [call 9876543210]',
+            'message': 'Worker ID: w-77\nLocation: 26.21, 78.18\nReason: man at the door',
+          },
+        ]));
+
+    panelTest('shows a fixed short line, not the ticket text', (tester) async {
+      expect(find.text('Partner SOS'), findsOneWidget);
+      for (final secret in ['w-77', '26.21', '9876543210', 'man at the door']) {
+        expect(find.textContaining(secret), findsNothing, reason: secret);
+      }
+      await tester.tap(find.text('Partner SOS'));
+      expect(opened, AdminNavSection.customerSafetySos);
+    });
+  });
+
+  panelTest('reloads every minute without flicker or overlap, and stops when closed', (tester) async {
+    expect(alertCalls, 1);
+    hold = Completer<void>();
+    answers['/admin/alerts'] = _alerts([_unclaimed]);
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pump();
+    expect(alertCalls, 2);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('Normal'), findsOneWidget);
+
+    hold!.complete();
+    hold = null;
+    await tester.pumpAndSettle();
+    expect(find.text('No professional for booking FK-1042'), findsOneWidget);
+
+    // A refresh that is still running when the next minute comes: the timer does not start another
+    await tester.pump(const Duration(seconds: 55));
+    hold = Completer<void>();
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: SingleChildScrollView(child: AdminOperationsAlertsPanel(refreshToken: 1))),
+    ));
+    await tester.pump(const Duration(seconds: 6));
+    expect(alertCalls, 3);
+    hold!.complete();
+    hold = null;
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 5));
+    expect(alertCalls, 3);
   });
 
   group('a wrong shape', () {

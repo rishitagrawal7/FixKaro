@@ -174,7 +174,9 @@ class WorkerFcmService {
         type == 'NEW_TASK' ||
         type == 'BOOKING_ASSIGNED' ||
         type == 'JOB_CANCELLED' ||
-        type == 'BOOKING_CANCELLED') {
+        type == 'BOOKING_CANCELLED' ||
+        type == 'JOB_REMOVED' ||
+        type == 'JOB_RESCHEDULED') {
       WorkerRepository.instance.refreshTasksFromBackend();
       WorkerRepository.instance.fetchNotificationsFromBackend();
     }

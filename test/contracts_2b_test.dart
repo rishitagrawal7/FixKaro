@@ -256,13 +256,35 @@ void main() {
       ]));
       await tapOn(tester, find.textContaining('FK-1').first);
       await tapOn(tester, find.text('Adjust Price'));
-      await tester.enterText(field('New Total Amount (₹) *'), '100');
+      // A raise: this screen no longer sends a lower price
+      await tester.enterText(field('New Total Amount (₹) *'), '1100');
       await tester.enterText(field('Mandatory Audit Reason *'), 'goodwill');
       await tapOn(tester, find.text('Save Adjustment'));
       expect(find.text('Routed to Tasks & Approvals'), findsOneWidget);
       expect(find.textContaining('Price adjusted to'), findsNothing);
     });
   });
+
+  for (final total in <int?>[100000, null]) {
+    testWidgets('the old bookings screen never sends a lower price (total $total)', (tester) async {
+      final seen = <http.Request>[];
+      await server((req) {
+        if (req.url.path.endsWith('/bookings/bk_1')) return ok({'id': 'bk_1', 'status': 'CONFIRMED', 'totalPaise': total});
+        return null;
+      }, () async {
+        await show(tester, const AdminBookingsView(initialBookings: [
+          {'id': 'bk_1', 'bookingReference': 'FK-1', 'status': 'CONFIRMED', 'totalPaise': 100000},
+        ]));
+        await tapOn(tester, find.textContaining('FK-1').first);
+        await tapOn(tester, find.text('Adjust Price'));
+        await tester.enterText(field('New Total Amount (₹) *'), '100');
+        await tester.enterText(field('Mandatory Audit Reason *'), 'goodwill');
+        await tapOn(tester, find.text('Save Adjustment'));
+        expect(find.textContaining('Use Bookings Center'), findsOneWidget);
+      }, seen);
+      expect(seen.where((r) => r.method == 'POST'), isEmpty);
+    });
+  }
 
   Future<void> hub(WidgetTester tester, int tab) =>
       show(tester, AdminMoneyHubView(initialTab: tab, repository: AdminMoneyHubRepository()));

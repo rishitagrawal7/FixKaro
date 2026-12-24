@@ -740,6 +740,23 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
     final rupees = num.tryParse(priceController.text.trim()) ?? 0;
     final newTotalPaise = (rupees * 100).round();
 
+    // The override records no refund owed on a paid bill, so this screen never lowers a price.
+    // Read fresh: the total the dialog opened with can be old or missing.
+    final detail = await _repository.fetchBookingDetail(bookingId);
+    if (!mounted) return;
+    final total = num.tryParse('${(detail?['moneyBreakdown'] as Map?)?['totalPaise'] ?? detail?['totalPaise']}');
+    if (total == null || newTotalPaise < total) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(total == null
+              ? 'Not saved: could not read the current total. Use Bookings Center to change this price.'
+              : 'Not saved: a price cannot be lowered here. Use Bookings Center, which checks how the bill was paid.'),
+          backgroundColor: FixKaroDesignSystem.errorRose,
+        ),
+      );
+      return;
+    }
+
     final success = await _repository.overrideBooking(bookingId, {
       'action': 'ADJUST_PRICE',
       'reason': reasonController.text.trim(),
