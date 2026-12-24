@@ -105,15 +105,21 @@ export async function runAssignmentTimeoutJob(
   });
   const offeredIds = recentOffers.map((o) => o.entityId).filter((id): id is string => Boolean(id));
 
+  // Never hand out a job whose time has long passed; offer unclaimed jobs only close to their slot
+  const hour = 60 * 60 * 1000;
+  const stillDue = new Date(Date.now() - 2 * hour);
+  const offerUntil = new Date(Date.now() + Number(process.env.AUTO_OFFER_WINDOW_HOURS ?? 24) * hour);
+
   const timedOutBookings = await prisma.booking.findMany({
     where: {
       updatedAt: { lt: cutoff },
       OR: [
-        { status: BookingStatus.ASSIGNING_WORKER },
+        { status: BookingStatus.ASSIGNING_WORKER, scheduledStartTime: { gt: stillDue } },
         { status: BookingStatus.ASSIGNED, id: { in: offeredIds } },
       ],
     },
     select: { id: true, status: true },
+    orderBy: { scheduledStartTime: 'asc' },
     take: 50,
   });
 
@@ -134,7 +140,7 @@ export async function runAssignmentTimeoutJob(
       status: BookingStatus.CONFIRMED,
       workerId: null,
       updatedAt: { lt: cutoff },
-      scheduledStartTime: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      scheduledStartTime: { gt: stillDue, lt: offerUntil },
       payments: { none: { status: 'CAPTURED' } },
     },
     select: { id: true },

@@ -21,6 +21,7 @@ import { getBusinessConfig } from '../config/businessRules.config.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { estimateWorkerEarningPaise, recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
+import { busyForBooking } from '../services/worker-dispatch.service.js';
 import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBalance, isInPayoutBatch, auditPayoutHold, PAYOUT_HOLD_TICKET, lockWorker, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { confirmCashCollection } from './cash-collection.controller.js';
@@ -948,7 +949,7 @@ function firstNameOf(fullName?: string | null): string | null {
 }
 
 /** The cash a worker may hold before new jobs are blocked: the admin-set limit (Rs 5,000 if unset). */
-async function workerCashLimitPaise(prisma: any): Promise<number> {
+export async function workerCashLimitPaise(prisma: any): Promise<number> {
   const controls = await getPlatformControls(prisma);
   const limit = Number(controls.cashInHandRiskLimitPaise ?? 500000);
   return Number.isFinite(limit) && limit > 0 ? limit : 500000;
@@ -1231,10 +1232,8 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
       status: { in: [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] },
       OR: [{ workerId: null }, { workerId: workerProfile.id }],
       id: { not: bookingId },
-      // Only a job at the same time makes the professional busy, as with admin assign
-      ...(booking.scheduledStartTime && booking.scheduledEndTime
-        ? { scheduledStartTime: { lt: booking.scheduledEndTime }, scheduledEndTime: { gt: booking.scheduledStartTime } }
-        : {})
+      // Only a job at the same time, or one still running, makes the professional busy
+      AND: [busyForBooking(booking)]
     },
     select: { id: true, workerId: true }
   });

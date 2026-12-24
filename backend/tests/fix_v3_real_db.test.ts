@@ -66,13 +66,22 @@ describe('fix v3', () => {
   });
 
   it('C-T07: a pay-after-service booking is offered once unclaimed for 5 minutes, not before', async () => {
-    // Yesterday evening's start puts both first in the queue the job works through
-    const scheduledStartTime = new Date(Date.now() - 23 * 60 * MINUTE);
+    // A start just behind now puts both first in the queue the job works through
+    const scheduledStartTime = new Date(Date.now() - 115 * MINUTE);
     const fresh = await makeBooking({ scheduledStartTime });
     const waiting = await makeBooking({ scheduledStartTime, updatedAt: new Date(Date.now() - 6 * MINUTE) });
     await runAssignmentTimeoutJob(prisma);
     expect(await statusOf(fresh)).toBe('CONFIRMED');
     expect(await statusOf(waiting)).not.toBe('CONFIRMED');
+  });
+
+  it('never offers a job whose time is long past, or one more than a day away', async () => {
+    const updatedAt = new Date(Date.now() - 6 * MINUTE);
+    const stale = await makeBooking({ scheduledStartTime: new Date(Date.now() - 180 * MINUTE), updatedAt });
+    const far = await makeBooking({ scheduledStartTime: new Date(Date.now() + 3 * 86400_000), updatedAt });
+    await runAssignmentTimeoutJob(prisma);
+    expect(await statusOf(stale)).toBe('CONFIRMED');
+    expect(await statusOf(far)).toBe('CONFIRMED');
   });
 
   it('C-T08: the founder is alerted once, after 15 minutes or when no professional is left', async () => {
@@ -95,7 +104,12 @@ describe('fix v3', () => {
     const eligible = async () => (await findEligibleWorkersForBooking(prisma, wanted)).some((w) => w.id === worker.id);
     expect(await eligible()).toBe(true);
 
-    await makeBooking({ scheduledStartTime: new Date(today.getTime() + 30 * MINUTE), status: 'ASSIGNED', workerId: worker.id });
+    const nextSlot = await makeBooking({ scheduledStartTime: new Date(today.getTime() + 60 * MINUTE), status: 'ASSIGNED', workerId: worker.id });
+    expect(await eligible()).toBe(false); // back to back leaves no time to travel
+    await prisma.booking.delete({ where: { id: nextSlot } });
+
+    // A job overrunning its slot still occupies the professional
+    await makeBooking({ scheduledStartTime: new Date(Date.now() - 240 * MINUTE), status: 'WORK_IN_PROGRESS', workerId: worker.id });
     expect(await eligible()).toBe(false);
   });
 

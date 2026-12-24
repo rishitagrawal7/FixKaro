@@ -3,7 +3,36 @@ import { CLEARED_JOB_CODES } from './service-otp.service.js';
 import { Prisma, PrismaClient, BookingStatus, VerificationStatus } from '@prisma/client';
 import { applyBookingTransition, notifyBookingStatus, transitionBookingStatus } from './booking-state.service.js';
 import { checkWorkerLocationEligibility, WorkerAreaContext } from './location-distance.service.js';
-import { claimedJobIds, sendFcmNotificationToWorker } from '../controllers/worker.controller.js';
+import { claimedJobIds, sendFcmNotificationToWorker, workerCashLimitPaise } from '../controllers/worker.controller.js';
+import { getCashInHandPaise, getPendingCashPaise } from './worker-balance.service.js';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * Which of a professional's active jobs make them busy for this one: a job at an overlapping time
+ * (with `bufferMs` for travel), and for a job starting soon, one they are still travelling to or doing.
+ */
+export function busyForBooking(
+  booking: { scheduledStartTime?: Date | null; scheduledEndTime?: Date | null },
+  bufferMs = 0
+): Prisma.BookingWhereInput {
+  const { scheduledStartTime: start, scheduledEndTime: end } = booking;
+  if (!start || !end) return {};
+  const overlap = {
+    scheduledStartTime: { lt: new Date(end.getTime() + bufferMs) },
+    scheduledEndTime: { gt: new Date(start.getTime() - bufferMs) }
+  };
+  if (start.getTime() > Date.now() + 3 * HOUR_MS) return overlap;
+  return {
+    OR: [
+      overlap,
+      {
+        status: { in: [BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] },
+        scheduledStartTime: { gt: new Date(Date.now() - 24 * HOUR_MS), lt: end }
+      }
+    ]
+  };
+}
 
 export interface MatchedWorkerCandidate {
   id: string;
@@ -139,9 +168,7 @@ export async function findEligibleWorkersForBooking(
   const activeBookings = await prisma.booking.findMany({
     where: {
       id: { not: bookingId },
-      ...(booking.scheduledStartTime && booking.scheduledEndTime
-        ? { scheduledStartTime: { lt: booking.scheduledEndTime }, scheduledEndTime: { gt: booking.scheduledStartTime } }
-        : {}),
+      AND: [busyForBooking(booking, HOUR_MS)],
       status: {
         in: [
           BookingStatus.ASSIGNED,
@@ -175,6 +202,11 @@ export async function findEligibleWorkersForBooking(
     }
   }
 
+  // A job still to be paid in cash is not offered to someone at their cash-hold limit (accept refuses it too)
+  const cashJob = prisma.cashCollection && prisma.cashSettlement
+    && !(await prisma.payment.findFirst({ where: { bookingId, status: 'CAPTURED' }, select: { id: true } }));
+  const cashLimitPaise = cashJob ? await workerCashLimitPaise(prisma) : 0;
+
   // 3. Filter candidates by skills and location / service-area eligibility
   const eligibleCandidates: MatchedWorkerCandidate[] = [];
 
@@ -189,6 +221,11 @@ export async function findEligibleWorkersForBooking(
       continue;
     }
     const distanceKm = eligibility.distanceKm;
+
+    if (cashJob
+      && (await getCashInHandPaise(prisma, worker)) + (await getPendingCashPaise(prisma, worker)) >= cashLimitPaise) {
+      continue;
+    }
 
     eligibleCandidates.push({
       id: worker.id,
@@ -274,12 +311,16 @@ export async function dispatchBookingToCandidate(
   const topCandidate = eligibleWorkers[0];
 
   const result = await prisma.$transaction(async (tx) => {
+    // Lock first, so a claim made at the same moment is seen and never overwritten
+    if (typeof (tx as any).$executeRaw === 'function') {
+      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    }
     // Re-check current booking status inside transaction
     const currentBooking = await tx.booking.findUnique({
       where: { id: bookingId }
     });
 
-    if (!currentBooking || (currentBooking.status !== BookingStatus.CONFIRMED && currentBooking.status !== BookingStatus.ASSIGNING_WORKER)) {
+    if (!currentBooking || currentBooking.workerId || (currentBooking.status !== BookingStatus.CONFIRMED && currentBooking.status !== BookingStatus.ASSIGNING_WORKER)) {
       return {
         success: false,
         matched: false,
