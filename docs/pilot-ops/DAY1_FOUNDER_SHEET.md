@@ -30,6 +30,17 @@
 - [ ] Support has read W-01 to W-11 and the Hindi lines in each.
 - [ ] `docs/legal/*` has no `[[FILL]]` left (W-17). The policies are signed.
 
+## 1a. Din bhar (during the day)
+
+| Kab | Kya karein | W |
+|---|---|---|
+| Har 15 min | Dispatch board → Refresh → **Unassigned**. 15 min purani booking: worker ko phone, assign | W-19 |
+| Har assign / reassign | Naya worker, purana worker, customer: teeno ko phone | W-20 |
+| Har cancel / reschedule | Worker ko phone | W-08 |
+| Har 30 min | Late jobs: slot start + 15 min par worker ko phone | W-09 |
+| Din mein 2 baar | Disputes aur Support Inbox dono; customer ko phone karke baat poochhein | W-21 |
+| Kabhi nahi | Unassign, Bookings Center Reassign/Reschedule, Mark Paid, Verify with Gateway, Approvals | W-20, W-22 |
+
 ## 2. Stop triggers (from `PILOT_WEEK1_OPS.md` §4)
 
 > **App aur runbook ke thresholds alag hain: jo pehle lage, wahi maano.** (The app's and the runbook's numbers differ: use whichever trips first.) Table: [`STOP_THRESHOLDS.md`](STOP_THRESHOLDS.md).
