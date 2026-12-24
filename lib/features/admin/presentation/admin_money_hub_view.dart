@@ -1165,7 +1165,12 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         );
         _loadAll();
       } catch (e) {
-        _showError('Not saved', e);
+        if (isResultUnknown(e)) {
+          _showError('Result unknown, check the list before retrying', e);
+          _loadAll();
+        } else {
+          _showError('Not saved', e);
+        }
       }
     }
   }
@@ -1684,12 +1689,17 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
       _showError('Not issued', 'Enter a positive amount and a reason.');
       return;
     }
+    final total = inv['totalAmountPaise'] as num?;
+    if (total != null && paise > total) {
+      _showError('Not issued', 'The amount is more than the invoice total of ${_formatPaise(total)}.');
+      return;
+    }
     try {
       final res = await _hubRepo.issueCreditNote(inv['id'] as String, amountPaise: paise, reason: reasonCtrl.text.trim());
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Credit Note ${res['creditNoteNumber'] ?? ''} for ${_formatPaise(res['amountPaise'])} issued (immutable)')));
     } catch (e) {
-      _showError('Not issued', e);
+      _showError(isResultUnknown(e) ? 'Result unknown, check the list before retrying' : 'Not issued', e);
     }
   }
 

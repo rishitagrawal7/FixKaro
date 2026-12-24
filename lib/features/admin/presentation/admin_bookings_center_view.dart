@@ -386,7 +386,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
           final feeRupees = applyFee ? (double.tryParse(feeCtrl.text) ?? 99) : 0;
           // Only money received online can go back
           final refundable = booking['payments'] is List ? _capturedPaise(booking) / 100 : totalRupees;
-          final estRefund = (refundable - feeRupees).clamp(0, refundable);
+          final estRefund = refundChoice == 'NONE' ? 0 : (refundable - feeRupees).clamp(0, refundable);
 
           return AlertDialog(
             backgroundColor: const Color(0xFF1E293B),

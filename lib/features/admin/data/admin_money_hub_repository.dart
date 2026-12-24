@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:fixkaro_app/core/network/api_client.dart';
 import 'package:fixkaro_app/core/network/api_config.dart';
 import 'admin_base_repository.dart';
 
@@ -363,6 +364,9 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     }
   }
 
+  /// One key per bonus or penalty until the server answers, so a retry after a lost reply cannot post it twice.
+  static final Map<String, String> _adjustmentKeys = {};
+
   Future<Map<String, dynamic>> createAdjustment({
     required String workerId,
     required String workerName,
@@ -372,6 +376,7 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     required String reason,
     String? idempotencyKey,
   }) async {
+    final what = '$workerId|$type|$amountPaise|$reasonCode|$reason';
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/adjustments';
       final res = await apiClient.post(url, body: {
@@ -381,10 +386,13 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
         'amountPaise': amountPaise,
         'reasonCode': reasonCode,
         'reason': reason,
-        'idempotencyKey': idempotencyKey ?? 'idem_adj_${workerId}_${DateTime.now().millisecondsSinceEpoch}',
+        'idempotencyKey': idempotencyKey ?? _adjustmentKeys.putIfAbsent(what, () => 'idem_adj_${workerId}_${DateTime.now().microsecondsSinceEpoch}'),
       });
+      _adjustmentKeys.remove(what);
       return unwrapItem(res);
     } catch (e) {
+      // A refusal is an answer; no answer keeps the key
+      if (e is ApiException && !isResultUnknown(e)) _adjustmentKeys.remove(what);
       debugPrint('AdminMoneyHubRepository: createAdjustment failed: $e');
       rethrow;
     }

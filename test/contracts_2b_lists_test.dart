@@ -11,6 +11,7 @@ import 'package:fixkaro_app/features/admin/presentation/admin_bookings_center_vi
 import 'package:fixkaro_app/features/admin/presentation/admin_financial_settlement_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_money_hub_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_operations_queue_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_refund_policy_view.dart';
 import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
 import 'package:fixkaro_app/features/booking/data/youpi_payment_repository.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
@@ -291,6 +292,149 @@ void main() {
     // BigInt columns reach the app as strings or numbers
     await moneyTab(tester, [{'id': 'pay-1', 'status': 'CAPTURED', 'amountPaise': '100050'}], () async {
       expect(find.text('Total Paid: Rs 1000.50'), findsOneWidget);
+    });
+  });
+
+  Future<void> adjust(WidgetTester tester) async {
+    await tapOn(tester, find.text('New Adjustment'));
+    await tester.enterText(find.widgetWithText(TextField, 'Booking ID *'), 'bk-1');
+    await tester.enterText(find.widgetWithText(TextField, 'Adjustment Amount (₹) *'), '900');
+    await tester.enterText(find.widgetWithText(TextField, 'Mandatory Audit Reason *'), 'delay');
+    await tapOn(tester, find.text('Authorize Adjustment'));
+  }
+
+  for (final status in [500, 408]) {
+    testWidgets('a $status on a financial adjustment is "unknown", not "rejected"', (tester) async {
+      await server((req) => req.method == 'POST' ? refused(status, 'INTERNAL_ERROR') : null, () async {
+        await show(tester, const AdminRefundPolicyView());
+        await adjust(tester);
+        expect(find.textContaining('Result unknown'), findsOneWidget);
+        expect(find.textContaining('Adjustment rejected'), findsNothing);
+      });
+    });
+  }
+
+  testWidgets('the adjustment log shows each status once and never calls an unfinished one authorized', (tester) async {
+    const routed = {'id': 'APR-ADJ-1', 'bookingId': 'bk-routed', 'type': 'PARTIAL_REFUND', 'amountPaise': 900000, 'status': 'PENDING_APPROVAL', 'authorizedAdminId': 'a1'};
+    // Newest first, as the server sends them
+    await server((req) {
+      if (!req.url.path.endsWith('/financial-adjustments')) return null;
+      return ok([
+        routed,
+        {...routed, 'amountRupees': 9000},
+        {'id': 'rf-2', 'bookingId': 'bk-failed', 'type': 'FULL_REFUND', 'amountPaise': 100, 'status': 'FAILED', 'authorizedAdminId': 'a1'},
+        {'id': 'rf-2', 'bookingId': 'bk-failed', 'type': 'FULL_REFUND', 'amountPaise': 100, 'status': 'PENDING', 'authorizedAdminId': 'a1'},
+        {'id': 'rf-3', 'bookingId': 'bk-open', 'type': 'FULL_REFUND', 'amountPaise': 200, 'status': 'PENDING', 'authorizedAdminId': 'a1'},
+        {'id': 'cr-4', 'bookingId': 'bk-done', 'type': 'CUSTOMER_CREDIT', 'amountPaise': 300, 'authorizedAdminId': 'a1'},
+      ]);
+    }, () async {
+      await show(tester, const AdminRefundPolicyView());
+      expect(find.textContaining('Booking: #bk-routed'), findsOneWidget);
+      expect(find.textContaining('Booking: #bk-failed'), findsOneWidget);
+      expect(find.text('AWAITING APPROVAL'), findsOneWidget);
+      expect(find.text('FAILED'), findsOneWidget);
+      expect(find.text('NOT CONFIRMED'), findsOneWidget);
+      expect(find.textContaining('Authorized: a1'), findsOneWidget);
+      expect(find.textContaining('Requested by: a1'), findsNWidgets(3));
+    });
+  });
+
+  testWidgets('a bonus with a lost reply is "unknown" and keeps its key until the server answers', (tester) async {
+    final keys = <String>[];
+    var answer = refused(500, 'INTERNAL_ERROR');
+    await server((req) {
+      if (req.url.path.endsWith('/admin/workers')) return ok([{'id': 'wp-9', 'fullName': 'Asha Verma'}]);
+      if (req.method != 'POST') return null;
+      keys.add(jsonDecode(req.body)['idempotencyKey'] as String);
+      return answer;
+    }, () async {
+      await hub(tester, 5);
+      Future<void> bonus() async {
+        await tapOn(tester, find.text('Add Adjustment'));
+        await tapOn(tester, find.byKey(const Key('adjustment_worker')));
+        await tapOn(tester, find.textContaining('Asha Verma').last);
+        await tester.enterText(find.widgetWithText(TextField, 'Amount (Rs)'), '250');
+        await tester.enterText(find.widgetWithText(TextField, 'Reason & Justification'), 'great rating');
+        await tapOn(tester, find.text('Create & Post to Ledger'));
+      }
+
+      await bonus();
+      expect(find.textContaining('Result unknown, check the list'), findsOneWidget);
+      expect(find.textContaining('Not saved'), findsNothing);
+      answer = ok({'id': 'adj_1'});
+      await bonus();
+      await bonus();
+    });
+    expect(keys[1], keys[0]);
+    expect(keys[2], isNot(keys[0]));
+  });
+
+  Future<void> creditNote(WidgetTester tester, String amount) async {
+    await hub(tester, 10);
+    await tapOn(tester, find.byTooltip('Issue Credit Note'));
+    await tester.enterText(find.byKey(const Key('credit_note_amount')), amount);
+    await tester.enterText(find.byKey(const Key('credit_note_reason')), 'overcharged');
+    await tapOn(tester, find.text('Issue Credit Note'));
+  }
+
+  const invoice = {'id': 'inv-1', 'invoiceNumber': 'INV-1', 'totalAmountPaise': 118000, 'taxableAmountPaise': 100000};
+
+  testWidgets('a credit note with a lost reply is "unknown", not "Not issued"', (tester) async {
+    await server((req) {
+      if (req.url.path.endsWith('/credit-note')) return refused(500, 'INTERNAL_ERROR');
+      return req.url.path.endsWith('/money-hub/invoices') ? ok([invoice]) : null;
+    }, () async {
+      await creditNote(tester, '200');
+      expect(find.textContaining('Result unknown, check the list'), findsOneWidget);
+      expect(find.textContaining('Not issued'), findsNothing);
+    });
+  });
+
+  testWidgets('a credit note above the invoice total is not sent', (tester) async {
+    var posts = 0;
+    await server((req) {
+      if (req.method == 'POST') posts++;
+      return req.url.path.endsWith('/money-hub/invoices') ? ok([invoice]) : null;
+    }, () async {
+      await creditNote(tester, '1180.01');
+      expect(find.textContaining('more than the invoice total of Rs 1180.00'), findsOneWidget);
+    });
+    expect(posts, 0);
+  });
+
+  test('a payout key is dropped once the history shows that payout', () async {
+    final keys = <String>[];
+    final history = <Object>[{'id': 'old', 'amountPaise': 65000, 'status': 'PAID'}];
+    await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'token-for-test');
+    final repo = WorkerRepository.forTesting(WorkerApiClient(httpClient: MockClient((req) async {
+      if (req.url.path.endsWith('/payouts/request')) {
+        keys.add(jsonDecode(req.body)['idempotencyKey'] as String);
+        return refused(500, 'INTERNAL_ERROR');
+      }
+      return ok(history);
+    })));
+    repo.isLoggedInNotifier.value = true;
+
+    await repo.fetchPayouts();
+    await repo.requestPayout(amountInRupees: 650);
+    await repo.fetchPayouts(); // only the old one: still unconfirmed
+    await repo.requestPayout(amountInRupees: 650);
+    history.add({'id': 'new', 'amountPaise': 65000, 'status': 'REQUESTED'});
+    await repo.fetchPayouts();
+    await Future<void>.delayed(const Duration(milliseconds: 2));
+    await repo.requestPayout(amountInRupees: 650);
+
+    expect(keys[1], keys[0]);
+    expect(keys[2], isNot(keys[0]));
+  });
+
+  testWidgets('cancel preview refunds nothing when "No Refund" is chosen', (tester) async {
+    await moneyTab(tester, [{'id': 'pay-1', 'status': 'CAPTURED', 'amountPaise': 100050}], () async {
+      await tapOn(tester, find.text('Refund / Cancel'));
+      expect(find.textContaining('Refund Rs 1000.50'), findsOneWidget);
+      await tapOn(tester, find.text('Original Payment Method'));
+      await tapOn(tester, find.text('No Refund').last);
+      expect(find.textContaining('Refund Rs 0'), findsOneWidget);
     });
   });
 

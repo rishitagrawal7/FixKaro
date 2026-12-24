@@ -239,7 +239,16 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
       if (!mounted) return;
 
       final pending = res?['pendingApproval'] == true;
-      if (pending || res?['refundPendingReconcile'] == true) {
+      if (res?['resultUnknown'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Result unknown: the server did not answer. Check Refunds and the adjustment log before trying again.'),
+            backgroundColor: FixKaroDesignSystem.warningAmber,
+            duration: Duration(seconds: 10),
+          ),
+        );
+        _loadAll();
+      } else if (pending || res?['refundPendingReconcile'] == true) {
         // Not recorded (awaiting approval) or not confirmed by the gateway: the server's words, never "done"
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -357,6 +366,15 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
                                   final ledger = a['ledgerEntryId']?.toString() ?? '';
                                   final created = a['createdAt']?.toString().split('T').first ?? '';
 
+                                  // Refund rows carry a status; credits and earnings are written only once done
+                                  final status = a['status']?.toString();
+                                  final notDone = switch (status) {
+                                    null || 'PROCESSED' => null,
+                                    'PENDING_APPROVAL' => 'AWAITING APPROVAL',
+                                    'PENDING' => 'NOT CONFIRMED',
+                                    _ => status,
+                                  };
+
                                   Color typeColor = const Color(0xFF38BDF8);
                                   if (type.contains('REFUND')) typeColor = FixKaroDesignSystem.errorRose;
                                   if (type.contains('CREDIT')) typeColor = FixKaroDesignSystem.successGreen;
@@ -389,6 +407,10 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
                                                   ),
                                                   const SizedBox(width: 8),
                                                   FixKaroStatusBadge(label: type, color: typeColor),
+                                                  if (notDone != null) ...[
+                                                    const SizedBox(width: 8),
+                                                    FixKaroStatusBadge(label: notDone, color: status == 'FAILED' ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.warningAmber),
+                                                  ],
                                                 ],
                                               ),
                                               const SizedBox(height: 4),
@@ -398,7 +420,7 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                'Adj: #$id • Booking: #$bookingId • Authorized: $adminId • Ledger: $ledger • Date: $created',
+                                                'Adj: #$id • Booking: #$bookingId • ${notDone == null ? 'Authorized' : 'Requested by'}: $adminId • Ledger: $ledger • Date: $created',
                                                 style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                                               ),
                                             ],

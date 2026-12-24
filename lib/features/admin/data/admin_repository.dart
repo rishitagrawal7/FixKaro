@@ -8770,7 +8770,13 @@ class AdminRepository {
       // ApiClient hands back the list itself, so a Map check here showed the log as always empty
       final rows = apiData(res);
       if (rows is List) {
-        return rows.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        // The log is an audit trail: one adjustment can have several rows (routed: two alike; refund:
+        // PENDING then its outcome). Newest comes first, so the first row per id is its current state.
+        final seen = <String>{};
+        return rows
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .where((r) => r['id'] == null || seen.add('${r['id']}'))
+            .toList();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchFinancialAdjustments failed: $e');
@@ -8805,6 +8811,7 @@ class AdminRepository {
       debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
       // The money may already have left: this is not a rejection, so say what the server says
       if (e.code == 'REFUND_PENDING_RECONCILE') return {'refundPendingReconcile': true, 'message': e.message};
+      if (isResultUnknown(e)) return {'resultUnknown': true};
     } catch (e) {
       debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
     }
