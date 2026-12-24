@@ -53,6 +53,10 @@ if [ "${deploy_mode}" = pilot ]; then
   for k in SMS_API_KEY SMS_TEMPLATE_ID SMS_SENDER_ID SMS_DLT_ENTITY_ID SMS_DLT_TEMPLATE_ID; do
     check "pilot: ${k} is set" '[ -n "$(get '"${k}"')" ] && [[ "$(get '"${k}"')" != *CHANGE_ME* ]]'
   done
+  # Without these, push (job alerts) is off
+  for k in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL FIREBASE_PRIVATE_KEY FIREBASE_STORAGE_BUCKET; do
+    check "pilot: ${k} is set (push notifications)" '[ -n "$(get '"${k}"')" ] && [[ "$(get '"${k}"')" != *CHANGE_ME* ]]'
+  done
 elif [ "${deploy_mode}" = staging ]; then
   pass "staging mode: SMS_ADAPTER=${adapter:-gateway} (no real SMS; not for real users)"
 else

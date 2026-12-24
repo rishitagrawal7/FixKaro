@@ -7,7 +7,7 @@
 set -uo pipefail
 # shellcheck source=scripts/tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-GROUPS_WANTED="${*:-smoke image local env deploy monitor bootstrap gonogo build ops evidence workflow cloud}"
+GROUPS_WANTED="${*:-smoke image local env deploy monitor bootstrap gonogo gates build ops evidence workflow cloud}"
 
 # ---------------------------------------------------------------------------------------------------------------
 if want smoke; then
@@ -78,6 +78,56 @@ if want local; then
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
+if want gates; then
+  GT="${T}/gates"; mkdir -p "${GT}"
+  GS="$(win "${ROOT}/scripts/release/launch_gates.ps1")"
+  gate() {  # gate BREAK [extra args] : the gate script against a fake API broken in that one way
+    local p; p=$(freeport); : > "${GT}/req.log"
+    serve "${ROOT}/scripts/tests/fake_gates.mjs" --port ${p} --break "$1" --log "${GT}/req.log"
+    shift
+    run env FIXKARO_ADMIN_TOKEN="${TOKEN-faketoken123}" powershell -NoProfile -ExecutionPolicy Bypass -File "${GS}" \
+      -ApiBaseUrl http://127.0.0.1:${p} -AdminUrl https://admin.fixkaro-sim.in -ServerEnvPassed "$@"
+  }
+  gate none; expect 'gates: a healthy fake passes and lists the manual gates (control)' 0 --has 'every automatic check passed' --has 'MANUAL      Account deletion: BLOCKS THE PILOT' --not 'faketoken123'
+  if grep -qvE '^(GET|OPTIONS) ' "${GT}/req.log" || ! grep -q 'page=2' "${GT}/req.log"; then bad 'gates: only GET/OPTIONS, and every staff page is read'; else ok 'gates: only GET/OPTIONS, and every staff page is read'; fi
+  gate force; expect 'gates: forceUpdate without a store link fails' 1 --has 'without an https storeUrl'
+  gate httplink; expect 'gates: forceUpdate with an http link fails' 1 --has 'without an https storeUrl'
+  gate goodlink; expect 'gates: forceUpdate with an https link passes' 0 --has 'has an https store link'
+  gate noconfig; expect 'gates: an unreadable app config fails' 1 --has 'could not be read'
+  gate truecaller; expect 'gates: Truecaller on before the phone test fails' 1 --has 'on before the phone test'
+  gate truecaller -TruecallerPhoneTested; expect 'gates: Truecaller on after the phone test passes' 0 --has 'you passed -TruecallerPhoneTested'
+  gate noflag; expect 'gates: a missing Truecaller flag fails' 1 --has 'not in the server flag list'
+  gate origin; expect 'gates: CORS with another origin fails' 1 --has 'does not allow the origin'
+  gate headers; expect 'gates: CORS without the admin headers fails' 1 --has 'preflight refuses' --has 'x-step-up-proof'
+  gate totp; expect 'gates: admin without an authenticator fails' 1 --has 'has not enrolled'
+  gate redirect; expect 'gates: a redirected admin call is not followed and fails' 1 --has 'FAIL        Admin authenticator'
+  if grep -q '/elsewhere' "${GT}/req.log"; then bad 'gates: the redirect was followed'; else ok 'gates: the redirect was not followed'; fi
+  gate staff; expect 'gates: an active OPS account on page 2 fails' 1 --has '1 active STAFF/OPS'
+  gate customrole; expect 'gates: an active custom-role account fails' 1 --has '1 active STAFF/OPS or custom-role'
+  gate staff -ExpectMode staging; expect 'gates: staff and FCM are not required in staging' 0 --has 'N/A         FCM keys' --not 'STAFF/OPS'
+  gate empty; expect 'gates: an empty staff list fails' 1 --has 'came back empty'
+  gate nopages; expect 'gates: a staff list without a page count fails' 1 --has 'cannot be read in full'
+  TOKEN=''; gate none; expect 'gates: without an admin token the admin gates are NOT CHECKED' 2 --has 'NOT CHECKED Admin authenticator' --has 'NOT CHECKED No STAFF/OPS'
+  TOKEN=wrongtoken; gate none; expect 'gates: a refused token fails' 1 --has 'HTTP 401' --not 'wrongtoken'
+  unset TOKEN
+  p=$(freeport); : > "${GT}/req.log"; serve "${ROOT}/scripts/tests/fake_gates.mjs" --port ${p} --break none --log "${GT}/req.log"
+  run env FIXKARO_ADMIN_TOKEN=faketoken123 powershell -NoProfile -ExecutionPolicy Bypass -File "${GS}" -ApiBaseUrl http://127.0.0.1:${p}
+  expect 'gates: no admin URL and no server check are NOT CHECKED' 2 --has 'NOT CHECKED Admin web CORS' --has 'NOT CHECKED FCM keys'
+  run ps "${GS}" -ApiBaseUrl http://staging-api.fixkaro-sim.in -NoAdminSite -ServerEnvPassed
+  expect 'gates: a plain http host is refused' 1 --has 'must be https://host'
+  # The repo check reads a copy: with the guard line gone it must fail
+  R="${GT}/repo/lib/features/admin/presentation"; mkdir -p "${R}"
+  V='admin_approval_engine_view.dart'
+  sed 's/^\( *\)if (req.isEmpty || approvalAmountProblem(req) != null) return;/\1\/\/ &/' "${ROOT}/lib/features/admin/presentation/${V}" > "${R}/${V}"
+  gate none -RepoRoot "$(win "${GT}/repo")"; expect 'gates: a commented-out approval guard fails' 1 --has 'no longer blocks Approve'
+  missing=''
+  while IFS= read -r g; do grep -qF "| ${g} |" "${ROOT}/docs/pilot-ops/LAUNCH_GATES.md" || missing="${missing} [${g}]"; done \
+    < <(sed -n "/^foreach (\$m in @(/,/)) {/p" "${ROOT}/scripts/release/launch_gates.ps1" | grep -oE "'[^']+'" | tr -d "'*")
+  rows=$(grep -cE '^\| [0-9]+ \|' "${ROOT}/docs/pilot-ops/LAUNCH_GATES.md")
+  if [ -z "${missing}" ] && [ "${rows}" = 22 ]; then ok 'gates: the doc lists all 22 gates, every manual one included'; else bad "gates: LAUNCH_GATES.md is out of step (rows=${rows}; missing:${missing})"; fi
+fi
+
+# ---------------------------------------------------------------------------------------------------------------
 if want env; then
   E="${T}/env"; mkdir -p "${E}/st" "${E}/home/.fixkaro-deploy"
   cp "${ROOT}/deploy/staging/server_env_check.sh" "${E}/st/"
@@ -100,6 +150,18 @@ if want env; then
     run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
     expect "server_env_check: refuses '${extra//$'\r'/ (CRLF)}'" 1 --not 'SERVER ENV OK'
   done
+  echo pilot > "${E}/home/.fixkaro-deploy/mode"
+  { cat "${E}/good.env"; echo 'SMS_ADAPTER=msg91'; for k in SMS_API_KEY SMS_TEMPLATE_ID SMS_SENDER_ID SMS_DLT_ENTITY_ID SMS_DLT_TEMPLATE_ID; do echo "${k}=fake"; done; } > "${E}/pilot.env"
+  fcm='FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL FIREBASE_PRIVATE_KEY FIREBASE_STORAGE_BUCKET'
+  { cat "${E}/pilot.env"; for k in ${fcm}; do echo "${k}=fake"; done; } > "${E}/st/staging.env"
+  run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
+  expect 'server_env_check: pilot env with push keys passes (control)' 0 --has 'SERVER ENV OK'
+  for miss in ${fcm}; do
+    { cat "${E}/pilot.env"; for k in ${fcm}; do [ "${k}" = "${miss}" ] || echo "${k}=fake"; done; } > "${E}/st/staging.env"
+    run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
+    expect "server_env_check: pilot without ${miss} is refused" 1 --has "FAIL  pilot: ${miss}" --not 'SERVER ENV OK'
+  done
+  echo staging > "${E}/home/.fixkaro-deploy/mode"
   cp "${E}/good.env" "${E}/st/staging.env"; echo 'STAGING_DOMAIN=fixkaro-sim.in' >> "${E}/st/staging.env"
   nonce="$(printf 'a%.0s' $(seq 32))"
   shim "${E}/bin/docker" 'case "$*" in compose*) echo cid;; *Created*) echo "${CREATED}";; *Running*) echo "${RUNNING:-true}";; *.Image*) echo "${IMG:-sha256:run}";; *StartedAt*) echo 2099-01-01T00:00:00Z;; esac'
@@ -343,6 +405,7 @@ if want gonogo; then
   stub() { printf 'param([Parameter(ValueFromRemainingArguments=$true)]$rest)\n%s\n' "$2" > "$1"; }
   gn() { run ps "$(win "${N}/scripts/release/go_nogo.ps1")" -ApiBaseUrl "$1" -WebUrl "$1" -AdminUrl "$1" -ServerRestoreTested "$(date +%F)" -ServerEnvChecked -CheckTimeoutSeconds "$2"; }
   stub "${N}/scripts/staging/smoke.ps1" 'exit 0'
+  stub "${N}/scripts/release/launch_gates.ps1" 'exit 0'
   stub "${N}/scripts/release/preflight_release.ps1" 'exit 2'
   gn https://staging-api.fixkaro-sim.in 60; expect 'go_nogo: preflight with skipped checks is NO-GO' 1 --has 'NO-GO' --not 'GO (READ-ONLY)'
   stub "${N}/scripts/release/preflight_release.ps1" 'exit 0'
@@ -358,6 +421,19 @@ if want gonogo; then
   expect 'go_nogo: a staging GO exits 2, not 0' 2 --has 'NOT for real users'
   run ps "$(win "${N}/scripts/release/go_nogo.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -WebUrl https://staging.fixkaro-sim.in -ServerRestoreTested "$(date +%F)"
   expect 'go_nogo: admin site not given is NO-GO' 1 --has 'missing -AdminUrl' --has 'NO-GO'
+
+  G="${N}/scripts/release/launch_gates.ps1"
+  for c in 1 2; do
+    stub "${G}" "exit ${c}"; gn https://staging-api.fixkaro-sim.in 60
+    expect "go_nogo: launch gates exit ${c} is NO-GO" 1 --has 'launch gates' --has 'NO-GO' --not 'GO (READ-ONLY)'
+  done
+  stub "${G}" 'Write-Host "gates saw token=[$env:FIXKARO_ADMIN_TOKEN] proof=$($rest -contains "-ServerEnvPassed")"; exit 0'
+  stub "${N}/scripts/staging/smoke.ps1" 'Write-Host "smoke saw token=[$env:FIXKARO_ADMIN_TOKEN]"; exit 0'
+  FIXKARO_ADMIN_TOKEN=faketoken123 gn https://staging-api.fixkaro-sim.in 60
+  expect 'go_nogo: the admin token reaches only the gate check' 0 --has 'gates saw token=[faketoken123]' --has 'smoke saw token=[]' --has 'proof=True'
+  stub "${N}/scripts/release/preflight_release.ps1" 'exit 2'; gn https://staging-api.fixkaro-sim.in 60
+  expect 'go_nogo: a failed preflight does not vouch for the server env' 1 --has 'proof=False'
+  stub "${N}/scripts/release/preflight_release.ps1" 'exit 0'
 
   run ps "$(win "${ROOT}/scripts/release/preflight_release.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -SkipNetwork
   if [ "${RC}" != 0 ] && grep -qF 'SKIP  server settings and secrets' "${T}/out" && ! grep -qF 'READY. Build with' "${T}/out"; then ok 'preflight: server settings not checked is never READY'; else bad 'preflight: unchecked server settings accepted'; fi
