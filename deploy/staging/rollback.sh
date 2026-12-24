@@ -97,6 +97,7 @@ if [ "${MODE}" = image ]; then
     timeout 120 "${COMPOSE[@]}" up -d --no-build --no-deps --force-recreate caddy || warn "Caddy recreate failed"
   fi
   if wait_backend_healthy 300; then
+    record_running "${TARGET}"
     echo "ROLLED BACK to ${TARGET:0:12}: backend healthy. Undo with: bash ${STAGING}/rollback.sh --to ${CURRENT:0:12}"
     [ -n "${DOMAIN}" ] && echo "Check: bash ${APP_DIR}/scripts/staging/smoke.sh --domain ${DOMAIN}"
     exit 0

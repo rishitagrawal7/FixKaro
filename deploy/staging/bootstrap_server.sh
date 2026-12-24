@@ -233,7 +233,7 @@ if [ ! -f staging.env ]; then
   cp staging.env.example staging.env
   ok "staging.env created from staging.env.example"
 fi
-chmod 600 staging.env
+[ "$(stat -c %a staging.env)" = 600 ] || chmod 600 staging.env
 
 OLD_DOMAIN="$(get_env STAGING_DOMAIN)"
 NEWVAL="${DOMAIN}"; set_env STAGING_DOMAIN
@@ -304,7 +304,7 @@ else
   ok "pilot payment decision: ${PAYMENT} (recorded in ${STATE_DIR}/payment_mode)"
 fi
 echo "${MODE}" > "${STATE_DIR}/mode"
-chmod 600 staging.env
+[ "$(stat -c %a staging.env)" = 600 ] || chmod 600 staging.env
 ok "staging.env is mode $(stat -c %a staging.env), owner $(stat -c %U staging.env)"
 
 # DATA_ENCRYPTION_KEY offline copy: confirmed once per key (D-08). Only a short fingerprint is stored, never the key.
@@ -415,6 +415,9 @@ done
 DOCKER_RUN "${COMPOSE[@]}" exec -T backend wget -q -O - http://localhost:3000/health | grep -q '"status":"ok"' || die "/health is not ok"
 DOCKER_RUN "${COMPOSE[@]}" exec -T backend wget -q -O - http://localhost:3000/ready | grep -q '"database":"connected"' || die "/ready does not report the database connected"
 ok "backend healthy: /health ok, /ready database connected"
+# For server_env_check.sh --proof: this commit is what the running image was just built from
+printf 'COMMIT=%s\nIMAGE=%s\n' "$(git -C "${APP_DIR}" rev-parse HEAD)" \
+  "$(DOCKER_RUN docker inspect -f '{{.Image}}' "$(DOCKER_RUN "${COMPOSE[@]}" ps -q backend)")" > "${STATE_DIR}/running.env"
 [ -f web/customer/index.html ] || warn "web/customer is empty: build it on the laptop (scripts\\release\\build_all.ps1) and upload as in docs/STAGING_RUNBOOK.md"
 [ -f web/admin/index.html ] || warn "web/admin is empty: same as above"
 

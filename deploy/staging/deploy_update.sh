@@ -96,6 +96,7 @@ if [ "${NEW_COMMIT}" = "${PREV_COMMIT}" ]; then
   # run recorded this commit as deployed, its image is the one running, and it is healthy and ready now.
   if [ "$(rec NEW_COMMIT)" = "${NEW_COMMIT}" ] && [ "${LAST_RESULT}" = deployed ] && [ "$(rec DEPLOYED_IMAGE)" = "${PREV_IMAGE}" ] \
      && [ "$(container_health backend)" = healthy ] && ready_ok; then
+    record_running "${NEW_COMMIT}"   # also gives a server deployed before this record existed its proof
     AGAIN_RC=0; timeout 600 bash "${APP_DIR}/scripts/staging/smoke.sh" --domain "${DOMAIN}" > "${STATE_DIR}/smoke-after.txt" 2>&1 || AGAIN_RC=$?
     if [ "${AGAIN_RC}" -ne 0 ] || [ -z "$(smoke_skipped "${STATE_DIR}/smoke-after.txt")" ]; then
       echo "ALREADY DEPLOYED ${NEW_COMMIT:0:12}, BUT SMOKE IS NOT PASSING (exit ${AGAIN_RC}): see ${STATE_DIR}/smoke-after.txt"
@@ -117,8 +118,18 @@ fi
 ROLLBACK_TAG="fixkaro-backend:rollback-${PREV_COMMIT:0:12}"
 docker tag "${PREV_IMAGE}" "${ROLLBACK_TAG}"
 docker tag "${PREV_IMAGE}" "fixkaro-backend:previous"
+# Redeploying the checked-out commit must not record itself as the way back (a bare rollback.sh would change nothing).
+# Only the record keeps the older one: an automatic rollback of THIS run still returns to what runs now.
+BACK_COMMIT="${PREV_COMMIT}"; BACK_IMAGE="${PREV_IMAGE}"
+if [ "${NEW_COMMIT}" = "${PREV_COMMIT}" ] && [ "$(rec NEW_COMMIT)" = "${NEW_COMMIT}" ] && [ -n "$(rec PREV_COMMIT)" ] \
+   && [ "$(rec PREV_COMMIT)" != "${NEW_COMMIT}" ] && docker image inspect "$(rec PREV_IMAGE)" >/dev/null 2>&1; then
+  BACK_COMMIT="$(rec PREV_COMMIT)"; BACK_IMAGE="$(rec PREV_IMAGE)"
+  ROLLBACK_TAG="fixkaro-backend:rollback-${BACK_COMMIT:0:12}"
+  docker tag "${BACK_IMAGE}" "${ROLLBACK_TAG}"
+  ok "keeping the recorded rollback point ${BACK_COMMIT:0:12}"
+fi
 {
-  echo "PREV_COMMIT=${PREV_COMMIT}"; echo "PREV_IMAGE=${PREV_IMAGE}"; echo "ROLLBACK_TAG=${ROLLBACK_TAG}"
+  echo "PREV_COMMIT=${BACK_COMMIT}"; echo "PREV_IMAGE=${BACK_IMAGE}"; echo "ROLLBACK_TAG=${ROLLBACK_TAG}"
   echo "NEW_COMMIT=${NEW_COMMIT}"; echo "STARTED=$(date -u +%FT%TZ)"
 } > "${STATE_DIR}/last_deploy.env"
 ok "rollback point saved: ${ROLLBACK_TAG} (${STATE_DIR}/last_deploy.env)"
@@ -175,7 +186,8 @@ do_rollback() {  # previous commit + image back, best effort for every step; 0 w
   restore_code || warn "could not check out ${PREV_COMMIT:0:12}"
   docker tag "${PREV_IMAGE}" "${IMAGE}" || warn "could not re-tag ${PREV_IMAGE:7:12}"
   start_services || warn "backend did not start cleanly on the previous image"
-  wait_backend_healthy 300
+  wait_backend_healthy 300 || return 1
+  record_running "${PREV_COMMIT}"
 }
 # From the checkout on, an unexpected failure must not leave the new version half in place
 on_unexpected() {
@@ -271,6 +283,7 @@ if [ -z "${FAILURE}" ]; then
     | cut -d'|' -f2 | xargs -r docker image rm >/dev/null 2>&1 || true
   docker image prune -f >/dev/null 2>&1 || true
   docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
+  record_running "${NEW_COMMIT}"
   ok "pruned old images and build cache (disk now $(df -P / | awk 'NR==2{print $5}') used)"
   if [ "${AFTER_RC}" -ne 0 ]; then
     # Nothing got WORSE, so no rollback; but a failing or incomplete smoke test is not a successful deploy

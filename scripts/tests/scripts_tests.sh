@@ -7,7 +7,7 @@
 set -uo pipefail
 # shellcheck source=scripts/tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-GROUPS_WANTED="${*:-syntax bootstrap backup offsite migrate rollback lightsail secrets killswitch release}"
+GROUPS_WANTED="${*:-syntax bootstrap backup offsite migrate rollback lightsail secrets killswitch release install}"
 
 # ---------------------------------------------------------------------------------------------------------------
 if want syntax; then
@@ -42,7 +42,8 @@ say() { :; }; ok() { echo "OK    $*"; }; warn() { echo "WARN  $*"; }; die() { ec
 interactive() { return 1; }
 ask() { die "need an answer for: $2"; }; ask_secret() { printf -v "$1" '%s' ''; }
 DOCKER_RUN() { [ -n "${VOLUME_EXISTS:-}" ]; }
-stat() { echo 600; }
+stat() { echo "${FAKE_MODE:-600}"; }
+chmod() { echo "chmod $*" >> "$PWD/chmod.log"; command chmod "$@"; }
 STAGING="$PWD"; STATE_DIR="$PWD/state"; mkdir -p "$STATE_DIR"; MODE=staging; PAYMENT=""; ASSUME_YES=true
 DEK_BACKED_UP="${DEK_FLAG:-true}"; DOMAIN=fixkaro-sim.in; EMAIL=ops@fixkaro-sim.in; NEWVAL=""
 . ./section.sh
@@ -53,9 +54,16 @@ EOF
   check 'bootstrap: the four secrets are generated' '[ "$(secrets | grep -cE "=.{24,}")" = 4 ]'
   check 'bootstrap: no generated secret is printed' '! grep -qF -f <(secrets | cut -d= -f2-) "${T}/out"'
   cp "${G}/staging.env" "${G}/first.env"; before="$(/usr/bin/stat -c %Y "${G}/staging.env")"; sleep 2
+  : > "${G}/chmod.log"
   bs X=1; expect 'bootstrap: second run keeps every secret' 0 --has 'JWT_SECRET already set: kept'
   check 'bootstrap: second run leaves staging.env byte-identical' 'cmp -s "${G}/first.env" "${G}/staging.env"'
   check 'bootstrap: unchanged values do not touch the file time (the live check depends on it)' '[ "$(/usr/bin/stat -c %Y "${G}/staging.env")" = "${before}" ]'
+  check 'bootstrap: no needless chmod on a re-run (it would void the live check)' '! grep -q " staging.env$" "${G}/chmod.log"'
+  : > "${G}/chmod.log"; bs FAKE_MODE=644
+  check 'bootstrap: a wrong mode is still put back to 600' 'grep -qx "chmod 600 staging.env" "${G}/chmod.log"'
+  sed -n '/^# For server_env_check.sh --proof/,/running.env"$/p' "${ROOT}/deploy/staging/bootstrap_server.sh" > "${G}/record.sh"
+  ( cd "${G}" && STATE_DIR="${G}" APP_DIR=x bash -c 'git() { echo abc123; }; DOCKER_RUN() { case "$*" in *inspect*) echo sha256:boot;; *) echo cid;; esac; }; COMPOSE=(dc); . ./record.sh' ) > "${T}/out" 2>&1
+  check 'bootstrap: records the commit and image it started' 'grep -qxF COMMIT=abc123 "${G}/running.env" && grep -qxF IMAGE=sha256:boot "${G}/running.env"'
   sed -i 's/^JWT_SECRET=.*/JWT_SECRET=my-own-secret-kept-as-is-0123456789/' "${G}/staging.env"
   bs X=1; check 'bootstrap: an operator value is never overwritten' 'grep -qx "JWT_SECRET=my-own-secret-kept-as-is-0123456789" "${G}/staging.env"'
   sed -i 's/^DATA_ENCRYPTION_KEY=.*/DATA_ENCRYPTION_KEY=/' "${G}/staging.env"
@@ -205,6 +213,7 @@ case "$1" in info) exit 0;; image) case "$2" in inspect) cat "$(tag "${@: -1}")"
   echo dirt >> "${A}/deploy/staging/Caddyfile"; rb --yes; expect 'rollback: a dirty checkout is refused' 1 --has 'local changes'
   git -C "${A}" checkout -q -- deploy/staging/Caddyfile
   rb --yes; check 'rollback: restores the previous commit and image (control)' '[ "${RC}" = 0 ] && head_is "${V1}" && image_is sha256:old'
+  check 'rollback: records what runs after it' 'grep -qxF "COMMIT=${V1}" "${R}/state/running.env" && grep -qxF IMAGE=sha256:old "${R}/state/running.env"'
   mkdir -p "${A}/deploy/staging/backups"; echo PGDMP > "${A}/deploy/staging/backups/d.dump"; : > "${R}/fake/calls.log"
   rb --restore-db backups/d.dump --yes; expect 'rollback: database restore needs the data-loss flag' 1 --has 'i-understand-data-loss'
   check 'rollback: ... and no database was touched' '! grep -qiE "CREATE DATABASE|RENAME TO|stop backend" "${R}/fake/calls.log"'
@@ -325,6 +334,35 @@ if want release; then
   mkdir -p "${T}/apks"; : > "${T}/apks/app-customer-release.apk"; : > "${T}/apks/app-worker-release.apk"
   build make_release_bundle.ps1 -ApkDir "$(win "${T}/apks")" -OutRoot "$(win "${T}/bundle")"
   check 'release bundle: APKs that are not signed with the upload key are refused' '[ "${RC}" != 0 ] && [ -z "$(ls "${T}/bundle" 2>/dev/null)" ]'
+fi
+
+# ---------------------------------------------------------------------------------------------------------------
+# install_monitoring.sh with every system folder moved into a temp dir and fake root / systemd
+if want install; then
+  M="${T}/im"; mkdir -p "${M}/bin" "${M}/repo/deploy/staging/monitoring" "${M}/root/etc/systemd/system" "${M}/root/etc/logrotate.d"
+  S="${M}/repo/deploy/staging"; : > "${S}/docker-compose.yml"
+  sed -e "s#/etc/#${M}/root/etc/#g" -e "s#/usr/local/lib/#${M}/root/lib/#g" -e "s#/var/lib/#${M}/root/var/#g" \
+    "${ROOT}/deploy/staging/monitoring/install_monitoring.sh" > "${S}/monitoring/install_monitoring.sh"
+  cp "${ROOT}/deploy/staging/monitoring/alert.env.example" "${S}/monitoring/"
+  printf '#!/usr/bin/env bash\necho "monitor $*" >> "%s/calls.log"\n[ "$1" != --self-test ] || [ ! -f "%s/selftest_fails" ]\n' "${M}" "${M}" > "${S}/monitoring/monitor.sh"
+  shim "${M}/bin/id" 'echo "${FAKE_UID:-0}"'
+  shim "${M}/bin/install" 'dir=false; a=(); while [ $# -gt 0 ]; do case "$1" in -d) dir=true; shift;; -m) m="$2"; shift 2;; -o|-g) shift 2;; *) a+=("$1"); shift;; esac; done
+if $dir; then mkdir -p "${a[@]}"; else cp "${a[0]}" "${a[1]}"; echo "install $m ${a[1]}" >> "${SIM}/calls.log"; fi'
+  for c in chown systemctl logrotate; do shim "${M}/bin/${c}" 'echo "'"${c}"' $*" >> "${SIM}/calls.log"'; done
+  im() { run env SIM="${M}" PATH="${M}/bin:${PATH}" "$@" bash "${S}/monitoring/install_monitoring.sh" --yes < /dev/null; }
+  ALERT="${M}/root/etc/fixkaro/alert.env"; U="${M}/root/etc/systemd/system"
+  im FAKE_UID=1000; expect 'install_monitoring: refused without root' 1 --has 'run with sudo'
+  check 'install_monitoring: ... and nothing was installed' '[ ! -e "${ALERT}" ] && [ ! -e "${U}/fixkaro-monitor.timer" ]'
+  : > "${M}/calls.log"; im X=1; expect 'install_monitoring: installs, and warns that no alert channel is set' 0 --has 'no alert channel configured' --not 'test alert sent'
+  check 'install_monitoring: alert.env is created root-only (600)' 'grep -q "^install 600 .*alert.env$" "${M}/calls.log"'
+  check 'install_monitoring: both timers are enabled' 'grep -q "systemctl enable --now fixkaro-monitor.timer fixkaro-alert-selftest.timer" "${M}/calls.log"'
+  check 'install_monitoring: the timer runs the installed copy, against this staging folder' 'grep -q "ExecStart=/bin/bash ${M}/root/lib/fixkaro-monitor/monitor.sh$" "${U}/fixkaro-monitor.service" && grep -qx "Environment=FIXKARO_STAGING=${S}" "${U}/fixkaro-monitor.service" && [ -f "${M}/root/lib/fixkaro-monitor/monitor.sh" ]'
+  echo 'TELEGRAM_BOT_TOKEN=zzTOKENzz' > "${ALERT}"
+  : > "${M}/calls.log"; im X=1; expect 'install_monitoring: a configured channel gets a test alert' 0 --has 'test alert sent' --not 'zzTOKENzz'
+  check 'install_monitoring: an existing alert.env is never overwritten' '[ "$(cat "${ALERT}")" = "TELEGRAM_BOT_TOKEN=zzTOKENzz" ]'
+  : > "${M}/selftest_fails"; im X=1; expect 'install_monitoring: a failed test alert is not reported as sent' 0 --has 'test alert failed' --not 'test alert sent'
+  run env SIM="${M}" PATH="${M}/bin:${PATH}" bash "${S}/monitoring/install_monitoring.sh" --staging-dir "${M}/nowhere"
+  expect 'install_monitoring: a folder that is not deploy/staging is refused' 1 --has 'not a deploy/staging folder'
 fi
 
 finish "script tests"

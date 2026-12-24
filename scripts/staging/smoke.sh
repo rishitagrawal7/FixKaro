@@ -97,11 +97,25 @@ else
   [ -z "$(header x-powered-by)" ] && pass "API hides X-Powered-By" || fail "API X-Powered-By" "present"
 fi
 
-# 4. CORS preflight from the web origin, and refusal for a stranger
-http OPTIONS "${API}/api/v1/config/flags" "Origin: ${WEB}" "Access-Control-Request-Method: GET" "Access-Control-Request-Headers: authorization,content-type"
-acao="$(header access-control-allow-origin)"
-case "${CODE}" in 2??) ;; *) fail "CORS preflight from ${WEB}" "answered ${CODE}";; esac
-if [ "${acao}" = "${WEB}" ]; then pass "CORS allows ${WEB}"; elif [ "${acao}" = "*" ]; then fail "CORS wildcard" "wildcard origin allowed"; else fail "CORS web origin" "web origin not allowed (Access-Control-Allow-Origin='${acao}')"; fi
+# 4. CORS preflight from each web origin with the headers the apps really send, and refusal for a stranger.
+# A preflight (OPTIONS) reads nothing and writes nothing, so it is safe against production.
+APP_HEADERS="authorization,content-type,x-device-id,x-device-label,x-step-up-proof"
+origin_of() { printf '%s' "$1" | sed -E 's#^([a-z]+://[^/]+).*#\1#'; }   # what a browser sends: no path
+cors_app() {  # cors_app LABEL ORIGIN
+  local label="$1" origin="$2" acao allowed h missing=""
+  http OPTIONS "${API}/api/v1/config/flags" "Origin: ${origin}" "Access-Control-Request-Method: GET" "Access-Control-Request-Headers: ${APP_HEADERS}"
+  acao="$(header access-control-allow-origin)"
+  case "${CODE}" in 2??) ;; *) fail "CORS preflight from ${origin}" "answered ${CODE}";; esac
+  if [ "${acao}" = "${origin}" ]; then pass "CORS allows ${origin}"
+  elif [ "${acao}" = "*" ]; then fail "CORS wildcard" "wildcard origin allowed"; return
+  else fail "CORS ${label} origin" "${label} origin not allowed (Access-Control-Allow-Origin='${acao}')"; return; fi
+  allowed=",$(header access-control-allow-headers | tr 'A-Z' 'a-z' | tr -d ' '),"
+  for h in ${APP_HEADERS//,/ }; do case "${allowed}" in *",${h},"*) ;; *) missing="${missing} ${h}";; esac; done
+  if [ -z "${missing}" ]; then pass "CORS allows the app headers from ${origin}"
+  else fail "CORS app headers from ${origin}" "the browser will block the ${label} app: not allowed:${missing}"; fi
+}
+cors_app web "$(origin_of "${WEB}")"
+[ -z "${ADMIN}" ] || cors_app admin "$(origin_of "${ADMIN}")"
 http OPTIONS "${API}/api/v1/config/flags" "Origin: https://evil.example" "Access-Control-Request-Method: GET"
 acao="$(header access-control-allow-origin)"
 case "${CODE}" in
