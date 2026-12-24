@@ -113,14 +113,11 @@ Without a server, try it against the stand-in: `node scripts/staging/selftest/fa
 
 **10. Your admin account.**
 1. Pick a mobile number that is **not** used in the customer or professional app.
-2. Create the super admin on it, then set a password:
+2. On the server, create the founder (it asks for the number, name, password and an authenticator code):
 ```bash
-docker compose --env-file staging.env exec backend npx tsx scripts/assign-super-admin.ts +91XXXXXXXXXX
-docker compose --env-file staging.env exec -it backend npm run admin:set-password
+docker compose --env-file staging.env exec -it backend npm run admin:first
 ```
-3. Sign in at `https://staging-admin.<your-domain>`.
-
-(To turn a number already used in an app into an admin, add `--convert` to the first command; it then stops working in that app.)
+3. Sign in at `https://staging-admin.<your-domain>` with the password and the authenticator code.
 
 **11. Service area.** Admin → *Zones / Pincodes* → add the Gwalior pincodes you will serve (for example `474001`).
 
