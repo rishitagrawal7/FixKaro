@@ -1,3 +1,4 @@
+import { adjustedTodayPaise, lockWorker } from '../services/daily-money-limit.service.js';
 import { bulkPriceDiffPaise } from '../services/bulk-price.service.js';
 import { getPilotHealthHandler, getCashReconciliationHandler } from '../controllers/pilot-health.controller.js';
 import { idempotent } from '../services/request-idempotency.service.js';
@@ -1547,6 +1548,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
           ? await prisma.paymentRefund?.findMany?.({ where: { paymentId, status: { in: ['PROCESSED', 'PENDING'] } } })
           : null;
         already = (earlier ?? []).reduce((sum: number, r: any) => sum + Number(r.amountPaise), 0);
+      } else if (payload.type !== 'CUSTOMER_CREDIT' && payload.workerId) {
+        already = Number(await adjustedTodayPaise(prisma, await lockWorker(prisma, String(payload.workerId)), 'BONUS'));
       }
       if (Number(payload.amountPaise || 0) + already > limit) {
         return reply.status(403).send({
@@ -1657,6 +1660,12 @@ export async function adminRoutes(fastify: FastifyInstance) {
               const booking = await tx.booking.findUnique({ where: { id: bookingId }, include: { assignedWorker: true } });
               // The ledger credits whoever is on the booking, so that must still be the worker the request names
               if (!booking?.assignedWorker || booking.workerId !== payload.workerId) throw new Error('WORKER_CHANGED');
+              if (!userIsSuperAdmin) {
+                const { getPlatformControls } = await import('../services/platform-control.service.js');
+                const { payoutAdjustmentLimitPaise } = await getPlatformControls(prisma);
+                const today = await adjustedTodayPaise(tx, await lockWorker(tx, booking.workerId), 'BONUS');
+                if (today + BigInt(amountPaise) > BigInt(payoutAdjustmentLimitPaise)) throw new Error('DAILY_LIMIT');
+              }
               await tx.workerAdjustment.create({
                 data: {
                   workerId: booking.workerId, workerName: booking.assignedWorker.fullName, type: 'CREDIT', amountPaise: BigInt(amountPaise),
@@ -4676,10 +4685,13 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
         return reply.status(409).send({ success: false, error: { code: 'TERMINAL_STATE', message: 'A completed booking cannot be cancelled. Refund it instead.' } });
       }
       const reopened = await wasReopened(prisma, bookingId);
-      await prisma.booking.update({
-        where: { id: bookingId },
+      const cancelled = await prisma.booking.updateMany({
+        where: { id: bookingId, status: booking.status },
         data: { status: 'CANCELLED', cancellationReason: reason }
       });
+      if (cancelled.count !== 1) {
+        return reply.status(409).send({ success: false, error: { code: 'BOOKING_CHANGED', message: 'This booking changed just now. Refresh and try again.' } });
+      }
       // UPI money cannot go back through a gateway, so the override must leave it on the refunds list
       if (!reopened) await oweUpiAfterOverride(prisma, bookingId, 0n, `Booking cancelled by override: ${reason}`, request.user?.userId ?? null);
       newState.status = 'CANCELLED';

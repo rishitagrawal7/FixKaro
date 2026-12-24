@@ -29,7 +29,11 @@ export async function adjustedTodayPaise(tx: any, worker: { profileId?: string; 
   let total = sum(await tx.workerAdjustment?.findMany?.({ where: { workerId: { in: worker.ids }, type, status: 'APPROVED', createdAt: { gte: since } }, select: { amountPaise: true } }) ?? []);
   if (type === 'BONUS' && worker.profileId) {
     total += sum(await tx.financialLedger?.findMany?.({
-      where: { accountType: 'WORKER_EARNING', entryType: 'CREDIT', createdAt: { gte: since }, description: { startsWith: 'Admin worker earning adjustment' }, booking: { workerId: worker.profileId } },
+      // Booking adjustments, made directly or through an approval
+      where: {
+        accountType: 'WORKER_EARNING', entryType: 'CREDIT', createdAt: { gte: since }, booking: { workerId: worker.profileId },
+        OR: ['Admin worker earning adjustment', 'Approved Financial Adjustment'].map((start) => ({ description: { startsWith: start } })),
+      },
       select: { amountPaise: true },
     }) ?? []);
   }

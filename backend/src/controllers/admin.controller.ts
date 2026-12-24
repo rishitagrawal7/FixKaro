@@ -1,3 +1,4 @@
+import { adminCancelDenial, wasReopened } from '../services/booking-admin-guard.service.js';
 import { adjustedTodayPaise, lockWorker } from '../services/daily-money-limit.service.js';
 import { changePayoutStatus } from '../services/payout-status.service.js';
 import { canEditPrice, priceNeedsFounder, requestServicePriceApproval, priceForbidden, priceFounderOnly, priceWaiting } from '../services/price-guard.service.js';
@@ -5528,8 +5529,14 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
     });
   }
 
+  const denial = await adminCancelDenial(prisma, booking, request.user, { refund: Boolean(refund) });
+  if (denial) {
+    return reply.status(denial.status).send({ success: false, error: { code: denial.code, message: denial.message, requestId: request.id } });
+  }
+  const mayRefund = Boolean(refund) && !(await wasReopened(prisma, booking.id));
+
   // A YouPI sandbox payment has no gateway to refund through; reserveRefunds flags it for a bank transfer
-  const capturedPayment = refund
+  const capturedPayment = mayRefund
     ? booking.payments.find((payment) => payment.status === 'CAPTURED' && !isYoupiPayment(payment))
     : undefined;
   // Extra work can add further payments, which are refunded too
@@ -5585,7 +5592,7 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
               }
             });
           }
-        } else if (refund) {
+        } else if (mayRefund) {
           // Only sandbox UPI was paid: flag it for a bank transfer (reserveRefunds does)
           otherRefunds = await reserveRefunds(tx, refundContext);
         }

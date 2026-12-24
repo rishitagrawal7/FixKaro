@@ -385,6 +385,35 @@ it.sequential('cancel with a refund over the founder limit is founder-only, on s
   expect(ok.statusCode, ok.body).toBe(200);                      // control
 });
 
+it.sequential('the other cancel routes hold the same rules', async () => {
+  const L = BigInt((await getPlatformControls(prisma)).refundApprovalLimitPaise);
+  const big = await booking(c, w1, 'ASSIGNED', L * 2n);
+  await captured(big.id, L * 2n);
+  const admin = await staff('ADMIN');
+  const staffUser = await staff('STAFF');
+  const older = await call('POST', `/api/v1/admin/bookings/${big.id}/cancel`, staffUser.token, { reason: 'over limit', refund: true });
+  expect(older.statusCode, older.body).toBe(403);
+  const asCustomer = await call('POST', `/api/v1/bookings/${big.id}/cancel`, admin.token, { reason: 'over limit' });
+  expect(asCustomer.statusCode, asCustomer.body).toBe(403);
+
+  const done = await booking(c, w1, 'COMPLETED', 1000n);
+  await captured(done.id, 1000n);
+  await call('POST', `/api/v1/admin/bookings-center/${done.id}/force-status`, admin.token, { targetStatus: 'ASSIGNED', reason: 'redo' });
+  expect((await call('POST', `/api/v1/bookings/${done.id}/cancel`, admin.token, { reason: 'x' })).statusCode).toBe(400);
+  expect((await call('POST', `/api/v1/admin/bookings/${done.id}/cancel`, staffUser.token, { reason: 'x', refund: true })).statusCode).toBe(409);
+  const closed = await call('POST', `/api/v1/admin/bookings/${done.id}/cancel`, admin.token, { reason: 'x', refund: true });
+  expect(closed.statusCode, closed.body).toBe(200);                 // control: cancelled, nothing refunded
+  expect(await prisma.paymentRefund.count({ where: { bookingId: { in: [big.id, done.id] } } })).toBe(0);
+});
+
+it('a worker suspended by verification cannot edit the block away', async () => {
+  const w = await worker(['plumbing-test']);
+  await prisma.workerProfile.update({ where: { userId: w.id }, data: { verificationStatus: 'SUSPENDED' } });
+  const res = await call('PATCH', '/api/v1/worker/profile', w.token, { selectedServices: ['electrical-test'] });
+  expect(res.statusCode).toBeGreaterThanOrEqual(401);
+  expect((await prisma.workerProfile.findUniqueOrThrow({ where: { userId: w.id } })).verificationStatus).toBe('SUSPENDED');
+});
+
 it('an admin may reopen a finished job with a reason; cancelling it then refunds nothing by itself', async () => {
   const admin = await staff('ADMIN');
   const b = await booking(c, w1, 'COMPLETED', 1000n);
@@ -423,6 +452,13 @@ it.sequential('the payout limit counts what the worker was already paid today', 
   expect((await pay(first.id, f.token)).statusCode).toBe(200);
   expect((await pay(second.id, f.token)).statusCode).toBe(403);
   expect((await pay(second.id, founder.token)).statusCode).toBe(200);      // control
+  // The worker-route handler counts the same day, also when two arrive together
+  const admin = await staff('ADMIN');
+  const half = L / 2n + 1n;
+  const other = await worker();
+  const pair = await Promise.all([1, 2].map(() => prisma.workerPayout.create({ data: { workerId: other.profileId, amountPaise: half, status: 'PROCESSING' } })));
+  const both = await Promise.all(pair.map((row) => call('PATCH', `/api/v1/worker/payouts/${row.id}/status`, admin.token, { status: 'PAID', providerReference: 'UTR777777' })));
+  expect(both.map((r) => r.statusCode).sort(), both.map((r) => r.body).join()).toEqual([200, 403]);
 });
 
 it('a blocked worker cannot onboard again; an admin has to approve them', async () => {

@@ -834,6 +834,10 @@ export async function updateWorkerProfileHandler(request: FastifyRequest, reply:
   if (parseResult.data.dateOfBirth) {
     dataToUpdate.dateOfBirth = new Date(parseResult.data.dateOfBirth);
   }
+  if (parseResult.data.selectedServices !== undefined
+    && (['SUSPENDED', 'BANNED'].includes(workerProfile.accountStatus) || workerProfile.verificationStatus === 'SUSPENDED')) {
+    return reply.status(403).send({ success: false, error: { code: 'ACCOUNT_BLOCKED', message: 'Your account is blocked. Please contact FixKaro Support.', requestId: request.id } });
+  }
   if (parseResult.data.gender !== undefined) dataToUpdate.gender = parseResult.data.gender;
   if (parseResult.data.address !== undefined) dataToUpdate.address = parseResult.data.address;
   if (parseResult.data.city !== undefined) dataToUpdate.city = parseResult.data.city;
@@ -3238,14 +3242,16 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
     if (String(providerReference || '').trim().length < 6) {
       return reply.status(400).send({ success: false, error: { code: 'UTR_REQUIRED', message: 'Enter the bank UTR to mark a payout paid.', requestId: request.id } });
     }
-    if (!(await isSuperAdmin(request.user!.userId, prisma))
-      && await paidTodayPaise(prisma, await lockMoneyWorker(prisma, foundWorkerId), payoutId) + BigInt(dbRec!.amountPaise) > await payoutLimitPaise(prisma)) {
-      return reply.status(403).send({ success: false, error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'With what was paid today this is over the founder limit. Only the founder can mark it paid.', requestId: request.id } });
-    }
   }
+  const limited = status === 'PAID' && !(await isSuperAdmin(request.user!.userId, prisma));
+  let overLimit = false;
 
   // The status and the money it releases are saved together, or not at all
   const claimed = await prisma.$transaction(async (tx: any) => {
+    if (limited && await paidTodayPaise(tx, await lockMoneyWorker(tx, foundWorkerId), payoutId) + BigInt(dbRec!.amountPaise) > await payoutLimitPaise(tx)) {
+      overLimit = true;
+      return false;
+    }
     // Only from the status just read: of two concurrent calls (or a batch taking it) one wins
     const changed = await tx.workerPayout.updateMany({
       where: { id: payoutId, status: currentStatus },
@@ -3259,6 +3265,9 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
     // Nothing else to write: the balance counts only PAID and waiting payouts, so this releases the money
     return true;
   });
+  if (overLimit) {
+    return reply.status(403).send({ success: false, error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'With what was paid today this is over the founder limit. Only the founder can mark it paid.', requestId: request.id } });
+  }
   if (!claimed) {
     return reply.status(409).send({
       success: false,

@@ -1257,15 +1257,15 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           affectedCount++;
         } else if (action === 'FORCE_STATUS' && targetStatus && targetStatus !== 'CANCELLED') {
           const next = targetStatus === 'IN_PROGRESS' ? 'WORK_IN_PROGRESS' : targetStatus;
-          if (current && forceStatusDenial(current.status, next, (req as any).user?.role)) continue;
+          if (!current || forceStatusDenial(current.status, next, (req as any).user?.role)) continue;
           if (current && ['COMPLETED', 'DISPUTED'].includes(current.status)) {
             await (prisma as any).auditLog.create({ data: { actorId: (req as any).user?.userId, action: REOPENED_ACTION, entityType: 'Booking', entityId: bId, oldState: { status: current.status }, newState: { status: next, reason } } });
           }
-          await prisma.booking.update({
-            where: { id: bId },
+          const moved = await prisma.booking.updateMany({
+            where: { id: bId, status: current.status },
             data: { status: next as any },
           });
-          affectedCount++;
+          affectedCount += moved.count;
         }
       } catch (dbError) { rethrowIfDatabaseError(dbError);
         // Only report bookings that really changed

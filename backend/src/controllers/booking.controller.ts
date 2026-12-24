@@ -27,7 +27,7 @@ import { notifyEligibleWorkers, reassignBookingToNextCandidate } from '../servic
 import { findArrival, reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
 import { evaluateCoupon, redeemCoupon, reverseCouponForBooking } from './coupon.controller.js';
 import { notifyAssignedWorker } from '../services/worker-notify.service.js';
-import { wasReopened } from '../services/booking-admin-guard.service.js';
+import { wasReopened, adminCancelDenial } from '../services/booking-admin-guard.service.js';
 import { completeReferralOnFirstBooking } from './referral.controller.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
@@ -1820,11 +1820,17 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     const worker = await db.workerProfile?.findUnique?.({ where: { id: current.workerId }, select: { userId: true } });
     return Boolean(worker && await findArrival(db, current.id, worker.userId));
   };
-  if (request.user!.role !== 'ADMIN' && await wasReopened(prisma, booking.id)) {
+  if (await wasReopened(prisma, booking.id)) {
     return reply.status(400).send({
       success: false,
       error: { code: 'CANCELLATION_NOT_ALLOWED', message: 'This job was already completed. Please contact FixKaro Support.', requestId: request.id }
     });
+  }
+  if (['ADMIN', 'SUPER_ADMIN'].includes(request.user!.role)) {
+    const denial = await adminCancelDenial(prisma, booking, request.user!, { refund: true });
+    if (denial) {
+      return reply.status(denial.status).send({ success: false, error: { code: denial.code, message: denial.message, requestId: request.id } });
+    }
   }
   if (await customerAfterArrival(prisma, booking)) {
     return reply.status(400).send({
