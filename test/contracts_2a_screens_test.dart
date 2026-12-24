@@ -143,7 +143,7 @@ void main() {
         await tester.tap(find.byKey(const Key('ask_customer_confirm_yes')));
         await tester.pumpAndSettle();
         expect(_bodyOf('PATCH', '/api/v1/bookings/job-9/progress'), {'progress': 'READY_FOR_COMPLETION'});
-        expect(find.text(tr('worker.task_details.customer_can_confirm_now')), findsOneWidget);
+        expect(tester.widget<Text>(find.byKey(const Key('ask_customer_result'))).data, tr('worker.task_details.customer_can_confirm_now'));
         await tester.pumpWidget(const SizedBox());
       }));
 

@@ -1960,6 +1960,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     final notesController = TextEditingController();
     final pinController = TextEditingController();
     String? pinError;
+    String? askResult;
     final List<XFile> pickedFiles = [];
     final List<String> uploadedUrls = [];
     bool isUploading = false;
@@ -2208,13 +2209,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                           if (yes != true) return;
                           final sent = await _repository.markReadyForCompletion(task.id);
                           if (!sheetCtx.mounted) return;
-                          ScaffoldMessenger.of(sheetCtx).showSnackBar(SnackBar(
-                            content: Text(tr(sent
-                                ? 'worker.task_details.customer_can_confirm_now'
-                                : 'worker.task_details.could_not_ask_customer')),
-                          ));
+                          // Inside the sheet: a snackbar would be hidden behind it
+                          setSheetState(() => askResult = tr(sent
+                              ? 'worker.task_details.customer_can_confirm_now'
+                              : 'worker.task_details.could_not_ask_customer'));
                         },
                 ),
+                if (askResult != null) ...[
+                  const SizedBox(height: 8),
+                  Text(askResult!, key: const Key('ask_customer_result'), style: const TextStyle(fontSize: 13)),
+                ],
                 const SizedBox(height: 16),
                 TextField(
                   key: const Key('completion_pin_field'),
