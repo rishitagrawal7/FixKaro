@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { buildApp } from '../src/app.js';
@@ -109,6 +109,7 @@ describe('Admin Polish Real-DB Verification (Today + Fake-Data Fixes + Money Pat
   });
 
   afterAll(async () => {
+    vi.useRealTimers();
     await prisma.financialLedger.deleteMany({ where: { id: { in: createdIds.ledgers } } }).catch(() => {});
     await prisma.cashSettlement.deleteMany({ where: { id: { in: createdIds.cashSets } } }).catch(() => {});
     await prisma.cashCollection.deleteMany({ where: { id: { in: createdIds.cashCols } } }).catch(() => {});
@@ -131,6 +132,11 @@ describe('Admin Polish Real-DB Verification (Today + Fake-Data Fixes + Money Pat
   });
 
   it('1(b). Today at a glance returns exact delta across all 9 metrics after real-DB seeding', async () => {
+    // A fixed clock, so the day cannot change between the two readings (only Date is faked)
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2030, 5, 15, 12, 0, 0));
+    adminToken = signJwt({ userId: adminUserId, role: 'ADMIN', name: 'Polish Admin', isSuperAdmin: false }, getEnv().JWT_SECRET, 3600);
+
     const before = await app.inject({ method: 'GET', url: '/api/v1/admin/today', headers: { authorization: `Bearer ${adminToken}` } });
     expect(before.statusCode).toBe(200);
     const bData = before.json().data;
@@ -237,6 +243,8 @@ describe('Admin Polish Real-DB Verification (Today + Fake-Data Fixes + Money Pat
     expect(aData.pendingKyc - bData.pendingKyc).toBe(1);
     expect(aData.ticketsBreachingSla - bData.ticketsBreachingSla).toBe(1);
     expect(aData.cashDuePaise - bData.cashDuePaise).toBeGreaterThanOrEqual(25000);
+    vi.useRealTimers();
+    adminToken = signJwt({ userId: adminUserId, role: 'ADMIN', name: 'Polish Admin', isSuperAdmin: false }, getEnv().JWT_SECRET, 3600);
   });
 
   it('2. Dashboard workerPayoutsPaise, Commission Simulator, Analytics & Worker Tax Docs use real DB rows', async () => {

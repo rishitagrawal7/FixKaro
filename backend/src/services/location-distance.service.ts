@@ -386,7 +386,9 @@ export async function getBookingWorkerLocationAndEta(
     const assigned = await prisma.workerProfile.findUnique({ where: { id: (booking as any).workerId } });
     assignedWorkerUserId = assigned?.userId ?? null;
   }
-  if (!assignedWorkerUserId && (prisma as any).auditLog) {
+  // A booking back in the queue is nobody's, whatever the old assignment records say
+  const reopened = !(booking as any).workerId && ['CONFIRMED', 'ASSIGNING_WORKER'].includes(booking.status);
+  if (!assignedWorkerUserId && !reopened && (prisma as any).auditLog) {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
         entityId: bookingId,
@@ -440,6 +442,8 @@ export async function getBookingWorkerLocationAndEta(
     });
 
     for (const log of relevantLogs) {
+      // Arrival and progress of a professional who no longer holds the job are not this visit's
+      if (log.action !== 'CUSTOMER_CONFIRMED_SERVICE' && (reopened || (log.actorId && assignedWorkerUserId && log.actorId !== assignedWorkerUserId))) continue;
       if (log.action === 'WORKER_ARRIVED') {
         const arrivedAt = log.createdAt.toISOString();
         const waitingMinutes = (log.newState as any)?.waitingPeriodMinutes ?? 15;

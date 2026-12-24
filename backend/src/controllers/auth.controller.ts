@@ -1,3 +1,4 @@
+import { maskPhone, underAgeError } from '../services/privacy.service.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient, UserRole } from '@prisma/client';
 import { z } from 'zod';
@@ -33,7 +34,8 @@ const requestOtpSchema = z.object({
       return z.NEVER;
     }
   }),
-  consentTimestamp: z.string().optional()
+  consentTimestamp: z.string().optional(),
+  ageConfirmed: z.boolean().optional()
 });
 
 const verifyOtpSchema = z.object({
@@ -192,7 +194,11 @@ export async function requestOtpHandler(request: FastifyRequest, reply: FastifyR
     });
   }
 
-  const { phone, consentTimestamp } = parseResult.data;
+  const { phone, consentTimestamp, ageConfirmed } = parseResult.data;
+  // Refused when the person says they are under age; REQUIRE_AGE_CONFIRMATION is turned on once the apps send it
+  if (ageConfirmed === false || (process.env.REQUIRE_AGE_CONFIRMATION === 'true' && ageConfirmed !== true)) {
+    return reply.status(400).send(underAgeError(request.id));
+  }
   const prisma = getPrisma();
   const env = getEnv();
 
@@ -292,7 +298,7 @@ export async function requestOtpHandler(request: FastifyRequest, reply: FastifyR
     });
   }
 
-  request.log.info({ phone, requestId: request.id }, 'OTP verification record generated');
+  request.log.info({ phone: maskPhone(phone), requestId: request.id }, 'OTP verification record generated');
 
   return reply.status(200).send({
     success: true,

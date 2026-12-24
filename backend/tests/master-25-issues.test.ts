@@ -50,6 +50,7 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
     },
     workerProfile: {
       findUnique: async ({ where }: any) => {
+        if (where.id === 'wp-arrived') return { id: 'wp-arrived', userId: 'worker-user-1' };
         if (where.userId === 'worker-user-1') {
           return { id: 'worker-prof-1', userId: 'worker-user-1', ratingAvg: 4.5 };
         }
@@ -94,7 +95,8 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
           return {
             id: where.id,
             bookingReference: 'BK-103',
-            status: 'WORKER_ARRIVED',
+            status: 'ASSIGNED',
+            workerId: 'wp-arrived',
             customerId: 'cust-prof-1',
             customer: { userId: 'cust-user-1' }
           };
@@ -131,6 +133,9 @@ describe('FixKaro Master 25 Production Issues Verification Suite', () => {
     },
     auditLog: {
       findFirst: async ({ where }: any) => {
+        if (where.entityId === '550e8400-e29b-41d4-a716-446655440012') {
+          return where.action === 'WORKER_ARRIVED' ? { actorId: 'worker-user-1', createdAt: new Date() } : null;
+        }
         if (where.entityId === 'bk-cust1-completed' || where.entityId === 'wc-1' || where.entityId === '550e8400-e29b-41d4-a716-446655440020' || where.entityId === '550e8400-e29b-41d4-a716-446655440010') {
           return { actorId: 'worker-user-1', newState: { workerUserId: 'worker-user-1' } };
         }

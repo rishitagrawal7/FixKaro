@@ -1,4 +1,4 @@
-# Founder decisions: one sheet (31)
+# Founder decisions: one sheet (36)
 
 2026-12-24. Reply like `D1=A, D2=B, D3=A...`. Likh kar badalna ho to: `D12=B: <aapka jawab>`.
 
@@ -62,6 +62,18 @@ D31 note: ek number customer aur partner dono nahi ho sakta, isliye partner app 
 | B5 | Privacy aur deletion ke live URL, legal text mein `[[FILL]]` | PUBLIC-LAUNCH |
 
 B5 ko PUBLIC-LAUNCH rakhne se D4 nahi badalta: users bulane se pehle legal review wala sawaal waisa hi khula hai.
+
+## Security ke 5 sawaal (`AUTHZ_TEST_SPECS.md`)
+
+Ye faisle likhne se code nahi badalta.
+
+| id | Sawaal | Safe default (A) | Kya ruka hai | Kaun badlega |
+|---|---|---|---|---|
+| D32 | Poori ho chuki, paise wali booking dobara kholna? | Sirf ADMIN, reason + audit ke saath; refund apne aap nahi | M1 fix aur uska test | A2 |
+| D33 | Founder limit se upar ka refund kaun kare? (Admin ka cancel-refund aaj limit check nahi karta: M1) | Aaj jaisa rule: limit ke upar sirf founder approve kare | M1 fix | A2 |
+| D34 | Payout "paid" mark karne ke liye bank UTR zaroori? | Haan | M2 fix | A2 |
+| D35 | Payout batches pilot mein chalayein? | Nahi; batch mat banayein (screen abhi band nahi hai) | M8 fix | Founder; A2 |
+| D36 | Dobara onboarding: (1) blocked worker kare, ya (2) VERIFIED worker naye skills jode (audit O4: aaj bina review jud jaate hain)? | Dono mein sirf admin approval se; approval tak block na hate aur naya skill live na ho | O4 fix | A2 |
 
 ## Source notes
 

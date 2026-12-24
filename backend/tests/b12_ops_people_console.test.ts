@@ -89,7 +89,7 @@ describe('Batch 12: Operations & People Console (Mock DB)', () => {
       customerId: 'u_cust_ok',
       customerProfileId: 'cp_ok',
       workerId: null,
-      status: 'CREATED',
+      status: 'CONFIRMED',
       paymentMode: 'COD',
       paymentStatus: 'PENDING',
       totalAmountPaise: BigInt(50000),
