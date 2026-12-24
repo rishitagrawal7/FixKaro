@@ -6,6 +6,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../../profile/data/notification_repository.dart';
 import '../data/booking_repository.dart';
 import '../data/cash_payment_recorder.dart';
@@ -68,6 +69,9 @@ class _ActiveBookingTrackingScreenState
   final ValueNotifier<int> _pollTick = ValueNotifier(0);
   String? _startJobOtp;
   String? _completionPin;
+  // A booking this phone does not have yet (opened from a notification): still reading, or could not read
+  bool _lookupDone = false;
+  bool _lookupFailed = false;
 
   @override
   void initState() {
@@ -165,7 +169,18 @@ class _ActiveBookingTrackingScreenState
           );
         }
       }
-    } catch (_) {}
+      _finishLookup(failed: rawRes == null);
+    } catch (_) {
+      _finishLookup(failed: true);
+    }
+  }
+
+  void _finishLookup({required bool failed}) {
+    if (!mounted || (_lookupDone && _lookupFailed == failed)) return;
+    setState(() {
+      _lookupDone = true;
+      _lookupFailed = failed;
+    });
   }
 
   BookingStatus? _lastNotifiedStatus;
@@ -232,10 +247,14 @@ class _ActiveBookingTrackingScreenState
         if (booking == null) {
           return Scaffold(
             appBar: AppBar(title: Text(tr('active_booking_tracking.track_booking'))),
-            body: FixKaroEmptyState(
-              title: tr('active_booking_tracking.booking_not_found'),
-              description: tr('active_booking_tracking.booking_not_found_desc'),
-            ),
+            body: !_lookupDone
+                ? const Center(child: CircularProgressIndicator())
+                : _lookupFailed
+                    ? LoadFailedView(onRetry: _pollTracking)
+                    : FixKaroEmptyState(
+                        title: tr('active_booking_tracking.booking_not_found'),
+                        description: tr('active_booking_tracking.booking_not_found_desc'),
+                      ),
           );
         }
 

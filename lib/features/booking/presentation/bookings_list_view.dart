@@ -127,20 +127,11 @@ class _BookingsListViewState extends State<BookingsListView> {
                 errStr.contains('403') ||
                 errStr.contains('UNAUTHORIZED') ||
                 errStr.contains('FORBIDDEN');
-            // Treat connection-refused / browser fetch failures as a silent
-            // empty state too. These occur when the backend is not running locally
-            // (dev mode) — there is no real session, so no bookings to show.
-            final isConnectionError = errStr.contains('Failed to fetch') ||
-                errStr.contains('Connection refused') ||
-                errStr.contains('SocketException') ||
-                errStr.contains('ClientException') ||
-                errStr.contains('XMLHttpRequest') ||
-                errStr.contains('NetworkException') ||
-                errStr.contains('ECONNREFUSED');
-            if (!isAuthError && !isConnectionError) {
+            // Offline is a failed load like any other, never "no bookings"
+            if (!isAuthError) {
               _syncErrorMessage = tr('bookings_list.load_failed');
             }
-            // For auth/connection errors: leave _syncErrorMessage null →
+            // For auth errors: leave _syncErrorMessage null →
             // shows "No Bookings Found" empty state (clean, not an error).
           }
         });

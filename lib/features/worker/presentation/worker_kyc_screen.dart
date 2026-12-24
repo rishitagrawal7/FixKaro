@@ -237,7 +237,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                       child: Text(
                         expiresAt.isBefore(DateTime.now())
                             ? tr('worker.kyc.kyc_document_expired_please')
-                            : 'KYC document expiring within 30 days (${expiresAt.toIso8601String().split("T").first}). Please renew soon.',
+                            : tr('worker.kyc.expiring_soon', {'date': expiresAt.toIso8601String().split('T').first}),
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -400,9 +400,9 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                               decoration: InputDecoration(
                                 labelText: tr('worker.kyc.document_number'),
                                 hintText: _selectedDocType == 'AADHAAR'
-                                    ? '12-digit Aadhaar Number'
+                                    ? tr('worker.kyc.aadhaar_hint')
                                     : _selectedDocType == 'PAN'
-                                        ? '10-character PAN (e.g. ABCDE1234F)'
+                                        ? tr('worker.kyc.pan_hint')
                                         : tr('worker.kyc.valid_document_registration_number'),
                               ),
                               validator: (val) {

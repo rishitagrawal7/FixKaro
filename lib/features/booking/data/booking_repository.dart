@@ -1263,12 +1263,14 @@ class BookingRepository {
   }
 
   // Job & Booking Chat Methods
-  Future<List<Map<String, dynamic>>> fetchJobChatMessages(String jobId) async {
+  /// With [throwOnError] a failed read throws, so the chat does not say "no messages yet".
+  Future<List<Map<String, dynamic>>> fetchJobChatMessages(String jobId, {bool throwOnError = false}) async {
     try {
       final res = await ApiClient().get(ApiConfig.workerJobMessages(jobId));
       if (res is List) return res.cast<Map<String, dynamic>>();
     } catch (e) {
       debugPrint('BookingRepository: fetchJobChatMessages failed: $e');
+      if (throwOnError) rethrow;
     }
     return [];
   }

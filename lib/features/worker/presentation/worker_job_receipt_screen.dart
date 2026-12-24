@@ -82,7 +82,7 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
 
     final data = _receiptData!;
     final receiptNum = data['receiptNumber'] ?? 'REC-${widget.bookingId}';
-    final serviceTitle = data['serviceTitle'] ?? 'Service Job';
+    final serviceTitle = data['serviceTitle'] ?? tr('worker.job_receipt.service_job');
     final completedAt = data['completedAt'] ?? '';
     final workerName = data['workerName'] ?? '';
     final customerMasked = data['customerMaskedName'] ?? '';

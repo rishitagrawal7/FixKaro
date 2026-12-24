@@ -241,7 +241,7 @@ class _WorkerExtraWorkQuotesScreenState extends State<WorkerExtraWorkQuotesScree
                   itemBuilder: (ctx, i) {
                     final q = _quotes[i];
                     final quoteId = q['id'] ?? '';
-                    final title = q['title'] ?? 'Additional Work';
+                    final title = q['title'] ?? tr('worker.extra_work.additional_work');
                     final desc = q['description'] ?? '';
                     final totalPaise = q['totalAmountPaise'] as num? ?? 0;
                     final totalRupees = (totalPaise / 100).toStringAsFixed(0);

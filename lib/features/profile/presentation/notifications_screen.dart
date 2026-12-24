@@ -130,9 +130,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     valueListenable: notificationRepository.notificationsNotifier,
                     builder: (context, notifications, _) {
                       if (notifications.isEmpty) {
-                        return FixKaroEmptyState(
-                          title: tr('notifications.no_notifications_yet'),
-                          description: tr('notifications.all_caught_up'),
+                        return ValueListenableBuilder<({bool loading, bool failed})>(
+                          valueListenable: notificationRepository.syncStateNotifier,
+                          builder: (context, sync, _) => sync.loading
+                              ? const FixKaroLoadingState()
+                              : sync.failed
+                                  ? FixKaroErrorState(
+                                      key: const Key('notifications_load_failed'),
+                                      title: tr('common.load_failed'),
+                                      message: tr('common.check_internet'),
+                                      onRetry: notificationRepository.syncFromServer,
+                                    )
+                                  : FixKaroEmptyState(
+                                      title: tr('notifications.no_notifications_yet'),
+                                      description: tr('notifications.all_caught_up'),
+                                    ),
                         );
                       }
 

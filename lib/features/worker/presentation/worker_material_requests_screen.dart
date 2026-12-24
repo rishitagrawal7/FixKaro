@@ -247,7 +247,7 @@ class _WorkerMaterialRequestsScreenState extends State<WorkerMaterialRequestsScr
                   itemBuilder: (ctx, i) {
                     final r = _requests[i];
                     final reqId = r['id'] ?? '';
-                    final itemName = r['itemName'] ?? 'Part';
+                    final itemName = r['itemName'] ?? tr('worker.material_requests.part');
                     final qty = r['quantity'] ?? 1;
                     final unit = r['unit'] ?? 'pcs';
                     final estPaise = r['estimatedCostPaise'] as num? ?? 0;

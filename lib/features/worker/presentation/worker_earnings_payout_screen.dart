@@ -52,7 +52,7 @@ class _WorkerEarningsPayoutScreenState
       _errorMessage = null;
     });
     try {
-      final paymentAccount = await _repository.fetchPaymentAccount();
+      final paymentAccount = await _repository.fetchPaymentAccount(throwOnError: true);
       if (paymentAccount != null) {
         final availPaise = paymentAccount['availableBalancePaise'] as num? ?? 0;
         final earnedPaise = paymentAccount['totalEarnedPaise'] as num? ?? 0;
@@ -68,8 +68,8 @@ class _WorkerEarningsPayoutScreenState
         _availableBalanceRupees = _totalEarnedRupees;
       }
       _payoutPause = await _repository.fetchPayoutPauseReason();
-      _payoutHistory = await _repository.fetchPayouts();
-      _paymentMethods = await _repository.fetchPaymentMethods();
+      _payoutHistory = await _repository.fetchPayouts(throwOnError: _repository.isLoggedInNotifier.value);
+      _paymentMethods = await _repository.fetchPaymentMethods(throwOnError: true);
     } catch (_) {
       _errorMessage = tr('worker.earnings_payout.could_not_load_financial');
     } finally {
@@ -522,8 +522,8 @@ class _WorkerEarningsPayoutScreenState
                     m['type'] == 'UPI' ? Icons.account_balance_wallet_rounded : Icons.account_balance_rounded,
                     color: FixKaroTheme.softFawn,
                   ),
-                  title: Text(m['type'] == 'UPI' ? 'UPI ID' : 'Bank Account'),
-                  subtitle: Text(m['details'] != null ? '•••• ${m['details'].toString().padLeft(4).substring(m['details'].toString().length - 4)}' : 'Verified Destination'),
+                  title: Text(m['type'] == 'UPI' ? tr('worker.earnings_payout.upi_id') : tr('worker.earnings_payout.bank_account')),
+                  subtitle: Text(m['details'] != null ? '•••• ${m['details'].toString().padLeft(4).substring(m['details'].toString().length - 4)}' : tr('worker.earnings_payout.verified_destination')),
                   trailing: m['isDefault'] == true
                       ? Chip(label: Text(tr('worker.earnings_payout.default'), style: TextStyle(fontSize: 10)))
                       : null,

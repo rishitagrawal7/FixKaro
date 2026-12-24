@@ -62,6 +62,8 @@ class WorkerRepository {
     profileNotifier.value = const WorkerProfile();
     tasksNotifier.value = [];
     notificationsNotifier.value = [];
+    _tasksLoaded = false;
+    tasksLoadNotifier.value = (loading: false, failed: false);
   }
 
   void handleSessionExpired() {
@@ -103,6 +105,8 @@ class WorkerRepository {
     }
 
     notificationsNotifier.value = [];
+    _tasksLoaded = false;
+    tasksLoadNotifier.value = (loading: false, failed: false);
   }
 
   void _loadProfileFromStorage() {
@@ -391,6 +395,8 @@ class WorkerRepository {
     await _storage.setString(_keyRegistered, 'true');
 
     notificationsNotifier.value = [];
+    _tasksLoaded = false;
+    tasksLoadNotifier.value = (loading: false, failed: false);
     await refreshProfileFromBackend();
     return true;
   }
@@ -689,12 +695,22 @@ class WorkerRepository {
     }
   }
 
+  /// Whether the job lists are still being read for the first time, and whether the last read failed.
+  /// The job screens use it so that an empty list is only called empty after the server said so.
+  final ValueNotifier<({bool loading, bool failed})> tasksLoadNotifier = ValueNotifier((loading: false, failed: false));
+  bool _tasksLoaded = false;
+  bool _taskFetchFailed = false;
+
   Future<void> refreshTasksFromBackend() async {
     if (!isLoggedInNotifier.value) return;
+    _taskFetchFailed = false;
+    tasksLoadNotifier.value = (loading: !_tasksLoaded, failed: false);
     await fetchAssignedJobsFromBackend();
     await fetchActiveJobFromBackend();
     await fetchEligibleJobsFromBackend();
     await _mergeHistory();
+    if (!_taskFetchFailed) _tasksLoaded = true;
+    tasksLoadNotifier.value = (loading: false, failed: _taskFetchFailed);
   }
 
   /// Finished and cancelled jobs, for the Completed tab, receipts and cash collection.
@@ -719,6 +735,7 @@ class WorkerRepository {
       final others = tasksNotifier.value.where((t) => !ids.contains(t.id) && !stale.contains(t.status)).toList();
       tasksNotifier.value = [...assigned, ...others];
     } catch (e) {
+      _taskFetchFailed = true;
       debugPrint('WorkerRepository: fetchAssignedJobsFromBackend failed: $e');
     }
     return tasksNotifier.value;
@@ -740,12 +757,14 @@ class WorkerRepository {
       }
       return tasksNotifier.value;
     } catch (e) {
+      _taskFetchFailed = true;
       debugPrint('WorkerRepository: fetchEligibleJobsFromBackend failed: $e');
       return tasksNotifier.value;
     }
   }
 
-  Future<WorkerTask?> fetchJobDetailsFromBackend(String jobId) async {
+  /// With [throwOnError] a failed read throws (a job the server does not know is not a failure).
+  Future<WorkerTask?> fetchJobDetailsFromBackend(String jobId, {bool throwOnError = false}) async {
     if (!isLoggedInNotifier.value) return getTaskById(jobId);
     try {
       final res = await _api.fetchJobDetails(jobId);
@@ -760,6 +779,7 @@ class WorkerRepository {
       }
     } catch (e) {
       debugPrint('WorkerRepository: fetchJobDetailsFromBackend failed: $e');
+      if (throwOnError && !(e is ApiException && e.statusCode == 404)) rethrow;
     }
     return getTaskById(jobId);
   }
@@ -1161,7 +1181,7 @@ class WorkerRepository {
     }
   }
 
-  Future<List<WorkerNotification>> fetchNotificationsFromBackend() async {
+  Future<List<WorkerNotification>> fetchNotificationsFromBackend({bool throwOnError = false}) async {
     if (!isLoggedInNotifier.value) return notificationsNotifier.value;
     try {
       final res = await _api.fetchNotifications();
@@ -1190,6 +1210,7 @@ class WorkerRepository {
       return fetched;
     } catch (e) {
       debugPrint('WorkerRepository: fetchNotificationsFromBackend failed: $e');
+      if (throwOnError) rethrow;
       return notificationsNotifier.value;
     }
   }
@@ -1420,18 +1441,19 @@ class WorkerRepository {
     }
   }
 
-  Future<Map<String, dynamic>?> fetchPaymentAccount() async {
+  Future<Map<String, dynamic>?> fetchPaymentAccount({bool throwOnError = false}) async {
     if (!isLoggedInNotifier.value) return null;
     try {
       final res = await _api.fetchPaymentAccount();
       return res['data'] as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('WorkerRepository: fetchPaymentAccount failed: $e');
+      if (throwOnError) rethrow;
       return null;
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchPaymentMethods() async {
+  Future<List<Map<String, dynamic>>> fetchPaymentMethods({bool throwOnError = false}) async {
     if (!isLoggedInNotifier.value) return [];
     try {
       final res = await _api.fetchPaymentMethods();
@@ -1439,6 +1461,7 @@ class WorkerRepository {
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchPaymentMethods failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }
@@ -2149,7 +2172,7 @@ class WorkerRepository {
   }
 
   // Job Communication
-  Future<List<Map<String, dynamic>>> fetchJobChatMessages(String jobId) async {
+  Future<List<Map<String, dynamic>>> fetchJobChatMessages(String jobId, {bool throwOnError = false}) async {
     if (!isLoggedInNotifier.value) return [];
     try {
       final res = await _api.fetchJobChatMessages(jobId);
@@ -2157,6 +2180,7 @@ class WorkerRepository {
       return list.map((e) => e as Map<String, dynamic>).toList();
     } catch (e) {
       debugPrint('WorkerRepository: fetchJobChatMessages failed: $e');
+      if (throwOnError) rethrow;
       return [];
     }
   }

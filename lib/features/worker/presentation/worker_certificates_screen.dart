@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/l10n/status_labels.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerCertificatesScreen extends StatefulWidget {
@@ -219,11 +220,11 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
                       margin: const EdgeInsets.only(bottom: 12),
                       child: ListTile(
                         leading: const Icon(Icons.verified_rounded, color: FixKaroTheme.softFawn),
-                        title: Text(c['certificateType']?.toString() ?? 'Trade Certificate'),
+                        title: Text(c['certificateType']?.toString() ?? tr('worker.certificates.trade_certificate')),
                         subtitle: Text(tr('worker.common.pair_dot', {'a': c['issuingAuthority'] ?? '', 'b': c['certificateNumber'] ?? ''})),
                         trailing: Chip(
                           label: Text(
-                            c['status']?.toString() ?? 'PENDING',
+                            workerStatusLabel(c['status']?.toString() ?? 'PENDING'),
                             style: const TextStyle(fontSize: 10),
                           ),
                         ),

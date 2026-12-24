@@ -99,7 +99,7 @@ class _WorkerDocumentsScreenState extends State<WorkerDocumentsScreen> {
             }),
             const SizedBox(height: 16),
             // Empty / info
-            if (_docs.isEmpty) FixKaroEmptyState(title: tr('worker.documents.no_documents_uploaded'), description: 'Upload Aadhaar, PAN and address proof to get verified.'),
+            if (_docs.isEmpty) FixKaroEmptyState(title: tr('worker.documents.no_documents_uploaded'), description: tr('worker.documents.upload_to_verify')),
           ])),
     );
   }

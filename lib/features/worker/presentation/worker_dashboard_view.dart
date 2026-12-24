@@ -114,7 +114,7 @@ class WorkerDashboardView extends StatelessWidget {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(b['title']?.toString() ?? 'Partner Notice', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                        Text(b['title']?.toString() ?? tr('worker.dashboard.partner_notice'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                         if ((b['subtitle']?.toString() ?? '').isNotEmpty)
                                           Text(b['subtitle'].toString(), style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
                                       ],
@@ -182,7 +182,19 @@ class WorkerDashboardView extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       if (todaysJobs.isEmpty)
-                        FixKaroSectionCard(
+                        ValueListenableBuilder<({bool loading, bool failed})>(
+                          valueListenable: repository.tasksLoadNotifier,
+                          builder: (context, load, child) => load.loading
+                              ? const FixKaroLoadingState()
+                              : load.failed
+                                  ? FixKaroErrorState(
+                                      key: const Key('dashboard_jobs_failed'),
+                                      title: tr('common.load_failed'),
+                                      message: tr('common.check_internet'),
+                                      onRetry: repository.refreshTasksFromBackend,
+                                    )
+                                  : child!,
+                          child: FixKaroSectionCard(
                           padding: const EdgeInsets.all(20),
                           child: Column(
                             children: [
@@ -249,7 +261,7 @@ class WorkerDashboardView extends StatelessWidget {
                               ),
                             ],
                           ),
-                        )
+                        ))
                       else ...[
 
                         if (pendingTasks.isNotEmpty) ...[

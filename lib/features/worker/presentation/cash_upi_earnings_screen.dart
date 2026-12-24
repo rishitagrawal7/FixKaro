@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/l10n/status_labels.dart';
 import '../../../core/services/localization_service.dart';
 
 class CashUpiEarningsScreen extends StatefulWidget {
@@ -146,7 +147,7 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
             // CASH Section
             _SectionHeader(title: tr('worker.cash_upi_earnings.cash_collected_settlement_pending')),
             _buildTable(headers: [tr('worker.cash_upi_earnings.booking'),tr('worker.cash_upi_earnings.service'),tr('worker.cash_upi_earnings.date'),tr('worker.cash_upi_earnings.cash_collected'),tr('worker.earnings_dashboard.commission'),tr('worker.cash_upi_earnings.net'),tr('worker.cash_upi_earnings.status')], rows: _cash.map((c) => [
-              c['bookingId']?.toString() ?? '-', c['service']?.toString() ?? '-', c['date']?.toString() ?? '-', '₹${(c['cashCollectedPaise']??0)/100}', '₹${(c['commissionPaise']??0)/100}', '₹${(c['netEarningPaise']??0)/100}', c['settlementStatus'] ?? 'PENDING'
+              c['bookingId']?.toString() ?? '-', c['service']?.toString() ?? '-', c['date']?.toString() ?? '-', '₹${(c['cashCollectedPaise']??0)/100}', '₹${(c['commissionPaise']??0)/100}', '₹${(c['netEarningPaise']??0)/100}', workerStatusLabel(c['settlementStatus']?.toString() ?? 'PENDING')
             ]).toList()),
             const SizedBox(height: 16),
             // Settlement history
@@ -154,9 +155,9 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
             if (_settlement.isEmpty)
               FixKaroEmptyState(title: tr('worker.cash_upi_earnings.no_settlement_records'), description: tr('worker.cash_upi_earnings.settlement_empty'))
             else ..._settlement.map((s) => ListTile(
-              title: Text(tr('worker.cash_upi_earnings.settlement_title', {'amount': (s['amountPaise']??0)/100, 'method': (s['method'] ?? 'BANK')})),
+              title: Text(tr('worker.cash_upi_earnings.settlement_title', {'amount': (s['amountPaise']??0)/100, 'method': workerStatusLabel(s['method']?.toString() ?? 'BANK')})),
               subtitle: Text(tr('worker.cash_upi_earnings.settlement_ref', {'date': s['date'] ?? '', 'reference': s['reference'] ?? '-'})),
-              trailing: Chip(label: Text(s['status'] ?? 'PENDING')),
+              trailing: Chip(label: Text(workerStatusLabel(s['status']?.toString() ?? 'PENDING'))),
             )),
           ])),
     );

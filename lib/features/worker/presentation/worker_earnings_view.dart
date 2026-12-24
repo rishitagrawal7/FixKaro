@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/worker_repository.dart';
@@ -22,6 +23,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
   EarningsPeriod _selectedPeriod = EarningsPeriod.today;
   final WorkerRepository _repository = WorkerRepository.instance;
   bool _isLoading = false;
+  bool _loadFailed = false;
 
   Map<String, dynamic>? _paymentAccount;
   List<Map<String, dynamic>> _payoutHistory = [];
@@ -35,17 +37,19 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      final account = await _repository.fetchPaymentAccount();
-      final payouts = await _repository.fetchPayouts();
+      final account = await _repository.fetchPaymentAccount(throwOnError: true);
+      final payouts = await _repository.fetchPayouts(throwOnError: _repository.isLoggedInNotifier.value);
 
       if (mounted) {
         setState(() {
           _paymentAccount = account;
           _payoutHistory = payouts;
+          _loadFailed = false;
         });
       }
     } catch (_) {
-      // Gracefully fall back to local profile state
+      // The profile's job earnings stay on screen; balances and payouts are not guessed
+      if (mounted) setState(() => _loadFailed = true);
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -126,6 +130,23 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                       ),
                       const SizedBox(height: 8),
                     ],
+                    if (_loadFailed) ...[
+                      FixKaroSectionCard(
+                        key: const Key('earnings_load_failed'),
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.cloud_off_rounded, color: FixKaroDesignSystem.errorRose),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text([tr('worker.earnings.payout_data_failed'), tr('common.check_internet')].join(' ')),
+                            ),
+                            TextButton(onPressed: _loadData, child: Text(tr('retry'))),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     // Period Selector
                     _buildPeriodSelector(),
                     const SizedBox(height: 16),
@@ -135,7 +156,8 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                     const SizedBox(height: 16),
 
                     // 3-Way Financial Status Grid
-                    _buildStatusGrid(earned: earned, pending: pending, paid: paid),
+                    if (!_loadFailed || _paymentAccount != null)
+                      _buildStatusGrid(earned: earned, pending: pending, paid: paid),
                     const SizedBox(height: 16),
 
                     // Quick Financial Actions
@@ -143,7 +165,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                     const SizedBox(height: 20),
 
                     // Recent Settlements / Payout History
-                    _buildRecentPayoutsSection(context),
+                    if (!_loadFailed || _paymentAccount != null) _buildRecentPayoutsSection(context),
                   ],
                 ),
               ),
