@@ -115,7 +115,7 @@ case "${MODE}" in staging|pilot) ;; *) die "--mode must be staging or pilot";; e
 say "1/7 System packages, Docker, firewall, security updates"
 export DEBIAN_FRONTEND=noninteractive
 sudo -E apt-get update -qq
-sudo -E apt-get install -y -qq ca-certificates curl git gnupg openssl ufw unattended-upgrades cron dnsutils util-linux >/dev/null
+sudo -E apt-get install -y -qq ca-certificates curl git gnupg openssl ufw unattended-upgrades cron dnsutils util-linux age >/dev/null
 ok "base packages"
 
 if ! sudo docker compose version >/dev/null 2>&1; then
@@ -137,6 +137,7 @@ if docker info >/dev/null 2>&1; then DOCKER_RUN() { "$@"; }; else DOCKER_RUN() {
 # The Lightsail firewall is the boundary (Docker's published ports bypass ufw): it cannot be read from inside the box
 echo "Lightsail console > instance > Networking > IPv4 firewall must be exactly:"
 echo "  SSH 22 restricted to YOUR IP,  HTTP 80 any,  HTTPS 443 any   (nothing else)"
+echo "  IPv6 firewall too: the same, or IPv6 off. A port 22 rule for 'any IP' must not stay in either list."
 if [ ! -f "${STATE_DIR}/firewall_confirmed" ]; then
   if interactive; then
     ask FW "Type FIREWALL-OK once the Lightsail firewall matches"
@@ -147,9 +148,25 @@ fi
 if [ "${USE_UFW}" = true ]; then
   sudo ufw default deny incoming >/dev/null
   sudo ufw default allow outgoing >/dev/null
-  for p in 22/tcp 80/tcp 443/tcp; do sudo ufw allow "$p" >/dev/null; done
+  # The port sshd really listens on, so a changed one is not locked out
+  SSH_PORT="$(sudo sshd -T 2>/dev/null | awk '$1=="port"{print $2; exit}' || true)"
+  [[ "${SSH_PORT}" =~ ^[0-9]+$ ]] || SSH_PORT=22
+  for p in "${SSH_PORT}/tcp" 80/tcp 443/tcp; do sudo ufw allow "$p" >/dev/null; done
   sudo ufw --force enable >/dev/null
   ok "ufw also on (22, 80, 443); it is a second layer only"
+fi
+
+# SSH: keys only, no root. Written only when this user already has a key, and removed again if sshd rejects it
+if [ -s "${HOME}/.ssh/authorized_keys" ]; then
+  printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/00-fixkaro.conf >/dev/null
+  if sudo sshd -t; then
+    sudo systemctl reload ssh >/dev/null 2>&1 || sudo systemctl reload sshd >/dev/null 2>&1 || warn "reload sshd yourself to apply the SSH settings"
+    ok "ssh: key login only, no root login"
+  else
+    sudo rm -f /etc/ssh/sshd_config.d/00-fixkaro.conf; warn "sshd refused the hardening settings: removed, nothing changed"
+  fi
+else
+  warn "no ~/.ssh/authorized_keys for $(id -un): password login left as it is (add a key, then re-run)"
 fi
 
 sudo tee /etc/apt/apt.conf.d/20auto-upgrades >/dev/null <<'EOF'
@@ -254,6 +271,7 @@ NEWVAL="$(openssl rand -hex 24)"; fill_if_placeholder POSTGRES_PASSWORD
 NEWVAL="$(openssl rand -hex 32)"; fill_if_placeholder JWT_SECRET
 NEWVAL="$(openssl rand -hex 16)"; fill_if_placeholder SMS_API_KEY
 NEWVAL="$(openssl rand -base64 32)"; fill_if_placeholder DATA_ENCRYPTION_KEY
+NEWVAL="$(openssl rand -hex 16)"; fill_if_placeholder SMS_STUB_API_KEY
 NEWVAL=""
 
 # Razorpay TEST keys come from the founder's dashboard: asked once, hidden, optional
@@ -276,6 +294,8 @@ grep -qiE '^[[:space:]]*(export[[:space:]]+)?TRUST_PROXY=["'"'"']?true' staging.
 MSG91_KEYS="SMS_TEMPLATE_ID SMS_SENDER_ID SMS_DLT_ENTITY_ID SMS_DLT_TEMPLATE_ID"
 if [ "${MODE}" = staging ]; then
   if [ -z "$(get_env SMS_ADAPTER)" ]; then NEWVAL=gateway; set_env SMS_ADAPTER; fi
+  # The backend posts OTPs to the stub with SMS_API_KEY, so both must hold the same throwaway key
+  NEWVAL="$(get_env SMS_API_KEY)"; set_env SMS_STUB_API_KEY; NEWVAL=""
   [ "$(get_env SMS_ADAPTER)" = gateway ] && ok "SMS: stand-in gateway (testers read codes on the server; no real SMS)" \
     || ok "SMS: $(get_env SMS_ADAPTER)"
 else
@@ -289,6 +309,9 @@ else
     done
     NEWVAL="${MSG91_AUTH}"; set_env SMS_API_KEY; MSG91_AUTH=""; NEWVAL=""
     NEWVAL=msg91; set_env SMS_ADAPTER
+  fi
+  if [ "$(get_env SMS_STUB_API_KEY)" = "$(get_env SMS_API_KEY)" ]; then
+    NEWVAL="$(openssl rand -hex 16)"; set_env SMS_STUB_API_KEY; NEWVAL=""
   fi
   for k in SMS_API_KEY ${MSG91_KEYS}; do is_placeholder "$(get_env "${k}")" && die "pilot mode: ${k} is empty in staging.env"; done
   ok "SMS: MSG91 (all five values present; values not shown)"
@@ -397,7 +420,7 @@ DUMP="$(ls -1t backups/fixkaro-staging-*.dump | head -1)"
 ok "backup uploaded: ${DUMP}"
 if [ "${PENDING}" -gt 0 ]; then
   DOCKER_RUN "${COMPOSE[@]}" build backend
-  DOCKER_RUN bash ./migrate.sh
+  DOCKER_RUN bash ./migrate.sh --yes-destructive   # data in the database was confirmed above
   ok "migrations applied"
 fi
 DOCKER_RUN bash ./migrate.sh --dry-run > "${STATE_DIR}/migrate-dry-run.txt" 2>&1 || die "migrate.sh --dry-run failed: read ${STATE_DIR}/migrate-dry-run.txt"

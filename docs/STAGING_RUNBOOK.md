@@ -167,8 +167,7 @@ docker compose --env-file staging.env build backend
 ./migrate.sh                                  # verifies fresh backup, prints pending migrations, then applies
 docker compose --env-file staging.env up -d
 ```
-After any update, before the smoke test, run `./migrate.sh --dry-run` and confirm it reports no pending migrations: `/ready` only
-checks that the database answers, not that the schema is current (see *Known gaps* below).
+After any update, `./migrate.sh --dry-run` must report no pending migrations.
 Then rebuild and upload the web apps (step 8) and run the smoke test (step 13).
 
 ## Rollback
@@ -205,6 +204,4 @@ If the whole server is lost: create a new instance from the latest automatic sna
 
 ## Known gaps (follow-up, not done in this change)
 
-- **`/ready` does not check migration state.** It runs `SELECT 1` only (`backend/src/routes/health.ts`), so a backend started
-  before `./migrate.sh` reports healthy on an old schema. Until the backend can report pending migrations, always run
-  `./migrate.sh --dry-run` after an update and check that none are pending. Backend change, tracked as a follow-up.
+- None open here. `/ready` checks pending migrations (`backend/src/routes/health.ts`).

@@ -4,6 +4,14 @@
 #   staging-api.{STAGING_DOMAIN}    backend API
 {
 	email {$ACME_EMAIL}
+	# A slow or idle client cannot hold a connection open for ever
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
+	}
 }
 
 # Flutter web, built with --wasm --no-web-resources-cdn: the renderer is served from this host,
@@ -52,7 +60,15 @@ staging-api.{$STAGING_DOMAIN} {
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		# The API serves no pages. "?" keeps a policy the backend sends itself
+		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 		-Server
+	}
+	# Uploads are capped at 5 MB by the backend; nothing larger gets past the edge. CORS stays in the backend
+	request_body {
+		max_size 6MB
 	}
 	reverse_proxy backend:3000 {
 		health_uri /ready
