@@ -61,9 +61,12 @@ EOF
   check 'bootstrap: no needless chmod on a re-run (it would void the live check)' '! grep -q " staging.env$" "${G}/chmod.log"'
   : > "${G}/chmod.log"; bs FAKE_MODE=644
   check 'bootstrap: a wrong mode is still put back to 600' 'grep -qx "chmod 600 staging.env" "${G}/chmod.log"'
-  sed -n '/^# For server_env_check.sh --proof/,/running.env"$/p' "${ROOT}/deploy/staging/bootstrap_server.sh" > "${G}/record.sh"
-  ( cd "${G}" && STATE_DIR="${G}" APP_DIR=x bash -c 'git() { echo abc123; }; DOCKER_RUN() { case "$*" in *inspect*) echo sha256:boot;; *) echo cid;; esac; }; COMPOSE=(dc); . ./record.sh' ) > "${T}/out" 2>&1
+  sed -n '/^# For server_env_check.sh --proof/,/^fi # running record$/p' "${ROOT}/deploy/staging/bootstrap_server.sh" > "${G}/record.sh"
+  rec_boot() { ( cd "${G}" && STATE_DIR="${G}" APP_DIR=x DIRTY="$1" bash -c 'git() { case "$*" in *status*) echo "${DIRTY}";; *) echo abc123;; esac; }; warn() { echo "$*"; }; DOCKER_RUN() { case "$*" in *inspect*) echo sha256:boot;; *) echo cid;; esac; }; COMPOSE=(dc); . ./record.sh' ) > "${T}/out" 2>&1; }
+  rec_boot ''
   check 'bootstrap: records the commit and image it started' 'grep -qxF COMMIT=abc123 "${G}/running.env" && grep -qxF IMAGE=sha256:boot "${G}/running.env"'
+  rec_boot ' M backend/src/app.ts'
+  check 'bootstrap: edited tracked files are never recorded as the commit' '[ ! -e "${G}/running.env" ] && grep -q "not proven" "${T}/out"'
   sed -i 's/^JWT_SECRET=.*/JWT_SECRET=my-own-secret-kept-as-is-0123456789/' "${G}/staging.env"
   bs X=1; check 'bootstrap: an operator value is never overwritten' 'grep -qx "JWT_SECRET=my-own-secret-kept-as-is-0123456789" "${G}/staging.env"'
   sed -i 's/^DATA_ENCRYPTION_KEY=.*/DATA_ENCRYPTION_KEY=/' "${G}/staging.env"
@@ -189,7 +192,7 @@ if want rollback; then
 echo "$*" >> "$F/calls.log"
 case "$1" in info) exit 0;; image) case "$2" in inspect) cat "$(tag "${@: -1}")" 2>/dev/null || exit 1;; ls) :;; esac;;
  tag) v="$(cat "$(tag "$2")" 2>/dev/null || echo "$2")"; echo "$v" > "$(tag "$3")";;
- inspect) case "$*" in *.Image*) cat "$(tag fixkaro-backend:staging)";; *) echo "${HEALTH:-healthy}";; esac;;
+ inspect) case "$*" in *.Image*) if [ -n "${CONTAINER:-}" ]; then echo "${CONTAINER}"; else cat "$(tag fixkaro-backend:staging)"; fi;; *) echo "${HEALTH:-healthy}";; esac;;
  compose) shift; while [ "$1" = --env-file ]; do shift 2; done
    case "$1" in ps) echo cid;; exec) shift; [ "$1" = -T ] && shift; svc="$1"; shift
      if [ "$svc" = backend ]; then echo "{\"database\":\"connected\"}"; elif [[ "$*" == pg_dump* ]]; then echo PGDMP; elif [[ "$*" == pg_restore* ]]; then cat >/dev/null; [ -z "${BAD_DUMP:-}" ] || exit 1
@@ -220,6 +223,9 @@ case "$1" in info) exit 0;; image) case "$2" in inspect) cat "$(tag "${@: -1}")"
   : > "${R}/fake/calls.log"; EXTRA=BAD_DUMP=1; rb --restore-db backups/d.dump --yes --i-understand-data-loss; EXTRA=
   check 'rollback: an unreadable dump is refused before anything stops' '[ "${RC}" != 0 ] && grep -q "not a readable pg_dump file" "${T}/out" && ! grep -qE "stop backend|RENAME TO" "${R}/fake/calls.log"'
   rb --restore-db backups/d.dump --yes --i-understand-data-loss; expect 'rollback: a good dump restores (control)' 0 --has 'RESTORED from'
+  git -C "${A}" checkout -q --detach "${V2}"; rm -f "${R}/state/running.env"; EXTRA=CONTAINER=sha256:new; rb --yes; EXTRA=
+  expect 'rollback: a healthy container still on another image is a failure' 1 --has 'another image' --not 'ROLLED BACK to'
+  check 'rollback: ... and it is not recorded as running' '[ ! -e "${R}/state/running.env" ]'
   git -C "${A}" checkout -q --detach "${V2}"; EXTRA=HEALTH=unhealthy; rb --yes; EXTRA=
   expect 'rollback: a backend that never gets healthy is a failure' 1 --has 'not healthy' --not 'ROLLED BACK to'
   rb --restore-db backups/missing.dump --yes --i-understand-data-loss; expect 'rollback: a missing dump is refused' 1 --has 'dump not found'

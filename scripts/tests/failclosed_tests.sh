@@ -133,7 +133,7 @@ if want deploy; then
   shim "${D}/bin/docker" 'F="${FAKE}"; tag() { echo "$F/tag_$(echo "$1" | tr ":/" "__")"; }
 case "$1" in info) exit 0;; image) [ "$2" = inspect ] && case "${@: -1}" in sha256:*) echo "${@: -1}";; *) cat "$(tag "${@: -1}")" 2>/dev/null || exit 1;; esac;;
  tag) v="$(cat "$(tag "$2")" 2>/dev/null || echo "$2")"; echo "$v" > "$(tag "$3")";;
- inspect) case "$*" in *.Image*) cat "$(tag fixkaro-backend:staging)";; *) if [ -f "$F/unhealthy" ] && [ -f "$F/built" ] && grep -q sha256:old "$(tag fixkaro-backend:staging)"; then echo unhealthy; else echo healthy; fi;; esac;;
+ inspect) case "$*" in *.Image*) if [ -f "$F/stuck" ] && [ -f "$F/built" ]; then echo sha256:new; else cat "$(tag fixkaro-backend:staging)"; fi;; *) if [ -f "$F/unhealthy" ] && [ -f "$F/built" ] && grep -q sha256:old "$(tag fixkaro-backend:staging)"; then echo unhealthy; else echo healthy; fi;; esac;;
  compose) shift; while [ "$1" = --env-file ]; do shift 2; done
    case "$1" in ps) echo cid;; build) : > "$F/built"; echo sha256:new > "$(tag fixkaro-backend:staging)";;
    exec) shift; [ "$1" = -T ] && shift; svc="$1"; shift
@@ -156,6 +156,7 @@ new=false; grep -q sha256:new "$FAKE/tag_fixkaro-backend_staging" && new=true
 skipped=0; [ -f "$FAKE/skips_after" ] && $new && skipped=3
 echo "PASS  /health"
 [ -f "$FAKE/always_fails" ] && { echo "FAIL  pincode 474001 - not served"; echo "Summary: 1 passed, 1 failed, 0 skipped"; exit 1; }
+[ -f "$FAKE/breaks_built" ] && [ -f "$FAKE/built" ] && { echo "FAIL  /ready - status 503"; echo "Summary: 0 passed, 1 failed, 0 skipped"; exit 1; }
 [ -f "$FAKE/breaks_after" ] && $new && { echo "FAIL  /ready - status 503"; echo "Summary: 0 passed, 1 failed, 0 skipped"; exit 1; }
 echo "Summary: 1 passed, 0 failed, ${skipped} skipped"
 EOF
@@ -190,6 +191,14 @@ EOF
   check 'deploy_update: redeploying the same commit keeps the way back' '[ "${RC}" = 0 ] && grep -qxF "PREV_COMMIT=${V1}" "${D}/state/last_deploy.env"'
   run env FAKE="${D}/fake" PATH="${D}/bin:${PATH}" FIXKARO_STATE_DIR="${D}/state" bash "${A}/deploy/staging/rollback.sh" --yes
   check 'deploy_update: ... and a bare rollback.sh then really goes back' '[ "${RC}" = 0 ] && [ "$(git -C "${A}" rev-parse HEAD)" = "${V1}" ] && [ "$(cat "${D}/fake/tag_fixkaro-backend_staging")" = sha256:old ]'
+  redo() { run env FAKE="${D}/fake" PATH="${D}/bin:${PATH}" FIXKARO_STATE_DIR="${D}/state" bash "${A}/deploy/staging/deploy_update.sh" --local-backup-only --watch-minutes 1 --yes; }
+  dp ''; sed -i '/^DEPLOYED_IMAGE=/d' "${D}/state/last_deploy.env"; : > "${D}/fake/dies_before"; redo; rm -f "${D}/fake/dies_before" "${D}/fake/built"
+  : > "${D}/fake/breaks_built"; redo
+  check 'deploy_update: after a redeploy that stopped early, a rollback returns to what ran, not further back' '[ "${RC}" = 1 ] && [ "$(git -C "${A}" rev-parse HEAD)" = "${V2}" ] && grep -qxF "PREV_COMMIT=${V1}" "${D}/state/last_deploy.env"'
+  rm -rf "${D}/fake" "${D}/state"; mkdir -p "${D}/fake"; echo sha256:old > "${D}/fake/tag_fixkaro-backend_staging"; : > "${D}/fake/dies_after"; : > "${D}/fake/stuck"
+  git -C "${A}" checkout -q --detach "${V1}"; redo
+  expect 'deploy_update: a rollback that leaves the new image running is not ROLLED BACK' 2 --not 'ROLLED BACK to'
+  check 'deploy_update: ... and nothing is recorded as running' '[ ! -e "${D}/state/running.env" ]'
   dp always_fails; expect 'deploy_update: smoke failing before and after is not a success' 3 --has 'DEPLOYED, BUT SMOKE IS NOT PASSING' --not 'DEPLOYED '"$(git -C "${A}" rev-parse --short=12 origin/main)"
   again() { run env FAKE="${D}/fake" PATH="${D}/bin:${PATH}" FIXKARO_STATE_DIR="${D}/state" bash "${A}/deploy/staging/deploy_update.sh" --local-backup-only --watch-minutes 1 --yes; }
   # HEAD on the new commit, container still the old one (a killed run): must not say "already running"

@@ -415,9 +415,13 @@ done
 DOCKER_RUN "${COMPOSE[@]}" exec -T backend wget -q -O - http://localhost:3000/health | grep -q '"status":"ok"' || die "/health is not ok"
 DOCKER_RUN "${COMPOSE[@]}" exec -T backend wget -q -O - http://localhost:3000/ready | grep -q '"database":"connected"' || die "/ready does not report the database connected"
 ok "backend healthy: /health ok, /ready database connected"
-# For server_env_check.sh --proof: this commit is what the running image was just built from
-printf 'COMMIT=%s\nIMAGE=%s\n' "$(git -C "${APP_DIR}" rev-parse HEAD)" \
-  "$(DOCKER_RUN docker inspect -f '{{.Image}}' "$(DOCKER_RUN "${COMPOSE[@]}" ps -q backend)")" > "${STATE_DIR}/running.env"
+# For server_env_check.sh --proof: this commit is what the running image was just built from (not if files were edited)
+if [ -n "$(git -C "${APP_DIR}" status --porcelain --untracked-files=no)" ]; then
+  rm -f "${STATE_DIR}/running.env"; warn "tracked files are edited: what runs is not a commit, so the live check will say not proven"
+else
+  printf 'COMMIT=%s\nIMAGE=%s\n' "$(git -C "${APP_DIR}" rev-parse HEAD)" \
+    "$(DOCKER_RUN docker inspect -f '{{.Image}}' "$(DOCKER_RUN "${COMPOSE[@]}" ps -q backend)")" > "${STATE_DIR}/running.env"
+fi # running record
 [ -f web/customer/index.html ] || warn "web/customer is empty: build it on the laptop (scripts\\release\\build_all.ps1) and upload as in docs/STAGING_RUNBOOK.md"
 [ -f web/admin/index.html ] || warn "web/admin is empty: same as above"
 

@@ -107,11 +107,12 @@ if [ "${NEW_COMMIT}" = "${PREV_COMMIT}" ]; then
   fi
   warn "the checkout is at ${NEW_COMMIT:0:12}, but that it is what runs is not proven: deploying it again"
 fi
-# A run that stopped half-way left HEAD on its target: the way back is still what that run had recorded
-if [ "$(rec NEW_COMMIT)" = "${PREV_COMMIT}" ] && [ "${LAST_RESULT}" != deployed ] && [ -n "$(rec PREV_COMMIT)" ] \
-   && docker image inspect "$(rec PREV_IMAGE)" >/dev/null 2>&1; then
-  warn "the previous run did not finish: keeping its rollback point $(rec PREV_COMMIT | cut -c1-12)"
-  PREV_COMMIT="$(rec PREV_COMMIT)"; PREV_IMAGE="$(rec PREV_IMAGE)"
+# A run that stopped half-way left HEAD on its target: what really runs is what that run found running
+ran() { local v; v="$(rec "RUNNING_$1")"; [ -n "${v}" ] || v="$(rec "PREV_$1")"; echo "${v}"; }   # old records: PREV_
+if [ "$(rec NEW_COMMIT)" = "${PREV_COMMIT}" ] && [ "${LAST_RESULT}" != deployed ] && [ -n "$(ran COMMIT)" ] \
+   && docker image inspect "$(ran IMAGE)" >/dev/null 2>&1; then
+  warn "the previous run did not finish: keeping its rollback point $(ran COMMIT | cut -c1-12)"
+  PREV_COMMIT="$(ran COMMIT)"; PREV_IMAGE="$(ran IMAGE)"
 fi
 
 # Record the way back before anything changes (also used by rollback.sh)
@@ -130,6 +131,7 @@ if [ "${NEW_COMMIT}" = "${PREV_COMMIT}" ] && [ "$(rec NEW_COMMIT)" = "${NEW_COMM
 fi
 {
   echo "PREV_COMMIT=${BACK_COMMIT}"; echo "PREV_IMAGE=${BACK_IMAGE}"; echo "ROLLBACK_TAG=${ROLLBACK_TAG}"
+  echo "RUNNING_COMMIT=${PREV_COMMIT}"; echo "RUNNING_IMAGE=${PREV_IMAGE}"
   echo "NEW_COMMIT=${NEW_COMMIT}"; echo "STARTED=$(date -u +%FT%TZ)"
 } > "${STATE_DIR}/last_deploy.env"
 ok "rollback point saved: ${ROLLBACK_TAG} (${STATE_DIR}/last_deploy.env)"
@@ -187,6 +189,7 @@ do_rollback() {  # previous commit + image back, best effort for every step; 0 w
   docker tag "${PREV_IMAGE}" "${IMAGE}" || warn "could not re-tag ${PREV_IMAGE:7:12}"
   start_services || warn "backend did not start cleanly on the previous image"
   wait_backend_healthy 300 || return 1
+  running_is_tagged || return 1
   record_running "${PREV_COMMIT}"
 }
 # From the checkout on, an unexpected failure must not leave the new version half in place

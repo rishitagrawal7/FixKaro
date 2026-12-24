@@ -31,6 +31,17 @@ record_running() {  # record_running COMMIT : never fatal (without a record the 
   return 0   # a failure here must not look like a failed deploy and start a rollback
 }
 
+# A healthy container proves nothing after a failed "compose up": it may still be the old one on another image
+running_is_tagged() {  # 0 when the backend container runs the image now tagged as IMAGE
+  local id image tagged
+  id="$("${COMPOSE[@]}" ps -q backend 2>/dev/null || true)"
+  image="$([ -z "${id}" ] || docker inspect -f '{{.Image}}' "${id}" 2>/dev/null || true)"
+  tagged="$(docker image inspect -f '{{.Id}}' "${IMAGE}" 2>/dev/null || true)"
+  [ -n "${image}" ] && [ "${image}" = "${tagged}" ] && return 0
+  rm -f "${STATE_DIR}/running.env"
+  return 1
+}
+
 # Value of KEY in staging.env, for non-secret keys only (STAGING_DOMAIN)
 env_value() { awk -v k="$1" 'index($0, k"=")==1 { print substr($0, length(k)+2); exit }' staging.env; }
 

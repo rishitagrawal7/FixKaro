@@ -96,13 +96,13 @@ if [ "${MODE}" = image ]; then
   if [ "${CADDY_CHANGED}" = true ]; then
     timeout 120 "${COMPOSE[@]}" up -d --no-build --no-deps --force-recreate caddy || warn "Caddy recreate failed"
   fi
-  if wait_backend_healthy 300; then
+  if wait_backend_healthy 300 && running_is_tagged; then
     record_running "${TARGET}"
     echo "ROLLED BACK to ${TARGET:0:12}: backend healthy. Undo with: bash ${STAGING}/rollback.sh --to ${CURRENT:0:12}"
     [ -n "${DOMAIN}" ] && echo "Check: bash ${APP_DIR}/scripts/staging/smoke.sh --domain ${DOMAIN}"
     exit 0
   fi
-  die "the backend is not healthy on ${TARGET:0:12}: read '${COMPOSE[*]} logs --tail 100 backend'. Consider --restore-db."
+  die "the backend is not healthy on ${TARGET:0:12} (or is still running another image): read '${COMPOSE[*]} logs --tail 100 backend'. Consider --restore-db."
 fi
 
 # ---- database restore (destructive) --------------------------------------------------------------------------
