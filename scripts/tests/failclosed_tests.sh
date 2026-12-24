@@ -5,35 +5,9 @@
 #   bash scripts/tests/failclosed_tests.sh            # all
 #   bash scripts/tests/failclosed_tests.sh smoke env  # only the named groups
 set -uo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-FIX="${ROOT}/scripts/tests/fixtures"
-T="$(mktemp -d)"
-PIDS=()
-cleanup() { for p in "${PIDS[@]:-}"; do [ -n "${p}" ] && kill "${p}" 2>/dev/null; done; rm -rf "${T}"; }
-trap cleanup EXIT
-PASSED=0; FAILED=0
-ok()  { PASSED=$((PASSED+1)); printf 'ok    %s\n' "$1"; }
-bad() { FAILED=$((FAILED+1)); printf 'NOT OK %s\n' "$1"; sed 's/^/        | /' "${T}/out" | tail -15; }
-# expect NAME RC [--has TEXT]... [--not TEXT]...   (checks the last run: $RC and ${T}/out)
-expect() {
-  local name="$1" rc="$2" good=true; shift 2
-  [ "${RC}" = "${rc}" ] || good=false
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --has) grep -qF -- "$2" "${T}/out" || good=false;;
-      --not) grep -qF -- "$2" "${T}/out" && good=false;;
-    esac
-    shift 2
-  done
-  if ${good}; then ok "${name}"; else bad "${name} (exit ${RC})"; fi
-}
-run() { "$@" > "${T}/out" 2>&1; RC=$?; }
-win() { cygpath -w "$1"; }
-ps() { powershell -NoProfile -ExecutionPolicy Bypass -File "$@"; }
-shim() { mkdir -p "$(dirname "$1")"; printf '#!/usr/bin/env bash\n%s\n' "$2" > "$1"; chmod +x "$1"; }
-serve() { node "$@" > "${T}/server.log" 2>&1 & PIDS+=($!); sleep 1.5; }
+# shellcheck source=scripts/tests/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 GROUPS_WANTED="${*:-smoke image local env deploy monitor bootstrap gonogo build ops evidence workflow cloud}"
-want() { case " ${GROUPS_WANTED} " in *" $1 "*) return 0;; *) return 1;; esac; }
 
 # ---------------------------------------------------------------------------------------------------------------
 if want smoke; then
@@ -57,7 +31,7 @@ if want image; then
   shim "${B}/docker" 'case "$1" in image) echo fastify;; run) [ -n "${RUN_FAILS:-}" ] && exit 125; case "${@: -1}" in "id -u") echo 1001;; esac;; ps) [ -n "${NO_REDIS:-}" ] && case "$*" in *redis*) exit 0;; esac; echo cid;; port) :;; esac; exit 0'
   shim "${B}/ss" 'exit 0'
   run env PATH="${B}:${PATH}" RUN_FAILS=1 bash "${ROOT}/deploy/staging/image_checks.sh" img proj
-  expect 'image_checks: every docker run failing is not OK' 1 --has 'did not run' --not 'IMAGE CHECKS OK'
+  expect 'image_checks: every docker run failing is not OK' 1 --has 'did not run' --has 'user id not read' --not 'IMAGE CHECKS OK'
   run env PATH="${B}:${PATH}" NO_REDIS=1 bash "${ROOT}/deploy/staging/image_checks.sh" img proj
   expect 'image_checks: missing redis container is not OK' 1 --has 'redis container' --not 'IMAGE CHECKS OK'
   shim "${B}/ss" 'exit 1'
@@ -153,6 +127,7 @@ new=false; grep -q sha256:new "$FAKE/tag_fixkaro-backend_staging" && new=true
 skipped=0; [ -f "$FAKE/skips_after" ] && $new && skipped=3
 echo "PASS  /health"
 [ -f "$FAKE/always_fails" ] && { echo "FAIL  pincode 474001 - not served"; echo "Summary: 1 passed, 1 failed, 0 skipped"; exit 1; }
+[ -f "$FAKE/breaks_after" ] && $new && { echo "FAIL  /ready - status 503"; echo "Summary: 0 passed, 1 failed, 0 skipped"; exit 1; }
 echo "Summary: 1 passed, 0 failed, ${skipped} skipped"
 EOF
   printf 'deploy/staging/staging.env\ndeploy/staging/backups/\n' > "${A}/.gitignore"
@@ -167,6 +142,7 @@ EOF
   dp dies_before; expect 'deploy_update: smoke that dies before the update changes nothing' 1 --has 'Nothing changed' --not 'DEPLOYED'
   dp dies_after;  expect 'deploy_update: smoke that dies after the update rolls back' 1 --has 'did not finish after the update' --has 'ROLLED BACK' --not 'DEPLOYED '
   dp skips_after; expect 'deploy_update: more SKIPPED checks after the update rolls back' 1 --has 'skipped more checks' --has 'ROLLED BACK' --not 'DEPLOYED '
+  dp breaks_after; expect 'deploy_update: a check that newly fails after the update rolls back' 1 --has 'passed before now fail' --has 'ROLLED BACK' --not 'DEPLOYED '
   dp always_fails; expect 'deploy_update: smoke failing before and after is not a success' 3 --has 'DEPLOYED, BUT SMOKE IS NOT PASSING' --not 'DEPLOYED '"$(git -C "${A}" rev-parse --short=12 origin/main)"
   again() { run env FAKE="${D}/fake" PATH="${D}/bin:${PATH}" FIXKARO_STATE_DIR="${D}/state" bash "${A}/deploy/staging/deploy_update.sh" --local-backup-only --watch-minutes 1 --yes; }
   # HEAD on the new commit, container still the old one (a killed run): must not say "already running"
@@ -174,6 +150,8 @@ EOF
   git -C "${A}" checkout -q --detach origin/main; again
   expect 'deploy_update: HEAD on the target without proof is redeployed, not "already running"' 0 --has 'not proven' --not 'nothing to deploy'
   again; expect 'deploy_update: a recorded, running, healthy deploy is a no-op (control)' 0 --has 'nothing to deploy'
+  sed -i 's/^NEW_COMMIT=.*/NEW_COMMIT=0000000000000000000000000000000000000000/' "${D}/state/last_deploy.env"; again
+  expect 'deploy_update: a record for another commit is no proof, even with a healthy container' 0 --has 'not proven' --not 'nothing to deploy'
   : > "${D}/fake/always_fails"; again
   expect 'deploy_update: re-run with smoke failing stays 3, never "nothing to deploy"' 3 --has 'SMOKE IS NOT PASSING' --not 'nothing to deploy'
   rm -f "${D}/fake/always_fails"
@@ -341,7 +319,7 @@ if want evidence; then
   run env PATH="${T}/npm:${PATH}" FIXKARO_TOOLS_DIR="$(win "${V}/tools")" DATABASE_URL=postgresql://u:p@localhost:5432/fixkaro_test_b CI= powershell -NoProfile -ExecutionPolicy Bypass -File "$(win "${V}/scripts/ci/local_evidence.ps1")" -AllowedPaths '**' -ReportDir "$(win "${T}/reports")" -SkipFlutter -BackendOwner
   expect 'evidence: a backend run that counts no test is not a PASS' 2 --has 'no passed test counted' --not 'RESULT: PASS'
   ev "${PATH}" -TimeoutMinutes 0
-  expect 'evidence: a step that times out is a FAIL' 1 --has 'RESULT: FAIL' --not 'RESULT: PASS'
+  expect 'evidence: a step that times out is a FAIL' 1 --has 'TIMED OUT after 0 minutes' --has 'RESULT: FAIL' --not 'RESULT: PASS'
   G="${T}/gl"; mkdir -p "${G}"; printf '@echo off\r\necho x> "%s\\dirt.txt"\r\necho 1 commits scanned. 1>&2\r\nexit /b 0\r\n' "$(win "${V}")" > "${G}/gitleaks.cmd"
   ev "${G}:${NOLEAKS}" -SkipFlutter
   expect 'evidence: a tree that changes during the run fails' 1 --has 'clean tree at the end' --not 'RESULT: PASS'
@@ -399,6 +377,4 @@ if want cloud; then
   expect 'budget: a budget that is not there afterwards is not "created"' 1 --has 'not listed' --not 'created. AWS'
 fi
 
-echo
-echo "fail-closed tests: ${PASSED} passed, ${FAILED} failed"
-[ "${FAILED}" -eq 0 ] && [ "${PASSED}" -gt 0 ]
+finish "fail-closed tests"
