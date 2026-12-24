@@ -144,6 +144,25 @@ describe('fix v2', () => {
     expect((await read(id)).workerId).toBe(first.id);
   });
 
+  it('only the assigned professional can decline or accept an admin-assigned job', async () => {
+    const holder = await makeWorker();
+    const other = await makeWorker();
+    const id = await makeBooking('ASSIGNED', null);
+    const moved = await call(`/api/v1/admin/bookings/${id}/override`, { action: 'REASSIGN_WORKER', reason: 'v2 test', payload: { workerId: holder.id } });
+    expect(moved.statusCode, moved.body).toBe(200);
+    const as = async (userId: string, action: string) => {
+      const sid = crypto.randomUUID();
+      await prisma.refreshToken.create({ data: { userId, tokenHash: crypto.randomBytes(16).toString('hex'), expiresAt: new Date(Date.now() + 86400_000), sessionId: sid } as any });
+      const token = signJwt({ userId, role: 'WORKER', sid, ck: 'app' } as any, getEnv().JWT_SECRET, 3600);
+      return app.inject({ method: 'POST', url: `/api/v1/worker/jobs/${id}/${action}`, payload: { reason: 'v2 test' }, headers: { authorization: `Bearer ${token}` } });
+    };
+    const declined = await as(other.userId, 'decline');
+    expect(declined.statusCode, declined.body).toBe(403);
+    expect((await read(id)).workerId).toBe(holder.id);
+    const accepted = await as(holder.userId, 'accept');
+    expect(accepted.statusCode, accepted.body).toBe(200);
+  });
+
   it('tells the professional about an admin cancel, an override reassign and a customer cancel', async () => {
     const first = await makeWorker();
     const second = await makeWorker();

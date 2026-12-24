@@ -1137,7 +1137,7 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
       const assignmentLog = await prisma.auditLog.findFirst({
         where: {
           entityId: bookingId,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+          action: { in: ASSIGN_ACTIONS }
         },
         orderBy: { createdAt: 'desc' }
       });
@@ -1929,11 +1929,17 @@ export async function declineJobHandler(request: FastifyRequest, reply: FastifyR
   }
 
   // Verify that the worker declining is the assigned worker
+  if (booking.workerId && booking.workerId !== workerProfile.id) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. You cannot decline a job assigned to another worker.', requestId: request.id }
+    });
+  }
   if (typeof (prisma.auditLog as any)?.findFirst === 'function') {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
         entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+        action: { in: ASSIGN_ACTIONS }
       },
       orderBy: { createdAt: 'desc' }
     });

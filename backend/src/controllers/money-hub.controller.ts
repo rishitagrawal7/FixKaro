@@ -1414,7 +1414,8 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
           const payment = await tx.payment.findUnique({ where: { id } });
           return { payment, replay: true as const };
         }
-        const payment = await tx.payment.update({ where: { id }, data: { status: 'FAILED' } });
+        // Only from the status checked above: a capture landing meanwhile is not overwritten
+        const payment = await tx.payment.update({ where: { id, ...(target ? { status: target.status } : {}) }, data: { status: 'FAILED' } });
         await linkIdempotencyKey(tx, idempotencyKey, id);
         await writeAuditLog(tx, req, 'PAYMENT_MARKED_FAILED', 'Payment', id, { reason, idempotencyKey });
         return { payment, replay: false as const };
