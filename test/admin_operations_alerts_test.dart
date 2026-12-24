@@ -1,0 +1,147 @@
+import 'dart:convert';
+
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_operations_alerts_panel.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_shell.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Fake server with the row shapes of the backend (admin.routes.ts /admin/alerts on fix-v3,
+/// pilot-health.service.ts and money-hub overview). A number instead of a body is an HTTP error.
+const _unclaimed = {
+  'id': 'ALT-UNCLAIMED-b1',
+  'type': 'BOOKING_UNCLAIMED',
+  'severity': 'CRITICAL',
+  'title': 'No professional for booking FK-1042',
+  'message': 'Nobody has taken this booking. Assign a professional in Bookings.',
+  'entityId': 'b1',
+  'bookingId': 'b1',
+  'createdAt': '2026-12-24T09:00:00.000Z',
+};
+const _lowRating = {'id': 'ALT-RTG-1', 'type': 'LOW_RATING', 'severity': 'HIGH', 'title': 'Low Worker Rating', 'message': '2/5'};
+
+Object _alerts(List<Object> rows) => {'totalAlerts': rows.length, 'alerts': rows};
+Object _health(bool breached) => {
+      'anyBreached': breached,
+      'triggers': [
+        {
+          'key': 'cancelRate',
+          'label': 'Cancellations',
+          'value': breached ? 40 : 1,
+          'unit': 'percent',
+          'threshold': 30,
+          'breached': breached,
+          'window': 'last 24h',
+        },
+      ],
+    };
+Object _money(int stuck) => {
+      'alerts': {'stuckPayments': stuck},
+    };
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final answers = <String, Object>{};
+  AdminNavSection? opened;
+
+  void panelTest(String name, Future<void> Function(WidgetTester) body) {
+    testWidgets(name, (tester) => http.runWithClient(() async {
+        await tester.runAsync(() async {
+          SharedPreferences.setMockInitialValues({});
+          await FixKaroStorageService.instance.init();
+        });
+        opened = null;
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: AdminOperationsAlertsPanel(onNavigate: (s) => opened = s))),
+        ));
+        await tester.pumpAndSettle();
+        await body(tester);
+      }, () => MockClient((request) async {
+            final answer = answers.entries.firstWhere((e) => request.url.path.endsWith(e.key)).value;
+            final headers = {'content-type': 'application/json; charset=utf-8'};
+            if (answer is int) {
+              return http.Response(jsonEncode({'success': false, 'error': {'code': 'X', 'message': 'no'}}), answer,
+                  headers: headers);
+            }
+            return http.Response(jsonEncode({'success': true, 'data': answer}), 200, headers: headers);
+          })));
+  }
+
+  setUp(() => answers
+    ..clear()
+    ..addAll({'/admin/alerts': _alerts([]), '/pilot-health': _health(false), '/money-hub/overview': _money(0)}));
+
+  panelTest('everything answered and quiet: the empty state, "Normal", no Retry', (tester) async {
+    expect(find.text('Normal'), findsOneWidget);
+    expect(find.textContaining('No alerts:'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+  });
+
+  panelTest('the unclaimed booking is listed first and opens Bookings', (tester) async {
+    answers['/admin/alerts'] = _alerts([_lowRating, _unclaimed]);
+    answers['/pilot-health'] = _health(true);
+    answers['/money-hub/overview'] = _money(2);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+          body: SingleChildScrollView(
+              child: AdminOperationsAlertsPanel(refreshToken: 1, onNavigate: (s) => opened = s))),
+    ));
+    await tester.pumpAndSettle();
+
+    final unclaimed = find.text('No professional for booking FK-1042');
+    expect(unclaimed, findsOneWidget);
+    expect(find.text('Pilot stop trigger: Cancellations'), findsOneWidget);
+    expect(find.textContaining('40% (limit 30%, last 24h)'), findsOneWidget);
+    expect(find.text('Stuck payments: 2'), findsOneWidget);
+    expect(find.text('4 Active'), findsOneWidget);
+    expect(tester.getTopLeft(unclaimed).dy, lessThan(tester.getTopLeft(find.text('Low Worker Rating')).dy));
+    expect(tester.getTopLeft(unclaimed).dy, lessThan(tester.getTopLeft(find.text('Stuck payments: 2')).dy));
+    await tester.tap(unclaimed);
+    expect(opened, AdminNavSection.bookings);
+    await tester.tap(find.text('Stuck payments: 2'));
+    expect(opened, AdminNavSection.payments);
+  });
+
+  group('a source that fails is never "Normal"', () {
+    setUp(() => answers['/admin/alerts'] = 500);
+
+    panelTest('failed alerts show Retry, and Retry loads the rows', (tester) async {
+      expect(find.text('Normal'), findsNothing);
+      expect(find.textContaining('No alerts:'), findsNothing);
+      expect(find.text('Not checked'), findsOneWidget);
+      expect(find.text('Server alerts: could not be loaded.'), findsOneWidget);
+
+      answers['/admin/alerts'] = _alerts([_unclaimed]);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('No professional for booking FK-1042'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+    });
+  });
+
+  group('missing permission or route', () {
+    setUp(() {
+      answers['/pilot-health'] = 404;
+      answers['/money-hub/overview'] = 403;
+    });
+
+    panelTest('is said plainly', (tester) async {
+      expect(find.text('Pilot health: not available on this server yet.'), findsOneWidget);
+      expect(find.text('Stuck payments: your role cannot see this.'), findsOneWidget);
+      expect(find.text('Normal'), findsNothing);
+    });
+  });
+
+  group('a wrong shape', () {
+    setUp(() => answers['/admin/alerts'] = <String, Object>{'rows': <Object>[]});
+
+    panelTest('is a failure, not an empty list', (tester) async {
+      expect(find.text('Server alerts: could not be loaded.'), findsOneWidget);
+      expect(find.text('Normal'), findsNothing);
+    });
+  });
+}

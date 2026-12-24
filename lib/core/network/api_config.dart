@@ -308,6 +308,8 @@ class ApiConfig {
   static String adminBookingEconomics(String bookingId) => '$baseUrl/api/v1/admin/bookings/$bookingId/economics';
   static String adminBookingOverride(String bookingId) => '$baseUrl/api/v1/admin/bookings/$bookingId/override';
   static String get adminAlerts => '$baseUrl/api/v1/admin/alerts';
+  static String get adminPilotHealth => '$baseUrl/api/v1/admin/diagnostics/pilot-health';
+  static String get adminMoneyHubOverview => '$baseUrl/api/v1/admin/money-hub/overview?range=30d';
 
   // Phase 3: Admin Coupons & Cash Collection
   static String get adminCoupons => '$baseUrl/api/v1/admin/coupons';
