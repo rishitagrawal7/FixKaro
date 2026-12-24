@@ -12,10 +12,23 @@ import 'worker_main_navigation.dart';
 import 'worker_registration_screen.dart';
 import '../../../core/services/localization_service.dart';
 
+/// Why a worker's OTP sign-in failed, in their language (TG-29): not every failure is a wrong code.
+String otpFailureMessage(String? code, int? statusCode) {
+  if (code == 'PHONE_REGISTERED_AS_CUSTOMER') return tr('worker.otp.registered_as_customer');
+  if (statusCode == 429 || const {'TOO_MANY_REQUESTS', 'RATE_LIMIT_EXCEEDED', 'MAX_ATTEMPTS_EXCEEDED'}.contains(code)) {
+    return tr('worker.otp.too_many_tries');
+  }
+  if (statusCode == 0 || statusCode == 408) return tr('worker.otp.no_internet');
+  return tr('worker.otp.invalid_otp_please_try');
+}
+
 class WorkerOtpScreen extends StatefulWidget {
-  const WorkerOtpScreen({super.key, required this.phone});
+  const WorkerOtpScreen({super.key, required this.phone, this.repository});
 
   final String phone;
+
+  /// Tests pass a repository with a fake server; the app uses the shared one.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerOtpScreen> createState() => _WorkerOtpScreenState();
@@ -66,7 +79,7 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
     });
 
     try {
-      final repo = WorkerRepository.instance;
+      final repo = widget.repository ?? WorkerRepository.instance;
       final success = await repo.verifyOtp(
         phone: widget.phone,
         otp: _otpController.text.trim(),
@@ -77,9 +90,7 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
       if (!success) {
         setState(() {
           // A customer's number is told so, rather than "invalid OTP"
-          _errorMessage = repo.lastLoginErrorCode == 'PHONE_REGISTERED_AS_CUSTOMER'
-              ? tr('worker.otp.registered_as_customer')
-              : tr('worker.otp.invalid_otp_please_try');
+          _errorMessage = otpFailureMessage(repo.lastLoginErrorCode, repo.lastLoginError?.statusCode);
           _isLoading = false;
         });
         return;
@@ -115,16 +126,18 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
       _errorMessage = null;
     });
 
-    await WorkerRepository.instance.resendOtp(widget.phone);
+    final sent = await (widget.repository ?? WorkerRepository.instance).resendOtp(widget.phone);
 
     if (!mounted) return;
 
     setState(() => _isResending = false);
-    _startResendTimer();
+    // Only a code the server sent is reported as sent (TG-29)
+    if (sent) _startResendTimer();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(tr('worker.otp.otp_sent_again_to')),
-        duration: Duration(seconds: 2),
+        key: Key(sent ? 'otp_resent' : 'otp_resend_failed'),
+        content: Text(tr(sent ? 'worker.otp.otp_sent_again_to' : 'worker.otp.resend_failed')),
+        duration: const Duration(seconds: 3),
       ),
     );
   }

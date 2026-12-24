@@ -163,6 +163,7 @@ class WorkerRepository {
     required String otp,
   }) async {
     lastLoginErrorCode = null;
+    lastLoginError = null;
     final phoneError = WorkerValidators.validateMobile(phone);
     final otpError = WorkerValidators.validateOtp(otp);
     if (phoneError != null || otpError != null) return false;
@@ -201,6 +202,7 @@ class WorkerRepository {
     } on ApiException catch (e) {
       debugPrint('WorkerRepository: verifyOtp failed: $e');
       lastLoginErrorCode = e.code;
+      lastLoginError = e;
       return false;
     }
   }
@@ -962,13 +964,19 @@ class WorkerRepository {
 
   Future<bool> startTransit(String taskId) async {
     final now = DateTime.now();
+    lastActionError = null;
 
     if (isLoggedInNotifier.value) {
       try {
         await _api.updateJobStatus(taskId, 'WORKER_EN_ROUTE');
       } catch (e) {
         debugPrint('WorkerRepository: startTransit API failed: $e');
-        // Queue action offline for automatic sync
+        // The server said no (403/409): the job is not on the way; never queue a refusal (TG-25)
+        if (_isServerRefusal(e)) {
+          lastActionError = tr('worker.task_details.step_refused');
+          return false;
+        }
+        // Offline or timeout: queue for automatic sync
         WorkerOfflineSyncService.instance.enqueueAction(
           actionType: 'UPDATE_JOB_STATUS',
           targetId: taskId,

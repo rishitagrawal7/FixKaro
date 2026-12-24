@@ -945,6 +945,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.your_professional_is_on_the':
         'Your professional is on the way.',
     'web.tracking.your_specialist_is_assigned': 'Your Specialist is Assigned',
+    'web.booking_details.complaint_not_sent': 'Your complaint was not sent. Check your internet and try again.',
   },
   'hi': {
     'web.booking.youpi_done': 'मैंने भुगतान कर दिया',
@@ -1881,5 +1882,6 @@ const customerWebStrings = <String, Map<String, String>>{
         'अभी आपकी कोई बुकिंग रास्ते में या चालू नहीं है।',
     'web.tracking.your_professional_is_on_the': 'आपका प्रोफेशनल रास्ते में है।',
     'web.tracking.your_specialist_is_assigned': 'आपके विशेषज्ञ असाइन हो गए हैं',
+    'web.booking_details.complaint_not_sent': 'आपकी शिकायत नहीं भेजी गई। इंटरनेट जांचें और फिर कोशिश करें।',
   },
 };

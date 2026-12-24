@@ -1423,6 +1423,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         messenger.showSnackBar(
                           SnackBar(content: Text(tr('worker.task_details.status_updated_to_on'))),
                         );
+                      } else {
+                        // Refused by the server: say so, never silent (TG-25)
+                        messenger.showSnackBar(SnackBar(
+                          key: const Key('transit_refused'),
+                          content: Text(_repository.lastActionError ?? tr('worker.task_details.could_not_reach_server')),
+                          backgroundColor: FixKaroDesignSystem.errorRose,
+                        ));
                       }
                     } finally {
                       if (mounted) setState(() => _isActionInProgress = false);
