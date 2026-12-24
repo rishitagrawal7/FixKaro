@@ -1066,6 +1066,17 @@ class WorkerRepository {
     }
   }
 
+  /// Tells the server the work is finished, so the customer's app can offer "confirm" (B-04).
+  /// Best effort: the job still completes with the customer's PIN.
+  Future<void> markReadyForCompletion(String taskId) async {
+    if (!isLoggedInNotifier.value) return;
+    try {
+      await _api.updateJobProgress(taskId, 'READY_FOR_COMPLETION');
+    } catch (e) {
+      debugPrint('WorkerRepository: markReadyForCompletion failed: $e');
+    }
+  }
+
   Future<bool> completeTask({
     required String taskId,
     required String notes,

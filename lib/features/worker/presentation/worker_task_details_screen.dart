@@ -66,12 +66,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         _serverChecklist = items;
         for (final item in items) {
           if (item['completed'] == true) {
-            _checkedChecklistItems.add(item['id']?.toString() ?? item['title']?.toString() ?? '');
+            _checkedChecklistItems.add(_checklistKey(item));
           }
         }
       });
     }
   }
+
+  /// The server keys a checklist row on `itemKey`; `id` is only the row's own UUID (B-03).
+  static String _checklistKey(Map<String, dynamic> item) =>
+      (item['itemKey'] ?? item['id'] ?? item['title'])?.toString() ?? '';
 
   @override
   void dispose() {
@@ -647,7 +651,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     final serverItems = _serverChecklist;
     final useServer = serverItems != null && serverItems.isNotEmpty;
     final checklistKeys = useServer
-        ? serverItems.map((e) => e['id']?.toString() ?? e['title']?.toString() ?? '').toList()
+        ? serverItems.map(_checklistKey).toList()
         : defaultChecklist;
     final checklistLabels = useServer
         ? serverItems.map((e) => e['title']?.toString() ?? e['id']?.toString() ?? '').toList()
@@ -715,8 +719,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   }
                 });
                 if (useServer) {
-                  final itemId = serverItems[idx]['id']?.toString() ?? key;
-                  _repository.updateJobChecklistItem(task.id, itemId, completed: val == true);
+                  _repository.updateJobChecklistItem(task.id, key, completed: val == true);
                 }
               },
             );
@@ -1954,6 +1957,8 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
   }
 
   void _showCompletionSheet(BuildContext context, WorkerTask task) {
+    // The work is finished: the customer may now confirm it in their app too (B-04). The PIN works without this.
+    unawaited(_repository.markReadyForCompletion(task.id));
     final notesController = TextEditingController();
     final pinController = TextEditingController();
     String? pinError;
