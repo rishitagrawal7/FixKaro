@@ -26,14 +26,15 @@ String? approvalAmountProblem(Map<String, dynamic> req) {
   // Its list still sends amountRupees: 0 for them until the backend adds the paise figure (Agent 2).
   final rawRupees = asNum(req['amountRupees']);
   final paise = asNum(req['amountPaise']) ?? asNum(req['differencePaise'])?.abs() ?? asNum(req['diffPaise'])?.abs();
+  // The server acts only on the paise figure (payload.amountPaise || 0): without one, approving records Rs 0
+  if (paise == null) return 'missing';
   // A 0 next to a real paise figure is the mapper's default, not a second amount
-  final rupees = (rawRupees == 0 && paise != null) ? null : rawRupees;
-  if (rupees == null && paise == null) return 'missing';
-  final value = rupees ?? paise! / 100;
+  final rupees = rawRupees == 0 ? null : rawRupees;
+  final value = rupees ?? paise / 100;
   if (!value.isFinite || value <= 0) return 'missing';
-  if (paise != null && !paise.isFinite) return 'mismatch';
-  if (rupees != null && paise != null && !(rupees * 100).isFinite) return 'mismatch';
-  if (rupees != null && paise != null && (rupees * 100).round() != paise.round()) return 'mismatch';
+  if (!paise.isFinite) return 'mismatch';
+  if (rupees != null && !(rupees * 100).isFinite) return 'mismatch';
+  if (rupees != null && (rupees * 100).round() != paise.round()) return 'mismatch';
   return null;
 }
 

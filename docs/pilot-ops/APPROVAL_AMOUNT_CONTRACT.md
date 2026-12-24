@@ -25,7 +25,7 @@ A real row carries one paise field: `amountPaise` (refund / payout adjustment), 
 - Paise field, first one present wins: `amountPaise` → `differencePaise` (absolute) → `diffPaise` (absolute).
   Numbers or numeric strings. Integer paise.
 - `amountRupees: 0` next to a paise field is ignored (mapper default).
-- Blocked as **missing**: no amount, zero, negative, or not a number.
+- Blocked as **missing**: no paise field (rupees alone is not enough: the server acts only on `amountPaise`), or zero, negative, or not a number.
 - Blocked as **mismatch**: `amountRupees` (non-zero) × 100 ≠ paise.
 
 ## Backend fix needed (Agent 2)
