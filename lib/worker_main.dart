@@ -39,6 +39,7 @@ Future<void> _startWorkerApp() async {
   // Loads the saved language so the first frame already shows it
   WorkerLanguageVoiceService.instance;
   AppConfigService.instance.initialize(clientType: AppClientType.workerApp);
+  WorkerStartup.loadRemoteFlags();
   FlutterError.onError = (details) {
     CrashReportingService.instance.recordError(
       details.exception,

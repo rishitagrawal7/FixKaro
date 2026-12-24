@@ -49,7 +49,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
     }
   }
 
-  void _showCreateTicketSheet({String initialCategory = 'JOB_PAYMENT'}) {
+  void _showCreateTicketSheet({String initialCategory = 'PAYMENT'}) {
     String category = initialCategory;
     String priority = 'MEDIUM';
     final subjectController = TextEditingController();
@@ -151,13 +151,14 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                     initialValue: category,
                     decoration: InputDecoration(labelText: tr('worker.support.issue_category')),
                     items: [
-                      DropdownMenuItem(value: 'JOB_PAYMENT', child: Text(tr('worker.support.payment_payouts'))),
-                      DropdownMenuItem(value: 'DISPATCH_ASSIGNMENT', child: Text(tr('worker.support.dispatch_reassignment'))),
-                      DropdownMenuItem(value: 'CUSTOMER_DISPUTE', child: Text(tr('worker.support.customer_behavior_dispute'))),
+                      // The server's categories; anything else is stored as OTHER (B-06)
+                      DropdownMenuItem(value: 'PAYMENT', child: Text(tr('worker.support.payment_payouts'))),
+                      DropdownMenuItem(value: 'JOB_ISSUE', child: Text(tr('worker.support.job_issue'))),
+                      DropdownMenuItem(value: 'ACCOUNT', child: Text(tr('worker.support.kyc_account_verification'))),
                       DropdownMenuItem(value: 'TECHNICAL', child: Text(tr('worker.support.app_issue_bug'))),
-                      DropdownMenuItem(value: 'KYC_ACCOUNT', child: Text(tr('worker.support.kyc_account_verification'))),
+                      DropdownMenuItem(value: 'OTHER', child: Text(tr('worker.support.other'))),
                     ],
-                    onChanged: (val) => setSheetState(() => category = val ?? 'JOB_PAYMENT'),
+                    onChanged: (val) => setSheetState(() => category = val ?? 'PAYMENT'),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(

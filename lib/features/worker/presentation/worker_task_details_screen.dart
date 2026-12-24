@@ -66,12 +66,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         _serverChecklist = items;
         for (final item in items) {
           if (item['completed'] == true) {
-            _checkedChecklistItems.add(item['id']?.toString() ?? item['title']?.toString() ?? '');
+            _checkedChecklistItems.add(_checklistKey(item));
           }
         }
       });
     }
   }
+
+  /// The server keys a checklist row on `itemKey`; `id` is only the row's own UUID (B-03).
+  static String _checklistKey(Map<String, dynamic> item) =>
+      (item['itemKey'] ?? item['id'] ?? item['title'])?.toString() ?? '';
 
   @override
   void dispose() {
@@ -647,7 +651,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     final serverItems = _serverChecklist;
     final useServer = serverItems != null && serverItems.isNotEmpty;
     final checklistKeys = useServer
-        ? serverItems.map((e) => e['id']?.toString() ?? e['title']?.toString() ?? '').toList()
+        ? serverItems.map(_checklistKey).toList()
         : defaultChecklist;
     final checklistLabels = useServer
         ? serverItems.map((e) => e['title']?.toString() ?? e['id']?.toString() ?? '').toList()
@@ -715,8 +719,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   }
                 });
                 if (useServer) {
-                  final itemId = serverItems[idx]['id']?.toString() ?? key;
-                  _repository.updateJobChecklistItem(task.id, itemId, completed: val == true);
+                  _repository.updateJobChecklistItem(task.id, key, completed: val == true);
                 }
               },
             );
@@ -1957,6 +1960,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     final notesController = TextEditingController();
     final pinController = TextEditingController();
     String? pinError;
+    String? askResult;
     final List<XFile> pickedFiles = [];
     final List<String> uploadedUrls = [];
     bool isUploading = false;
@@ -2176,6 +2180,45 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     ],
                   ],
                 ),
+                const SizedBox(height: 16),
+                // Instead of the PIN: the customer confirms in their own app. Explicit, never on just opening (B-04)
+                OutlinedButton.icon(
+                  key: const Key('ask_customer_confirm'),
+                  icon: const Icon(Icons.phone_android_rounded, size: 16),
+                  label: Text(tr('worker.task_details.ask_customer_to_confirm')),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          final yes = await showDialog<bool>(
+                            context: sheetCtx,
+                            builder: (dialogCtx) => AlertDialog(
+                              content: Text(tr('worker.task_details.is_work_fully_finished')),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.of(dialogCtx).pop(false),
+                                  child: Text(tr('worker.common.cancel')),
+                                ),
+                                ElevatedButton(
+                                  key: const Key('ask_customer_confirm_yes'),
+                                  onPressed: () => Navigator.of(dialogCtx).pop(true),
+                                  child: Text(tr('worker.task_details.yes_work_finished')),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (yes != true) return;
+                          final sent = await _repository.markReadyForCompletion(task.id);
+                          if (!sheetCtx.mounted) return;
+                          // Inside the sheet: a snackbar would be hidden behind it
+                          setSheetState(() => askResult = tr(sent
+                              ? 'worker.task_details.customer_can_confirm_now'
+                              : 'worker.task_details.could_not_ask_customer'));
+                        },
+                ),
+                if (askResult != null) ...[
+                  const SizedBox(height: 8),
+                  Text(askResult!, key: const Key('ask_customer_result'), style: const TextStyle(fontSize: 13)),
+                ],
                 const SizedBox(height: 16),
                 TextField(
                   key: const Key('completion_pin_field'),

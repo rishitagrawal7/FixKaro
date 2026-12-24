@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/services/feature_flag_service.dart';
+
 /// The slow parts of starting the worker app (Firebase, the notification permission dialog and token
 /// registration, the first connectivity check). They run after the first screen is on, each with its own
 /// time limit, so a slow or missing network never keeps the app on a blank screen.
@@ -11,6 +13,10 @@ class WorkerStartup {
   static const firebaseTimeout = Duration(seconds: 10);
   static const notificationsTimeout = Duration(seconds: 20);
   static const connectivityTimeout = Duration(seconds: 5);
+
+  /// Remote switches the worker screens read (Truecaller, kill switches). Fire and forget: the app
+  /// keeps its built-in defaults until they arrive, and a failure never blocks startup.
+  static void loadRemoteFlags() => unawaited(FeatureFlagService.instance.refresh());
 
   /// Starts the services in order and returns a future that always completes normally. Call it without
   /// awaiting. [onFirebaseReady] runs only if Firebase started (crash reporting needs it).

@@ -513,7 +513,8 @@ class _CustomerTicketsTabState extends State<CustomerTicketsTab> {
             final subject = ticket['subject'] as String? ?? tr('customer_support.support_request');
             final category = ticket['category'] as String? ?? 'GENERAL';
             final description = ticket['description'] as String? ?? '';
-            final adminReply = ticket['resolutionNotes'] as String? ?? ticket['adminReply'] as String?;
+            // The office's reply is `agentNotes`, as the website reads it (B-12)
+            final adminReply = ticket['agentNotes'] as String?;
 
             Color badgeColor;
             switch (status) {
