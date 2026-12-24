@@ -491,4 +491,7 @@ it.sequential('approving a bonus counts what the worker already had today, appro
   const next = await call('POST', '/api/v1/admin/financial-adjustments', a3.token,
     { bookingId: b.id, workerId: w.profileId, type: 'WORKER_EARNING_ADJUSTMENT', amountPaise: part, reason: 'authz next' });
   expect(next.statusCode, next.body).toBe(202);
+  // Under the limit on its own, over it with the day: a second non-founder cannot approve it
+  const nextId = next.json().data?.approvalId ?? next.json().approvalId;
+  expect((await approve(nextId, a2.token)).statusCode).toBe(403);
 });
