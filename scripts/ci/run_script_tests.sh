@@ -24,6 +24,7 @@ else
     ${known} || { echo "FAIL  unknown group: ${g}. Groups: ${FAILCLOSED} ${SCRIPTS}"; exit 2; }
   done
 fi
+echo "Testing the scripts in: ${FIXKARO_TEST_ROOT:-this checkout ($(cd "${HERE}/../.." && pwd))}"
 out="$(mktemp)"; trap 'rm -f "${out}"' EXIT
 rc=0
 # shellcheck disable=SC2086

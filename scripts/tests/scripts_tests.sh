@@ -66,6 +66,10 @@ EOF
   check 'bootstrap: ... and no staging.env was created' '[ ! -e "${G}/staging.env" ]'
   cp "${G}/first.env" "${G}/staging.env"; echo 'export DEV_SKIP_OTP=true' >> "${G}/staging.env"
   bs X=1; expect 'bootstrap: DEV_SKIP_OTP=true is refused' 1 --has 'DEV_SKIP_OTP=true'
+  cp "${G}/first.env" "${G}/staging.env"; echo 'AUTO_MIGRATE_ON_BOOT=true' >> "${G}/staging.env"
+  bs X=1; expect 'bootstrap: AUTO_MIGRATE_ON_BOOT=true is refused' 1 --has 'AUTO_MIGRATE_ON_BOOT=true'
+  cp "${G}/first.env" "${G}/staging.env"; sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=/' "${G}/staging.env"
+  bs VOLUME_EXISTS=1; expect 'bootstrap: empty database password next to a database is refused' 1 --has 'POSTGRES_PASSWORD is empty'
   cp "${G}/first.env" "${G}/staging.env"; rm -rf "${G}/state"
   bs DEK_FLAG=false; expect 'bootstrap: stops until the key backup is confirmed' 1 --has 'confirm the offline copy'
 fi
@@ -80,7 +84,7 @@ stack() {  # stack DIR
   shim "${d}/bin/stat" 'case "$*" in *%a*) echo "${FAKE_MODE:-600}";; *) /usr/bin/stat "$@";; esac'
   shim "${d}/bin/docker" 'echo "$*" >> "${SIM}/calls.log"
 case "$*" in
-  *pg_dump*) [ -n "${DUMP_FAILS:-}" ] && exit 1; echo PGDMP;;
+  *pg_dump*) [ -n "${DUMP_FAILS:-}" ] && exit 1; [ -n "${DUMP_EMPTY:-}" ] && exit 0; echo PGDMP;;
   *"pg_restore --list"*) cat >/dev/null; [ -z "${LIST_FAILS:-}" ] || exit 1;;
   *"pg_restore -U"*) cat >/dev/null; [ -z "${RESTORE_FAILS:-}" ] || exit 1;;
   *"s3 ls"*) for d in ${LISTING:-20260101T213000Z}; do echo "x x 1 fixkaro-staging-$d.dump"; done;;
@@ -116,6 +120,13 @@ if want backup; then
   old="$(date -u -d '200 days ago' +%Y%m%d)T213000Z"; new="$(date -u -d '2 days ago' +%Y%m%d)T213000Z"
   st "${B}" backup.sh LISTING="${old} ${new}"; check 'backup: retention deletes the old copy, never the recent one' 'grep -q "${old}" "${B}/rm.log" && ! grep -q "${new}" "${B}/rm.log"'
 
+  st "${B}" backup.sh DUMP_EMPTY=1; expect 'backup: an empty dump is refused' 1 --has 'dump is empty'
+  sed -i 's/^BACKUP_KEEP_MONTHLY=.*/BACKUP_KEEP_MONTHLY=13/' "${B}/st/backup.env"; : > "${B}/rm.log"; om="$(date -u -d '200 days ago' +%Y%m)"
+  st "${B}" backup.sh LISTING="${om}01T213000Z ${om}02T213000Z"
+  check 'backup: the first copy of a kept month survives, the second goes' 'grep -q "${om}02" "${B}/rm.log" && ! grep -q "${om}01" "${B}/rm.log"'
+  st "${B}" restore-test.sh FAKE_MODE=644; expect 'restore-test: world-readable env file is refused' 1 --has 'chmod 600'
+  : > "${B}/calls.log"; st "${B}" restore-test.sh X=1
+  check 'restore-test: the dump is restored into the scratch database only' 'grep -q "pg_restore -U" "${B}/calls.log" && ! grep "pg_restore -U" "${B}/calls.log" | grep -qv -- "-d fixkaro_restore_test "'
   st "${B}" restore-test.sh X=1; expect 'restore-test: a good copy passes' 0 --has 'RESTORE TEST PASSED'
   st "${B}" restore-test.sh MIGRATIONS=0; expect 'restore-test: a copy without migrations fails' 1 --has 'RESTORE TEST FAILED' --not 'RESTORE TEST PASSED'
   st "${B}" restore-test.sh DOWNLOAD_FAILS=1; check 'restore-test: failed download never passes' '[ "${RC}" != 0 ] && ! grep -q "RESTORE TEST PASSED" "${T}/out"'
@@ -136,6 +147,13 @@ if want offsite; then
   check 'offsite: what left the box is the encrypted file' 'head -c 21 "${O}"/remote/*.age | grep -q age-encryption && ! grep -q "PGDMP data" "${O}"/remote/*.age'
   printf 'RCLONE_DEST=r:off\nAGE_RECIPIENT=AGE-SECRET-KEY-1XXXX\n' > "${O}/offsite.env"
   st "${O}" backup_offsite.sh FIXKARO_OFFSITE_ENV="${O}/offsite.env"; expect 'offsite: a private key in the config is refused' 1 --has 'public key'
+  printf 'RCLONE_DEST=r:off\nAGE_RECIPIENT=age1%058d\n' 0 > "${O}/offsite.env"
+  st "${O}" backup_offsite.sh FIXKARO_OFFSITE_ENV="${O}/offsite.env" FAKE_MODE=644; expect 'offsite: a world-readable config is refused' 1 --has 'chmod 600'
+  : > "${O}/del.log"; keep=""
+  for n in 3 2 1; do d="$(date -u -d "${n} days ago" +%Y%m%d)"; : > "${O}/remote/fixkaro-staging-${d}T000001Z.dump.age"; keep="${keep} ${d}T000001Z"; done
+  od="$(date -u -d '200 days ago' +%Y%m%d)"; : > "${O}/remote/fixkaro-staging-${od}T000001Z.dump.age"
+  st "${O}" backup_offsite.sh FIXKARO_OFFSITE_ENV="${O}/offsite.env"
+  check 'offsite: retention deletes the old copy and no recent one' 'grep -q "${od}" "${O}/del.log" && [ "$(wc -l < "${O}/del.log")" = 1 ]'
 fi
 
 if want migrate; then
@@ -143,9 +161,13 @@ if want migrate; then
   nodeploy() { ! grep -q 'migrate deploy' "${M}/calls.log"; }
   : > "${M}/calls.log"; st "${M}" migrate.sh X=1; expect 'migrate: refuses without a fresh backup' 1 --has 'No non-empty backup'
   check 'migrate: ... and applies nothing' nodeploy
+  : > "${M}/st/backups/fixkaro-staging-20260102T000000Z.dump"
+  : > "${M}/calls.log"; st "${M}" migrate.sh X=1; check 'migrate: an empty backup is not a backup' '[ "${RC}" != 0 ] && nodeploy'
+  rm -f "${M}/st/backups/"*.dump
   echo PGDMP > "${M}/st/backups/fixkaro-staging-20260101T000000Z.dump"; touch -d '3 hours ago' "${M}/st/backups/"*.dump
   : > "${M}/calls.log"; st "${M}" migrate.sh X=1; check 'migrate: an old backup is refused' '[ "${RC}" != 0 ] && nodeploy'
   touch "${M}/st/backups/"*.dump
+  : > "${M}/calls.log"; st "${M}" migrate.sh FAKE_MODE=644; check 'migrate: world-readable env file is refused' '[ "${RC}" != 0 ] && grep -q "chmod 600" "${T}/out" && nodeploy'
   : > "${M}/calls.log"; ARGS=--dry-run st "${M}" migrate.sh X=1; check 'migrate: --dry-run applies nothing' '[ "${RC}" = 0 ] && nodeploy'
   : > "${M}/calls.log"; st "${M}" migrate.sh DB_DOWN=1; check 'migrate: unreachable database applies nothing' '[ "${RC}" != 0 ] && nodeploy'
   : > "${M}/calls.log"; st "${M}" migrate.sh X=1; check 'migrate: with a fresh backup it applies (control)' '[ "${RC}" = 0 ] && ! nodeploy'
@@ -159,10 +181,12 @@ if want rollback; then
 echo "$*" >> "$F/calls.log"
 case "$1" in info) exit 0;; image) case "$2" in inspect) cat "$(tag "${@: -1}")" 2>/dev/null || exit 1;; ls) :;; esac;;
  tag) v="$(cat "$(tag "$2")" 2>/dev/null || echo "$2")"; echo "$v" > "$(tag "$3")";;
- inspect) case "$*" in *.Image*) cat "$(tag fixkaro-backend:staging)";; *) echo healthy;; esac;;
+ inspect) case "$*" in *.Image*) cat "$(tag fixkaro-backend:staging)";; *) echo "${HEALTH:-healthy}";; esac;;
  compose) shift; while [ "$1" = --env-file ]; do shift 2; done
    case "$1" in ps) echo cid;; exec) shift; [ "$1" = -T ] && shift; svc="$1"; shift
-     if [ "$svc" = backend ]; then echo "{\"database\":\"connected\"}"; elif [[ "$*" == pg_restore* ]]; then cat >/dev/null; [ -z "${BAD_DUMP:-}" ] || exit 1; fi;; esac;; esac; exit 0'
+     if [ "$svc" = backend ]; then echo "{\"database\":\"connected\"}"; elif [[ "$*" == pg_dump* ]]; then echo PGDMP; elif [[ "$*" == pg_restore* ]]; then cat >/dev/null; [ -z "${BAD_DUMP:-}" ] || exit 1
+     elif [[ "$*" == *psql* ]]; then case "${@: -1}" in *to_regclass*) echo t;; *count*) echo 0;; esac; fi;; esac;; esac; exit 0'
+  fake_clock "${R}/bin"
   git -c init.defaultBranch=main init -q "${R}/app"; A="${R}/app"
   git -C "${A}" config core.autocrlf false; git -C "${A}" config user.email t@t; git -C "${A}" config user.name t
   mkdir -p "${A}/deploy/staging" "${A}/scripts/staging" "${A}/backend/prisma/migrations"
@@ -184,8 +208,11 @@ case "$1" in info) exit 0;; image) case "$2" in inspect) cat "$(tag "${@: -1}")"
   mkdir -p "${A}/deploy/staging/backups"; echo PGDMP > "${A}/deploy/staging/backups/d.dump"; : > "${R}/fake/calls.log"
   rb --restore-db backups/d.dump --yes; expect 'rollback: database restore needs the data-loss flag' 1 --has 'i-understand-data-loss'
   check 'rollback: ... and no database was touched' '! grep -qiE "CREATE DATABASE|RENAME TO|stop backend" "${R}/fake/calls.log"'
-  EXTRA=BAD_DUMP=1; rb --restore-db backups/d.dump --yes --i-understand-data-loss; EXTRA=
-  check 'rollback: an unreadable dump is refused before anything stops' '[ "${RC}" != 0 ] && ! grep -qE "stop backend|RENAME TO" "${R}/fake/calls.log"'
+  : > "${R}/fake/calls.log"; EXTRA=BAD_DUMP=1; rb --restore-db backups/d.dump --yes --i-understand-data-loss; EXTRA=
+  check 'rollback: an unreadable dump is refused before anything stops' '[ "${RC}" != 0 ] && grep -q "not a readable pg_dump file" "${T}/out" && ! grep -qE "stop backend|RENAME TO" "${R}/fake/calls.log"'
+  rb --restore-db backups/d.dump --yes --i-understand-data-loss; expect 'rollback: a good dump restores (control)' 0 --has 'RESTORED from'
+  git -C "${A}" checkout -q --detach "${V2}"; EXTRA=HEALTH=unhealthy; rb --yes; EXTRA=
+  expect 'rollback: a backend that never gets healthy is a failure' 1 --has 'not healthy' --not 'ROLLED BACK to'
   rb --restore-db backups/missing.dump --yes --i-understand-data-loss; expect 'rollback: a missing dump is refused' 1 --has 'dump not found'
 fi
 
@@ -262,18 +289,19 @@ fi
 
 # ---------------------------------------------------------------------------------------------------------------
 if want killswitch; then
-  serve "${FIX}/fake_api.mjs" 18831
+  PORT=$(freeport); serve "${FIX}/fake_api.mjs" "${PORT}"
   cat > "${T}/ks.ps1" <<'EOF'
-param($Root, $Confirm, [switch]$NoConfirm)
+param($Root, $Url, $Confirm, [switch]$NoConfirm)
 $t = ConvertTo-SecureString 'tok-test-zzSECRETzz' -AsPlainText -Force
-$a = @{ ApiBaseUrl = 'http://127.0.0.1:18831'; AllowHttpLocal = $true; Token = $t; Action = 'stop' }
+$a = @{ ApiBaseUrl = $Url; AllowHttpLocal = $true; Token = $t; Action = 'stop' }
 if (-not $NoConfirm) { $a.ConfirmHost = $Confirm }
 & (Join-Path $Root 'scripts\ops\kill_switch.ps1') @a *>&1 | Out-String -Width 300
 exit $LASTEXITCODE
 EOF
-  ks() { run powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(win "${T}/ks.ps1")" -Root "$(win "${ROOT}")" "$@"; }
+  ks() { run powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(win "${T}/ks.ps1")" -Root "$(win "${ROOT}")" -Url "http://127.0.0.1:${PORT}" "$@"; }
   patched() { grep -q '^PATCH' "${T}/server.log"; }
   ks -Confirm 'staging-api.other.in'; check 'kill_switch: a wrong host name changes nothing' '[ "${RC}" != 0 ] && ! patched'
+  ks -Confirm '127.0.0'; check 'kill_switch: part of the host name changes nothing' '[ "${RC}" != 0 ] && ! patched'
   ks -NoConfirm; check 'kill_switch: without a console to type on, nothing changes' '[ "${RC}" != 0 ] && ! patched'
   ks -Confirm '127.0.0.1'; check 'kill_switch: the right host name applies (control)' '[ "${RC}" = 0 ] && patched && ! grep -q zzSECRETzz "${T}/out"'
 fi

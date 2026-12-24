@@ -29,7 +29,16 @@ run() { "$@" > "${T}/out" 2>&1; RC=$?; }
 win() { cygpath -w "$1"; }
 ps() { powershell -NoProfile -ExecutionPolicy Bypass -File "$@"; }
 shim() { mkdir -p "$(dirname "$1")"; printf '#!/usr/bin/env bash\n%s\n' "$2" > "$1"; chmod +x "$1"; }
-serve() { node "$@" > "${T}/server.log" 2>&1 & PIDS+=($!); sleep 1.5; }
+freeport() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})' | tr -d '\r'; }
+serve() {  # serve SERVER ARGS... : a server that did not stay up is a failure, never a silent skip
+  node "$@" > "${T}/server.log" 2>&1 & PIDS+=($!); sleep 1.5
+  kill -0 "$!" 2>/dev/null || { cp "${T}/server.log" "${T}/out"; bad "fake server did not start: $1"; }
+}
+# fake_clock DIR : "sleep" returns at once and moves "date +%s" forward, so health-check deadlines pass in no time
+fake_clock() {
+  shim "$1/sleep" 'echo $(( $(cat "'"$1"'/slept" 2>/dev/null || echo 0) + ${1%.*} )) > "'"$1"'/slept"'
+  shim "$1/date" 'if [ "$*" = +%s ]; then echo $(( $(/usr/bin/date +%s) + $(cat "'"$1"'/slept" 2>/dev/null || echo 0) )); else /usr/bin/date "$@"; fi'
+}
 want() { case " ${GROUPS_WANTED} " in *" $1 "*) return 0;; *) return 1;; esac; }
 finish() {  # finish LABEL : non-zero when anything failed OR nothing ran (an empty run is not a pass)
   echo
