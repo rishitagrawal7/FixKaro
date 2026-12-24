@@ -1800,6 +1800,19 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     });
   }
 
+  // Arrival is recorded in the audit log, not as a booking status (PJ-02)
+  const customerAfterArrival = async (db: any, current: { id: string; workerId?: string | null }) => {
+    if (request.user!.role === 'ADMIN' || !current.workerId || !db.auditLog?.findFirst) return false;
+    const worker = await db.workerProfile?.findUnique?.({ where: { id: current.workerId }, select: { userId: true } });
+    return Boolean(worker && await findArrival(db, current.id, worker.userId));
+  };
+  if (await customerAfterArrival(prisma, booking)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'CANCELLATION_NOT_ALLOWED', message: 'Your professional has already arrived. Please contact FixKaro Support to cancel.', requestId: request.id }
+    });
+  }
+
   // A YouPI sandbox payment has no gateway to refund through; reserveRefunds flags it for a bank transfer
   let capturedPayment = await prisma.payment.findFirst({
     where: { bookingId: booking.id, status: 'CAPTURED', NOT: { gatewayOrderId: { startsWith: YOUPI_ORDER_PREFIX } } },
@@ -1829,11 +1842,11 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
         code: 'TERMINAL_JOB_STATE'
       });
     }
-    if (request.user!.role !== 'ADMIN' && (
+    if ((request.user!.role !== 'ADMIN' && (
       liveBooking.status === BookingStatus.WORK_IN_PROGRESS ||
       (liveBooking.status as any) === 'WORKER_ARRIVED' ||
       (liveBooking.status as any) === (BookingStatus as any).WORKER_ARRIVED
-    )) {
+    )) || await customerAfterArrival(txOrPrisma, liveBooking)) {
       throw Object.assign(new Error('Cannot cancel booking while service is actively in progress or service professional has already arrived on-site.'), {
         code: 'CANCELLATION_NOT_ALLOWED'
       });

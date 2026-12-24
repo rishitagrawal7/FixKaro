@@ -464,6 +464,18 @@ export async function customerRequestCashCollectionHandler(request: FastifyReque
       });
     }
     if (existingCollection) {
+      // Completing the job already made this row, so the customer's own "I paid cash" is still to be recorded (PJ-11)
+      await prisma.$transaction(async (tx: any) => {
+        if (tx.$executeRaw) await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+        const recorded = await tx.auditLog.findFirst({ where: { entityId: bookingId, action: 'CUSTOMER_CASH_HANDOVER_REQUESTED' } });
+        if (recorded) return;
+        await tx.auditLog.create({
+          data: {
+            actorId: request.user!.userId, action: 'CUSTOMER_CASH_HANDOVER_REQUESTED', entityType: 'Booking', entityId: bookingId,
+            newState: { status: 'CASH_COLLECTION_REQUESTED', amountPaise: Number(amountPaise), requestedAt: new Date() }
+          }
+        });
+      });
       return reply.status(200).send({
         success: true,
         message: 'Cash collection request is already pending specialist verification.',
