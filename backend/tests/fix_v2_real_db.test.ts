@@ -141,4 +141,30 @@ describe('fix v2', () => {
     expect(res.statusCode, res.body).toBe(409);
     expect((await read(id)).workerId).toBe(first.id);
   });
+
+  it('tells the professional about an admin cancel, an override reassign and a customer cancel', async () => {
+    const first = await makeWorker();
+    const second = await makeWorker();
+    const push = vi.spyOn(workerController, 'sendFcmNotificationToWorker').mockResolvedValue(undefined as any);
+    const told = () => push.mock.calls.splice(0).map((c) => [c[0], (c[1] as any).data.type]);
+
+    const moved = await makeBooking('ASSIGNED', first.id);
+    const override = await call(`/api/v1/admin/bookings/${moved}/override`, { action: 'REASSIGN_WORKER', reason: 'v2 test', payload: { workerId: second.id } });
+    expect(override.statusCode, override.body).toBe(200);
+    expect(told()).toEqual([[first.userId, 'JOB_REMOVED'], [second.userId, 'JOB_ASSIGNED']]);
+
+    const cancelled = await call(`/api/v1/admin/bookings-center/${moved}/cancel`, { reason: 'v2 test', refundChoice: 'NONE' });
+    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    expect(told()).toEqual([[second.userId, 'JOB_CANCELLED']]);
+
+    const own = await makeBooking('ASSIGNED', first.id);
+    const customer = await prisma.customerProfile.findUniqueOrThrow({ where: { id: customerId } });
+    const sid = crypto.randomUUID();
+    await prisma.refreshToken.create({ data: { userId: customer.userId, tokenHash: crypto.randomBytes(16).toString('hex'), expiresAt: new Date(Date.now() + 86400_000), sessionId: sid } as any });
+    const token = signJwt({ userId: customer.userId, role: 'CUSTOMER', sid, ck: 'app' } as any, getEnv().JWT_SECRET, 3600);
+    const res = await app.inject({ method: 'POST', url: `/api/v1/bookings/${own}/cancel`, payload: { reason: 'v2 test' }, headers: { authorization: `Bearer ${token}` } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(told()).toEqual([[first.userId, 'JOB_CANCELLED']]);
+    push.mockRestore();
+  });
 });

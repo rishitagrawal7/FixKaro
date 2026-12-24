@@ -1,5 +1,6 @@
 import { notifyBookingStatus } from '../services/booking-state.service.js';
 import { claimedJobIds, sendFcmNotificationToWorker } from './worker.controller.js';
+import { notifyAssignedWorker } from '../services/worker-notify.service.js';
 import { bookingUsedUpi } from '../services/youpi.service.js';
 import { createWithUniqueReference } from '../services/booking-reference.service.js';
 import { refundView } from './pilot-ops.controller.js';
@@ -560,6 +561,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         },
       }).catch(() => {});
 
+      await notifyAssignedWorker(prisma, (booking as any).workerId, 'rescheduled', id);
       return reply.send({ success: true, message: 'Booking rescheduled successfully', data: updated });
     } catch (dbError) { rethrowIfDatabaseError(dbError);
       const existing = memoryBookings.get(id);
@@ -863,6 +865,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         bookingRef: booking.bookingReference || id,
         reason,
       });
+      await notifyAssignedWorker(prisma, (booking as any).workerId, 'cancelled', id);
 
       return reply.send({
         success: true,

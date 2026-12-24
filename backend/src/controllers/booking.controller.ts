@@ -26,6 +26,7 @@ import { isPushConfigured } from '../services/push.service.js';
 import { notifyEligibleWorkers, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
 import { findArrival, reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
 import { evaluateCoupon, redeemCoupon, reverseCouponForBooking } from './coupon.controller.js';
+import { notifyAssignedWorker } from '../services/worker-notify.service.js';
 import { completeReferralOnFirstBooking } from './referral.controller.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
@@ -1623,6 +1624,7 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
   if (idempotencyKey) {
     await saveIdempotencyRecord(prisma, idempotencyKey, `/api/v1/bookings/${booking.id}/reschedule`, 200, reschedulePayload, request.user?.userId);
   }
+  await notifyAssignedWorker(prisma, booking.workerId, 'rescheduled', booking.id);
 
   return reply.status(200).send(reschedulePayload);
 }
@@ -2052,6 +2054,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
   if (idempotencyKey) {
     await saveIdempotencyRecord(prisma, idempotencyKey, `/api/v1/bookings/${bookingId}/cancel`, 200, cancelPayload, request.user?.userId);
   }
+  await notifyAssignedWorker(prisma, booking.workerId, 'cancelled', booking.id);
 
   return reply.status(200).send(cancelPayload);
 }
