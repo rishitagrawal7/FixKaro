@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fixkaro_app/core/config/support_config.dart';
 import 'package:fixkaro_app/core/l10n/strings_common.dart';
 import 'package:fixkaro_app/core/l10n/strings_customer.dart';
 import 'package:fixkaro_app/core/l10n/strings_customer_web.dart';
 import 'package:fixkaro_app/core/l10n/strings_worker.dart';
+import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:fixkaro_app/core/services/pdf_receipt_service.dart';
+import 'package:fixkaro_app/features/booking/data/payment_repository.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,6 +18,12 @@ void main() {
   const keys = <String, Set<String>>{
     'cancel_notice_fee': {'fee', 'refund'},
     'express_service': {},
+    'pay_msg_verify_failed': {'contact'},
+    'err_too_many_tries': {},
+    'receipt.share_subject': {'id'},
+    'receipt.warranty_title': {},
+    'admin.payout.confirm_paid': {},
+    'admin.payout.confirm_reject': {},
     'worker_sos': {},
     'app.offline_banner': {},
     'review_order.verify_failed': {},
@@ -115,13 +124,34 @@ void main() {
     expect(pdf, isNot(contains('1800')));
     // The share subject is only reachable through the platform share sheet.
     final source = File('lib/core/services/pdf_receipt_service.dart').readAsStringSync();
-    expect(source, contains(r"'FixKaro receipt - ${booking.id}'"));
+    expect(source, contains("commonStrings['en']!['receipt.share_subject']"));
+    expect(commonStrings['en']!['receipt.share_subject'], 'FixKaro receipt - {id}');
     expect(source, isNot(contains('Tax Invoice')));
+  });
+
+  test('an unverified payment confirms nothing, gives the support contact and promises no refund', () {
+    final l10n = FixKaroLocalization.instance;
+    final before = l10n.currentLanguageNotifier.value;
+    addTearDown(() => l10n.currentLanguageNotifier.value = before);
+    for (final (language, unconfirmed, decides) in [
+      (FixKaroLocalization.english, 'nothing is confirmed', 'Support will decide on any refund'),
+      (FixKaroLocalization.hindi, 'कुछ भी पक्का नहीं', 'फ़ैसला सहायता टीम करेगी'),
+    ]) {
+      l10n.currentLanguageNotifier.value = language;
+      final message = PaymentRepository.verifyFailedMessage();
+      expect(message, contains(unconfirmed));
+      expect(message, contains(decides));
+      expect(message, contains(SupportConfig.supportEmail));
+      expect(message, isNot(contains('{')));
+      expect(message.toLowerCase(), isNot(contains('automatic')));
+      expect(message, isNot(contains('अपने-आप')));
+    }
   });
 
   test('the payout confirmation says what will happen', () {
     final source = File('lib/features/admin/presentation/admin_payments_payouts_view.dart').readAsStringSync();
-    expect(source, contains('Mark this payout as paid? Check the amount and name first.'));
-    expect(source, contains('Reject this payout?'));
+    expect(source, contains("'admin.payout.confirm_paid' : 'admin.payout.confirm_reject'"));
+    expect(commonStrings['en']!['admin.payout.confirm_paid'], 'Mark this payout as paid? Check the amount and name first.');
+    expect(commonStrings['en']!['admin.payout.confirm_reject'], 'Reject this payout?');
   });
 }

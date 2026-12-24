@@ -3,6 +3,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import '../../../core/l10n/strings_common.dart';
 
 class AdminPaymentsPayoutsView extends StatefulWidget {
   const AdminPaymentsPayoutsView({
@@ -153,7 +154,8 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(decision == 'PAID' ? 'Approve & Release Payout' : 'Reject Payout'),
-        content: Text(decision == 'PAID' ? 'Mark this payout as paid? Check the amount and name first.' : 'Reject this payout?'),
+        // The admin panel is English only
+        content: Text(commonStrings['en']![decision == 'PAID' ? 'admin.payout.confirm_paid' : 'admin.payout.confirm_reject']!),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(

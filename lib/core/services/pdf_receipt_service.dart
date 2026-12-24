@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../features/booking/domain/booking_model.dart';
+import '../l10n/strings_common.dart';
 
 class PdfReceiptService {
   PdfReceiptService._();
@@ -91,7 +92,8 @@ class PdfReceiptService {
     // Policy & Warranty Note
     contentStream.writeln('0 -24 Td');
     contentStream.writeln('/F2 10 Tf');
-    contentStream.writeln('(FixKaro 30-day service warranty) Tj');
+    // The PDF font is Latin only, so the receipt stays in English
+    contentStream.writeln('(${commonStrings['en']!['receipt.warranty_title']}) Tj');
 
     contentStream.writeln('0 -14 Td');
     contentStream.writeln('/F1 8.5 Tf');
@@ -152,7 +154,7 @@ class PdfReceiptService {
       await SharePlus.instance.share(
         ShareParams(
           files: [file],
-          subject: 'FixKaro receipt - ${booking.id}',
+          subject: commonStrings['en']!['receipt.share_subject']!.replaceAll('{id}', booking.id),
           text: 'Here is your official FixKaro service receipt for ${booking.service.name}.',
         ),
       );
