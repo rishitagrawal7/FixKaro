@@ -15,8 +15,8 @@
 
 | # | ID | Sev | What | Owner | Change | Files | Fix PR |
 |---|---|---|---|---|---|---|---|
-| 1 | LA-02 | P0 | Admin cannot sign in on a production database | Agent 2 | Server | backend/scripts/assign-super-admin.ts; backend/scripts/set-admin-password.ts | S3 |
-| 2 | A-01 | P0 | Admin web cannot call the API (CORS) | Agent 2 | Server | backend/src/app.ts | S3 |
+| 1 | LA-02 | P0 | Admin cannot sign in on a production database | Agent 2 | Server | backend/scripts/assign-super-admin.ts; backend/scripts/set-admin-password.ts | S0 |
+| 2 | A-01 | P0 | Admin web cannot call the API (CORS) | Agent 2 | Server | backend/src/app.ts | S0 |
 | 3 | B-01 | P0 | Worker sees no appointment time | Agent 1 | App | lib/features/worker/domain/worker_task_model.dart | F3 |
 | 4 | M-03 | P0 | "Verify with Gateway" marks unpaid orders paid | Agent 2 | Server | backend/src/controllers/money-hub.controller.ts | S2 |
 | 5 | M-02 | P1 | Over-limit refunds cannot be approved (S1 bundle) | Agent 2 | Server | backend/src/routes/admin.routes.ts | S1 |
