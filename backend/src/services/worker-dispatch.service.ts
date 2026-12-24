@@ -135,9 +135,13 @@ export async function findEligibleWorkersForBooking(
     return [];
   }
 
-  // 2. Identify busy workers who have an active job
+  // 2. Identify busy workers who have an active job at this time (the same overlap rule as admin assign)
   const activeBookings = await prisma.booking.findMany({
     where: {
+      id: { not: bookingId },
+      ...(booking.scheduledStartTime && booking.scheduledEndTime
+        ? { scheduledStartTime: { lt: booking.scheduledEndTime }, scheduledEndTime: { gt: booking.scheduledStartTime } }
+        : {}),
       status: {
         in: [
           BookingStatus.ASSIGNED,

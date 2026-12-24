@@ -1,7 +1,7 @@
 import { BookingStatus, PrismaClient } from '@prisma/client';
 import { transitionBookingStatus } from '../services/booking-state.service.js';
 import { reverseCouponForBooking } from '../controllers/coupon.controller.js';
-import { isUnacceptedOffer, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
+import { dispatchBookingToCandidate, isUnacceptedOffer, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
 
 export const UNPAID_EXPIRY_LOCK_ID = 1001n;
 export const ASSIGNMENT_TIMEOUT_LOCK_ID = 1002n;
@@ -125,6 +125,27 @@ export async function runAssignmentTimeoutJob(
       if (res.matched) reassigned++;
     } catch {
       // Ignore individual booking errors so remaining bookings still process
+    }
+  }
+
+  // Pay-after-service bookings nobody has claimed are never otherwise offered (online-paid ones are alerted)
+  const unclaimed = await prisma.booking.findMany({
+    where: {
+      status: BookingStatus.CONFIRMED,
+      workerId: null,
+      updatedAt: { lt: cutoff },
+      scheduledStartTime: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      payments: { none: { status: 'CAPTURED' } },
+    },
+    select: { id: true },
+    orderBy: { scheduledStartTime: 'asc' },
+    take: 50,
+  });
+  for (const b of unclaimed) {
+    try {
+      await dispatchBookingToCandidate(prisma, b.id);
+    } catch {
+      // One booking that cannot be offered must not stop the others
     }
   }
 

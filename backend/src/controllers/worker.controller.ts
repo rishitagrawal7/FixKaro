@@ -1229,7 +1229,12 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
   const activeBookings = await prisma.booking.findMany({
     where: {
       status: { in: [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] },
-      OR: [{ workerId: null }, { workerId: workerProfile.id }]
+      OR: [{ workerId: null }, { workerId: workerProfile.id }],
+      id: { not: bookingId },
+      // Only a job at the same time makes the professional busy, as with admin assign
+      ...(booking.scheduledStartTime && booking.scheduledEndTime
+        ? { scheduledStartTime: { lt: booking.scheduledEndTime }, scheduledEndTime: { gt: booking.scheduledStartTime } }
+        : {})
     },
     select: { id: true, workerId: true }
   });
