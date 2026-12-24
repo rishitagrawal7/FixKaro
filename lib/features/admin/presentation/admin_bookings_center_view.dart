@@ -564,12 +564,13 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     if (total == null || payments is! List) {
       return 'Not saved: could not check how this bill was paid, so it was not lowered.';
     }
+    // Only unpaid cash is safe: an open online or UPI order can still be paid at the old amount
     final mayBePaid = payments.any((p) =>
         p is! Map ||
-        '${p['gatewayOrderId']}'.startsWith('youpi_') ||
+        p['gateway'] != 'PAY_ON_DELIVERY' ||
         !const {'CREATED', 'PENDING', 'FAILED'}.contains(p['status']));
     return mayBePaid
-        ? 'Not saved: this bill is paid or has a UPI payment. Lowering it here records no refund owed to the customer.'
+        ? 'Not saved: this bill is paid, or has an online or UPI payment started. Lowering it here records no refund owed to the customer.'
         : null;
   }
 
@@ -582,6 +583,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     bool saving = false;
     await showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
           backgroundColor: const Color(0xFF1E293B),
@@ -607,7 +609,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
               onPressed: saving
                   ? null
@@ -623,6 +625,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                       });
                       try {
                         final block = await _lowerPriceBlock(booking['id'].toString(), paise);
+                        if (!ctx.mounted) return;
                         if (block != null) {
                           setD(() {
                             saving = false;
