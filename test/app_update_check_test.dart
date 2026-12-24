@@ -31,8 +31,23 @@ void main() {
     expect(line.split(':')[1].trim().split('+').first, kAppVersion);
   });
 
+  test('forced without a download link never locks out: a dismissible banner instead', () async {
+    for (final link in ['', ',"storeUrl":""', ',"storeUrl":"http://example.com/a.apk"']) {
+      await loadWith(config('"forceUpdate":true,"minAppVersion":"9.0.0"$link'));
+      expect(service.isForceUpdateRequiredNotifier.value, isFalse, reason: link);
+      expect(service.isUpdateAvailableNotifier.value, isTrue, reason: link);
+    }
+  });
+
+  test('a link but forcing off is a banner, not a block', () async {
+    await loadWith(config('"minAppVersion":"9.0.0","storeUrl":"https://example.com/a.apk"'));
+    expect(service.isForceUpdateRequiredNotifier.value, isFalse);
+    expect(service.isUpdateAvailableNotifier.value, isTrue);
+  });
+
   test('below the minimum blocks; below only the latest offers a banner', () async {
-    await loadWith(config('"forceUpdate":true,"minAppVersion":"1.1.0","latestAppVersion":"1.2.0"'));
+    await loadWith(config(
+        '"forceUpdate":true,"minAppVersion":"1.1.0","latestAppVersion":"1.2.0","storeUrl":"https://example.com/a.apk"'));
     expect(service.isForceUpdateRequiredNotifier.value, isTrue);
     expect(service.isUpdateAvailableNotifier.value, isFalse);
 

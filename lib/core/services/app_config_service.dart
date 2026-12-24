@@ -128,14 +128,16 @@ class AppConfigService {
     final forceUpdate = cfg['forceUpdate'] == true;
     final minVer = cfg['minAppVersion']?.toString() ?? '';
     final belowMin = _isVersionOlder(currentVersion, minVer);
-    isForceUpdateRequiredNotifier.value = forceUpdate && belowMin;
+    // Block only when there is a download link: never lock anyone out without a way to update
+    final block = forceUpdate && belowMin && updateUrl != null;
+    isForceUpdateRequiredNotifier.value = block;
 
-    // 3. Optional update: below the latest version, or below the minimum while forcing is off
+    // 3. Optional update: below the latest version, or below the minimum without a forced block
     final latestVer = cfg['latestAppVersion']?.toString() ?? '';
     final belowLatest = _isVersionOlder(currentVersion, latestVer);
     _offeredVersion = belowLatest ? latestVer : minVer;
     isUpdateAvailableNotifier.value =
-        !(forceUpdate && belowMin) && (belowLatest || belowMin) && _dismissedVersion != _offeredVersion;
+        !block && (belowLatest || belowMin) && _dismissedVersion != _offeredVersion;
   }
 
   static final RegExp _versionPattern = RegExp(r'^\d+(\.\d+){0,2}$');
