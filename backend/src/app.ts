@@ -220,6 +220,10 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
       'idempotency-key',
       'x-idempotency-key',
       'x-razorpay-signature',
+      // The web apps send these on their own host; without them the browser blocks every API call
+      'x-device-id',
+      'x-device-label',
+      'x-step-up-proof',
       'x-razorpay-event-id',
       'x-test-rate-limit',
       'Access-Control-Request-Private-Network'

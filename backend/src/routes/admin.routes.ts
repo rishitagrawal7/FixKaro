@@ -1386,10 +1386,14 @@ export async function adminRoutes(fastify: FastifyInstance) {
           return {
             id: r.ruleId,
             entityType: c.entityType || 'REFUND',
-            actionType: c.actionType || 'EXCEPTIONAL_REFUND',
+            actionType: c.actionType || c.type || c.entityType || 'EXCEPTIONAL_REFUND',
             reason: r.valueJson || '',
-            amountRupees: c.amountRupees || 0,
-            status: r.approvalStatus,
+            // Requests made by the money flows carry paise; the approver must see exactly what will move
+            amountRupees: c.amountRupees ?? Number(c.amountPaise ?? c.newTotalPaise ?? c.newPricePaise ?? 0) / 100,
+            amountPaise: Number(c.amountPaise ?? c.newTotalPaise ?? c.newPricePaise ?? Math.round(Number(c.amountRupees ?? 0) * 100)),
+            // The inbox treats PENDING as waiting for a decision
+            status: r.approvalStatus === 'PENDING_APPROVAL' ? 'PENDING' : r.approvalStatus,
+            approvalStatus: r.approvalStatus,
             createdAt: r.createdAt
           };
         });
@@ -1604,30 +1608,60 @@ export async function adminRoutes(fastify: FastifyInstance) {
         const bookingId = payload.bookingId || payload.entityId;
         const amountPaise = Number(payload.amountPaise || 0);
         const reason = payload.reason || 'Approved adjustment';
-        if (prisma?.financialLedger?.create) {
-          await prisma.financialLedger.create({
-            data: {
-              bookingId: bookingId || '00000000-0000-0000-0000-000000000000',
-              accountType: payload.type?.includes('REFUND') ? 'REFUND' : 'WORKER_EARNING',
-              entryType: payload.type?.includes('REFUND') ? 'DEBIT' : 'CREDIT',
-              amountPaise: BigInt(amountPaise),
-              description: `Approved Financial Adjustment: ${reason}`
-            }
-          }).catch(() => {});
+        // 'executed' only when the ledger row really exists
+        try {
+          if (!bookingId || amountPaise <= 0) throw new Error('NO_BOOKING_OR_AMOUNT');
+          if (payload.type === 'CUSTOMER_CREDIT') {
+            // Customer credit goes to the customer's wallet, never to the professional's earnings
+            await prisma.$transaction(async (tx: any) => {
+              const booking = await tx.booking.findUniqueOrThrow({ where: { id: bookingId }, select: { customerId: true } });
+              await tx.customerWalletAdjustment.create({
+                data: {
+                  customerId: booking.customerId, type: 'CREDIT', amountPaise: BigInt(amountPaise), reason, status: 'APPROVED',
+                  requestedBy: payload.requesterId, requestedByName: payload.requesterId, approvedBy: currentUserId, approvedByName: currentUserId
+                }
+              });
+              await tx.financialLedger.create({
+                data: { bookingId, accountType: 'CUSTOMER_PAYMENT', entryType: 'CREDIT', amountPaise: BigInt(amountPaise), description: `Approved customer credit: ${reason}` }
+              });
+              await tx.customerProfile.update({ where: { id: booking.customerId }, data: { walletBalancePaise: { increment: BigInt(amountPaise) } } });
+            });
+          } else {
+            await prisma.financialLedger.create({
+              data: {
+                bookingId,
+                accountType: payload.type?.includes('REFUND') ? 'REFUND' : 'WORKER_EARNING',
+                entryType: payload.type?.includes('REFUND') ? 'DEBIT' : 'CREDIT',
+                amountPaise: BigInt(amountPaise),
+                description: `Approved Financial Adjustment: ${reason}`
+              }
+            });
+          }
+          executed = true;
+          executionDetails = { action: 'PAYOUT_ADJUSTMENT_EXECUTED', amountPaise };
+        } catch (err) {
+          request.log.error({ err, approvalId: id }, 'Approved adjustment could not be written');
+          finalApprovalStatus = 'APPROVED_PENDING';
+          executionDetails = { action: 'ADJUSTMENT_NOT_APPLIED', amountPaise, next: 'Nothing was recorded. Make the adjustment again.' };
         }
-        executed = true;
-        executionDetails = { action: 'PAYOUT_ADJUSTMENT_EXECUTED', amountPaise };
       } else if (entityType === 'ADJUST_PRICE') {
         const bookingId = payload.bookingId || payload.entityId;
         const newTotalPaise = payload.newTotalPaise;
-        if (bookingId && newTotalPaise !== undefined && prisma?.booking?.update && !(await isCashConfirmed(prisma, bookingId))) {
+        try {
+          if (!bookingId || newTotalPaise === undefined) throw new Error('NO_BOOKING_OR_PRICE');
+          if (await isCashConfirmed(prisma, bookingId)) throw new Error('CASH_ALREADY_CONFIRMED');
           await prisma.booking.update({
             where: { id: bookingId },
             data: { totalPaise: BigInt(newTotalPaise) }
-          }).catch(() => {});
+          });
+          executed = true;
+          executionDetails = { action: 'PRICE_ADJUSTMENT_EXECUTED', newTotalPaise };
+        } catch (err: any) {
+          request.log.error({ err, approvalId: id }, 'Approved price change could not be written');
+          finalApprovalStatus = 'APPROVED_PENDING';
+          const next = err?.message === 'CASH_ALREADY_CONFIRMED' ? 'The cash for this booking is already confirmed, so the price stays.' : 'The price was not changed. Request the change again.';
+          executionDetails = { action: 'PRICE_NOT_CHANGED', newTotalPaise, next };
         }
-        executed = true;
-        executionDetails = { action: 'PRICE_ADJUSTMENT_EXECUTED', newTotalPaise };
       }
     }
 

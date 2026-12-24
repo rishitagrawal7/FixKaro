@@ -4935,12 +4935,27 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     : controls.payoutAdjustmentLimitPaise;
 
   if (BigInt(amountPaiseNum) > BigInt(limitToCheck) && !userIsSuperAdmin) {
+    // A refund request must name the payment it will refund, or approving it could never send anything
+    let approvalPaymentId = paymentId;
+    if (type.includes('REFUND')) {
+      const target = await prisma.payment.findFirst({
+        where: { bookingId, status: 'CAPTURED', ...(paymentId ? { id: paymentId } : {}) },
+        orderBy: { amountPaise: 'desc' }
+      });
+      if (!target) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'NO_CAPTURED_PAYMENT', message: 'This booking has no online payment to refund.', requestId: request.id }
+        });
+      }
+      approvalPaymentId = target.id;
+    }
     const approvalId = `APR-ADJ-${Date.now()}`;
     const approvalPayload = {
       id: approvalId,
       entityType: type.includes('REFUND') ? 'PAYMENT_REFUND' : 'PAYOUT_ADJUSTMENT',
       entityId: bookingId,
-      paymentId,
+      paymentId: approvalPaymentId,
       workerId,
       type,
       amountPaise: amountPaiseNum,

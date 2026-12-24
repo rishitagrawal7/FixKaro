@@ -1,4 +1,8 @@
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
+import { getPaymentGateway } from '../services/razorpay.service.js';
+import { notifyBookingStatus } from '../services/booking-state.service.js';
+import { deterministicUuid } from '../utils/crypto.js';
+import { confirmPaidBooking } from './payment.controller.js';
 import { PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { decryptField, batchAccountFields, publicBatchItem } from '../utils/data-encryption.js';
@@ -1406,14 +1410,47 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
   fastify.post('/api/v1/admin/money-hub/payments/:id/verify-gateway', async (req: FastifyRequest, reply: FastifyReply) => {
     const prisma = getPrisma(req);
     const { id } = req.params as { id: string };
-    const target = await prisma.payment.findUnique({ where: { id }, select: { bookingId: true } }).catch(() => null);
-    if (target && (await bookingUsedUpi(prisma, target.bookingId))) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
+    const fail = (status: number, code: string, message: string) => reply.status(status).send({ success: false, error: { code, message } });
+    const target = UUID_RE.test(id) ? await prisma.payment.findUnique({ where: { id } }) : null;
+    if (!target) return fail(404, 'NOT_FOUND', 'Payment not found');
+    if (await bookingUsedUpi(prisma, target.bookingId)) return fail(400, 'USE_UPI_CONFIRM', 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.');
+    if (target.status === 'CAPTURED' || target.status === 'REFUNDED') {
+      return reply.send({ success: true, data: { ...target, amountPaise: Number(target.amountPaise) }, message: `Already recorded as ${target.status.toLowerCase()}.` });
+    }
+    if (target.gateway !== 'RAZORPAY' || !target.gatewayOrderId) return fail(400, 'NOT_A_GATEWAY_PAYMENT', 'This payment did not go through the payment gateway.');
+
+    // Only the gateway's own answer marks it paid: no answer means it stays as it is
+    let found: { gatewayPaymentId: string; amountPaise: bigint } | null;
     try {
-      const updated = await prisma.$transaction(async (tx) => {
-        const payment = await tx.payment.update({ where: { id }, data: { status: 'CAPTURED' } });
-        await writeAuditLog(tx, req, 'PAYMENT_GATEWAY_VERIFIED', 'Payment', id, { verifiedAt: new Date().toISOString() });
-        return payment;
+      found = await getPaymentGateway().findCapturedPayment(target.gatewayOrderId);
+    } catch (err) {
+      req.log.error({ err, paymentId: id }, 'Gateway verification failed');
+      return fail(502, 'GATEWAY_UNVERIFIED', 'The payment gateway did not answer. Nothing was changed; try again.');
+    }
+    if (!found) return fail(409, 'GATEWAY_NOT_PAID', 'The payment gateway has no captured payment for this order. It stays unpaid.');
+    if (found.amountPaise !== target.amountPaise) return fail(409, 'AMOUNT_MISMATCH', 'The gateway amount differs from this payment. Nothing was changed; check the gateway dashboard.');
+
+    try {
+      const { updated, booking } = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${target.bookingId}::uuid FOR UPDATE`;
+        const claimed = await tx.payment.updateMany({
+          where: { id, status: { notIn: ['CAPTURED', 'REFUNDED'] } },
+          data: { status: 'CAPTURED', gatewayPaymentId: found!.gatewayPaymentId },
+        });
+        let booking = null;
+        if (claimed.count) {
+          await tx.financialLedger.create({
+            data: {
+              id: deterministicUuid('payment_capture', id), bookingId: target.bookingId, accountType: 'CUSTOMER_PAYMENT', entryType: 'CREDIT',
+              amountPaise: target.amountPaise, description: `Customer Payment Captured via RAZORPAY (Order: ${target.gatewayOrderId})`,
+            },
+          });
+          booking = await confirmPaidBooking(tx, target.bookingId, id, getActorId(req), 'Payment verified with the gateway');
+          await writeAuditLog(tx, req, 'PAYMENT_GATEWAY_VERIFIED', 'Payment', id, { gatewayPaymentId: found!.gatewayPaymentId, amountPaise: Number(target.amountPaise) });
+        }
+        return { updated: await tx.payment.findUniqueOrThrow({ where: { id } }), booking };
       });
+      if (booking) await notifyBookingStatus(prisma, booking, target.bookingId, 'CONFIRMED');
       return reply.send({ success: true, data: { ...updated, amountPaise: Number(updated.amountPaise) }, message: 'Gateway status verified and synchronized' });
     } catch (err: any) {
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
