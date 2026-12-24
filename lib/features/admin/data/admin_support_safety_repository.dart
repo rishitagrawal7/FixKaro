@@ -3,13 +3,15 @@ import 'package:fixkaro_app/core/network/api_config.dart';
 import 'admin_base_repository.dart';
 
 class AdminSupportSafetyRepository extends AdminBaseRepository {
-  Future<List<Map<String, dynamic>>> fetchTickets({String? status, String? priority, String? category}) async {
+  Future<List<Map<String, dynamic>>> fetchTickets({String? status, String? priority, String? category, bool? isEscalated, int page = 1}) async {
     try {
       var url = '${ApiConfig.baseUrl}/api/v1/admin/support-safety/tickets';
       final params = <String>[];
       if (status != null && status.isNotEmpty) params.add('status=$status');
       if (priority != null && priority.isNotEmpty) params.add('priority=$priority');
       if (category != null && category.isNotEmpty) params.add('category=$category');
+      if (isEscalated != null) params.add('isEscalated=$isEscalated');
+      if (page > 1) params.add('page=$page');
       if (params.isNotEmpty) url += '?${params.join('&')}';
 
       final res = await apiClient.get(url);
@@ -126,8 +128,9 @@ class AdminSupportSafetyRepository extends AdminBaseRepository {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/support-safety/sos-incidents/$id/respond';
       final res = await apiClient.post(url, body: {
         'status': status,
-        'assignedResponder': assignedResponder,
-        'timelineNotes': timelineNotes,
+        // Left out when blank: the server rejects null
+        'assignedResponder': ?assignedResponder,
+        'timelineNotes': ?timelineNotes,
         'reason': reason,
       });
       return unwrapItem(res);
@@ -146,6 +149,13 @@ class AdminSupportSafetyRepository extends AdminBaseRepository {
       debugPrint('AdminSupportSafetyRepository: fetchFraudCases failed: $e');
       rethrow;
     }
+  }
+
+  Future<void> fraudCaseAction(String id, {required String status, required String reason}) async {
+    await apiClient.post(
+      '${ApiConfig.baseUrl}/api/v1/admin/support-safety/fraud-cases/$id/action',
+      body: {'status': status, 'reason': reason},
+    );
   }
 
   Future<List<Map<String, dynamic>>> fetchChatMessages({bool flaggedOnly = false}) async {

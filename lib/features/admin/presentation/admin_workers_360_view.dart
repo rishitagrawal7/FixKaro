@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/save_text_file.dart';
 import '../data/admin_workers_360_repository.dart';
+import 'widgets/admin_pager.dart';
 
 class AdminWorkers360View extends StatefulWidget {
   const AdminWorkers360View({super.key, this.initialCashOverLimit = false, this.repository});
@@ -37,6 +39,14 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
     super.dispose();
   }
 
+  int _page = 1;
+
+  /// A new search or filter starts again from the first page.
+  void _applyFilters() {
+    _page = 1;
+    _loadWorkers();
+  }
+
   Future<void> _loadWorkers() async {
     setState(() {
       _isLoading = true;
@@ -51,6 +61,7 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
         search: search,
         cashOverLimit: _cashOverLimit,
         hideTest: _hideTest,
+        page: _page,
       );
 
       if (mounted) {
@@ -447,7 +458,7 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
             tooltip: 'Export CSV',
             onPressed: () async {
               try {
-                await _repository.exportCsv();
+                await saveTextFile('workers.csv', await _repository.exportCsv());
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Workers CSV exported')));
               } catch (e) {
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export error: $e')));
@@ -479,7 +490,7 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
                     prefixIcon: const Icon(Icons.search, color: Colors.white54),
                     suffixIcon: IconButton(
                       icon: const Icon(Icons.arrow_forward, color: Color(0xFF38BDF8)),
-                      onPressed: _loadWorkers,
+                      onPressed: _applyFilters,
                     ),
                     filled: true,
                     fillColor: const Color(0xFF0F172A),
@@ -501,7 +512,7 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
                             onSelected: (val) {
                               if (val) {
                                 setState(() => _selectedStatus = s);
-                                _loadWorkers();
+                                _applyFilters();
                               }
                             },
                           ),
@@ -514,7 +525,7 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
                           selected: _cashOverLimit,
                           onSelected: (v) {
                             setState(() => _cashOverLimit = v);
-                            _loadWorkers();
+                            _applyFilters();
                           },
                         ),
                       ),
@@ -523,7 +534,7 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
                         selected: _hideTest,
                         onSelected: (v) {
                           setState(() => _hideTest = v);
-                          _loadWorkers();
+                          _applyFilters();
                         },
                       ),
                     ],
@@ -532,6 +543,8 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
               ],
             ),
           ),
+
+          AdminPager(page: _page, hasNext: _workers.length >= 20, onPage: (p) { _page = p; _loadWorkers(); }),
 
           // Main Worker List
           Expanded(

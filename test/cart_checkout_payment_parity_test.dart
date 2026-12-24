@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/core/network/auth_repository.dart';
 import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
+import 'package:fixkaro_app/features/booking/data/payment_repository.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
 import 'package:fixkaro_app/features/booking/domain/payment_model.dart';
 import 'package:fixkaro_app/features/cart/data/cart_repository.dart';
@@ -16,6 +17,15 @@ import 'package:fixkaro_app/features/booking/domain/pricing_engine.dart';
 import 'package:fixkaro_app/features/cart/domain/cart_item.dart';
 
 import 'support/fake_server.dart';
+
+/// What the server answers to POST /bookings in the online-payment test.
+const _createdBooking = <String, Object>{
+  'id': 'bk-online-1',
+  'bookingReference': 'FK-ONLINE-1',
+  'status': 'CREATED',
+  'totalPaise': 59900,
+  'totalRupees': 599,
+};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -98,7 +108,12 @@ void main() {
 
     testWidgets(
         'ReviewOrderScreen payment methods visible and online booking confirms with Paid Online status',
-        (tester) async {
+        (tester) => withServer({
+          '/payments/create-order': <String, Object>{'gatewayOrderId': 'order_test_1', 'amountPaise': 59900, 'keyId': 'rzp_test_dummy'},
+          '/payments/verify': <String, Object>{'status': 'CAPTURED'},
+          '/bookings/quote': <String, Object>{'subtotalPaise': 50000, 'taxPaise': 9000, 'totalPaise': 59000},
+          '/api/v1/bookings': _createdBooking,
+        }, () async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -106,6 +121,9 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
+      // The Razorpay sheet is replaced; the server's order and verify answers above still decide
+      PaymentRepository.checkoutForTesting = (o) async => (paymentId: 'pay_test_1', orderId: '${o['order_id']}', signature: 'sig_test');
+      addTearDown(() => PaymentRepository.checkoutForTesting = null);
       CartRepository.instance.addToCart(sampleService, quantity: 1);
       final cartItems = CartRepository.instance.items;
       final sampleAddress = BookingRepository.instance.getAddresses().first;
@@ -142,11 +160,11 @@ void main() {
       expect(bookings.first.paymentMethod,
           equals(PaymentMethodType.upi.displayName));
       expect(bookings.first.paymentStatus, equals('Paid Online'));
-    });
+    }));
 
     testWidgets(
         'ReviewOrderScreen Pay on Completion creates booking with Pending status',
-        (tester) async {
+        (tester) => withServer({'/bookings/quote': <String, Object>{'subtotalPaise': 50000, 'taxPaise': 9000, 'totalPaise': 59000}, '/payments/create-order': <String, Object>{'gatewayOrderId': 'order_t', 'amountPaise': 59000, 'keyId': 'rzp_test_x'}, '/payments/verify': <String, Object>{'status': 'CAPTURED'}, '/api/v1/bookings': <String, Object>{'id': 'bk-t-1', 'bookingReference': 'FK-T-1', 'status': 'CREATED', 'totalPaise': 59000, 'totalRupees': 590}}, () async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -184,7 +202,7 @@ void main() {
       expect(bookings.first.paymentMethod,
           equals(PaymentMethodType.payOnCompletion.displayName));
       expect(bookings.first.paymentStatus, equals('Pending'));
-    });
+    }));
 
   group('Mobile/Web Pricing Parity Tests', () {
     test('PricingEngine.calculateForItems matches calculate() for same subtotal', () {

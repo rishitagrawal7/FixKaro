@@ -141,6 +141,9 @@ void main() {
     expect(find.text('Confirmed'), findsWidgets);
     }, () => MockClient((req) async => req.url.path.endsWith('/service-areas/check-eligibility')
         ? http.Response(jsonEncode({'success': true, 'data': {'serviceAvailable': true}}), 200, headers: {'content-type': 'application/json'})
-        : http.Response('{"success":false}', 400, headers: {'content-type': 'application/json'})));
+        // The server accepts the booking (pay after the job); a failed create never shows 'Booking Confirmed!'
+        : req.method == 'POST' && req.url.path == '/api/v1/bookings'
+            ? http.Response(jsonEncode({'success': true, 'data': {'id': 'bk-flow-1', 'bookingReference': 'FK-FLOW-1', 'status': 'CONFIRMED', 'totalPaise': 59900, 'totalRupees': 599}}), 201, headers: {'content-type': 'application/json'})
+            : http.Response('{"success":false}', 400, headers: {'content-type': 'application/json'})));
   });
 }

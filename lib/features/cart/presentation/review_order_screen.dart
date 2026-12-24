@@ -207,8 +207,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           }
           return;
         }
-        final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-            WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
         final errStr = apiError.toString();
         final isNetworkUnreachable = errStr.contains('NETWORK_ERROR') ||
             errStr.contains('NO_INTERNET') ||
@@ -216,11 +214,14 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
             errStr.contains('Connection refused') ||
             errStr.contains('NETWORK_TIMEOUT') ||
             (apiError is ApiException && (apiError.statusCode == 0 || apiError.statusCode >= 500 || apiError.statusCode == 404 || apiError.statusCode == 400));
+        // Local fake bookings only when a developer asks for them (--dart-define=DEV_LOCAL_BOOKINGS=true):
+        // a debug APK on a pilot phone must never show "Booking Confirmed!" for a booking the server never got
         final isDevBypass = kDebugMode &&
-            const bool.fromEnvironment('FLUTTER_TEST') == false &&
+            const bool.fromEnvironment('DEV_LOCAL_BOOKINGS') &&
             isNetworkUnreachable;
 
-        if (isFlutterTest || isDevBypass) {
+        // Debug builds with no server only; tests and release see the real error (TG-22)
+        if (isDevBypass) {
           final localBooking = _bookingRepository.createCartBooking(
             cartItems: widget.cartItems,
             address: widget.address,

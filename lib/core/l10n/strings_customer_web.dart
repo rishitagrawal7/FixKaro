@@ -4,6 +4,10 @@
 
 const customerWebStrings = <String, Map<String, String>>{
   'en': {
+    'web.booking_details.cancelled_refund_failed':
+        'Booking cancelled, but your refund could not be sent. Please contact support to get it.',
+    'web.booking_details.cancelled_refund_confirming':
+        'Booking cancelled. Your refund is being confirmed with the bank; you do not need to do anything.',
     'web.booking.youpi_done': 'I have paid',
     'web.booking.youpi_open_upi': 'Open UPI payment',
     'web.booking.youpi_pay_body': 'Pay exactly {amount}, including the paise, so we can match your payment. Your booking is confirmed once the payment reaches us.',
@@ -102,16 +106,12 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.auth.invalid_or_expired_otp_code':
         'Invalid or expired OTP code. Please check and retry.',
     'web.auth.mobile_phone_number': 'Mobile Phone Number',
-    'web.auth.network_timeout_during_verification_please':
-        'Network timeout during verification. Please retry.',
     'web.auth.please_enter_a_valid_6': 'Please enter a valid 6-digit OTP code.',
     'web.auth.please_enter_your_mobile_number':
         'Please enter your mobile number.',
     'web.auth.resend_otp': 'Resend OTP',
     'web.auth.secure_otp_authentication': 'Secure OTP authentication',
     'web.auth.send_otp': 'Send OTP',
-    'web.auth.too_many_attempts_please_wait':
-        'Too many attempts. Please wait a minute and retry.',
     'web.auth.unable_to_send_otp_please':
         'Unable to send OTP. Please check your connection and retry.',
     'web.auth.verify_log_in': 'Verify & Log In',
@@ -945,8 +945,13 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.your_professional_is_on_the':
         'Your professional is on the way.',
     'web.tracking.your_specialist_is_assigned': 'Your Specialist is Assigned',
+    'web.booking_details.complaint_not_sent': 'Your complaint was not sent. Check your internet and try again.',
   },
   'hi': {
+    'web.booking_details.cancelled_refund_failed':
+        'बुकिंग रद्द हो गई, लेकिन आपका रिफंड नहीं भेजा जा सका। रिफंड के लिए कृपया सपोर्ट से संपर्क करें।',
+    'web.booking_details.cancelled_refund_confirming':
+        'बुकिंग रद्द हो गई। आपका रिफंड बैंक से कन्फर्म हो रहा है; आपको कुछ करने की ज़रूरत नहीं है।',
     'web.booking.youpi_done': 'मैंने भुगतान कर दिया',
     'web.booking.youpi_open_upi': 'UPI भुगतान खोलें',
     'web.booking.youpi_pay_body': 'ठीक {amount} भेजें, पैसे समेत, ताकि हम आपका भुगतान पहचान सकें। भुगतान मिलते ही आपकी बुकिंग पक्की हो जाएगी।',
@@ -1041,15 +1046,11 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.auth.invalid_or_expired_otp_code':
         'OTP गलत है या पुराना हो गया है। कृपया जांचकर दोबारा कोशिश करें।',
     'web.auth.mobile_phone_number': 'मोबाइल नंबर',
-    'web.auth.network_timeout_during_verification_please':
-        'वेरिफिकेशन के दौरान नेटवर्क टाइमआउट हुआ। कृपया दोबारा कोशिश करें।',
     'web.auth.please_enter_a_valid_6': 'कृपया 6 अंकों का सही OTP डालें।',
     'web.auth.please_enter_your_mobile_number': 'कृपया अपना मोबाइल नंबर डालें।',
     'web.auth.resend_otp': 'OTP दोबारा भेजें',
     'web.auth.secure_otp_authentication': 'सुरक्षित OTP से पहचान',
     'web.auth.send_otp': 'OTP भेजें',
-    'web.auth.too_many_attempts_please_wait':
-        'इस ऑर्डर पर बहुत ज़्यादा कोशिशें हुईं। कृपया एक मिनट रुककर दोबारा कोशिश करें।',
     'web.auth.unable_to_send_otp_please':
         'OTP नहीं भेजा जा सका। कृपया इंटरनेट जांचें और दोबारा कोशिश करें।',
     'web.auth.verify_log_in': 'वेरिफाई करें और लॉग इन करें',
@@ -1881,5 +1882,6 @@ const customerWebStrings = <String, Map<String, String>>{
         'अभी आपकी कोई बुकिंग रास्ते में या चालू नहीं है।',
     'web.tracking.your_professional_is_on_the': 'आपका प्रोफेशनल रास्ते में है।',
     'web.tracking.your_specialist_is_assigned': 'आपके विशेषज्ञ असाइन हो गए हैं',
+    'web.booking_details.complaint_not_sent': 'आपकी शिकायत नहीं भेजी गई। इंटरनेट जांचें और फिर कोशिश करें।',
   },
 };

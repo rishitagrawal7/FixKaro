@@ -536,10 +536,10 @@ class AdminRepository {
   }
 
   // Worker Management
-  Future<List<Map<String, dynamic>>> fetchWorkers() async {
+  Future<List<Map<String, dynamic>>> fetchWorkers({int page = 1}) async {
     try {
       final res = await ApiClient().get(
-        '${ApiConfig.baseUrl}/api/v1/admin/workers',
+        '${ApiConfig.baseUrl}/api/v1/admin/workers${page > 1 ? '?page=$page' : ''}',
       );
       if (res is List) {
         return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
@@ -644,20 +644,24 @@ class AdminRepository {
     return null;
   }
 
+  /// Why the server refused the last assignment (overlap, suspended worker, ...)
+  String? lastAssignError;
+
+  /// The dispatch route: unlike /bookings/:id/assign it also refuses suspended or banned workers.
   Future<bool> assignWorkerToBooking(
     String bookingId, {
     required String workerId,
     String? reason,
   }) async {
+    lastAssignError = null;
     try {
-      final Map<String, dynamic> body = {'workerId': workerId};
-      if (reason != null) body['reason'] = reason;
       final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/bookings/$bookingId/assign',
-        body: body,
+        '${ApiConfig.baseUrl}/api/v1/admin/dispatch/assign',
+        body: {'bookingId': bookingId, 'workerId': workerId, 'reason': reason ?? 'Admin Assigned Worker'},
       );
       return apiOk(res);
     } catch (e) {
+      if (e is ApiException) lastAssignError = e.message;
       debugPrint('AdminRepository: assignWorkerToBooking failed: $e');
       return false;
     }
@@ -938,17 +942,11 @@ class AdminRepository {
         queryParams.add('status=${Uri.encodeComponent(statusFilter.trim())}');
       }
       final queryString = queryParams.join('&');
-      final res = await ApiClient().get(
+      // The whole answer: metrics and pagination sit beside `data`, which a plain get drops
+      final res = await ApiClient().getEnvelope(
         '${ApiConfig.baseUrl}/api/v1/admin/customers?$queryString',
       );
-      if (res != null) {
-        if (res is Map<String, dynamic>) {
-          if (res.containsKey('data') && apiData(res) is List) {
-            return res;
-          }
-          return res;
-        }
-      }
+      if (res is Map<String, dynamic>) return res;
     } catch (e) {
       debugPrint('AdminRepository: fetchCustomersPayload failed: $e');
     }
@@ -1150,7 +1148,7 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/staff/$staffId/login-history',
       );
-      if (res != null && res is Map<String, dynamic> && apiData(res) is List) {
+      if (apiData(res) is List) {
         return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
     } catch (_) {}
@@ -1172,7 +1170,7 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchAdminRoles() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/governance/roles');
-      if (res is Map<String, dynamic> && apiData(res) is List) {
+      if (apiData(res) is List) {
         return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (e) {
@@ -2576,20 +2574,36 @@ class AdminRepository {
     }
   }
 
-  Future<bool> processApprovalRequest(
+  /// What the server's next-step advice said for the last approval (executionDetails.next), e.g. never to
+  /// pay a not-yet-confirmed refund by hand. Null when there was none.
+  String? lastApprovalNextStep;
+
+  /// The server's own reason when the last approval decision was refused.
+  String? lastApprovalError;
+
+  /// The approval's status after the decision (APPROVED, APPROVED_PENDING when the payout has not gone
+  /// through, REJECTED), or null when the server refused or could not be reached (TG-26).
+  Future<String?> processApprovalRequest(
     String id, {
     required String decision,
     String? rejectionReason,
   }) async {
+    lastApprovalError = null;
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/approvals/requests/$id/process',
         body: {'decision': decision, 'rejectionReason': rejectionReason},
       );
-      return apiOk(res);
+      lastApprovalNextStep = null;
+      if (!apiOk(res)) return null;
+      final data = res is Map ? apiData(res) : null;
+      final details = data is Map ? data['executionDetails'] : null;
+      if (details is Map && details['next'] != null) lastApprovalNextStep = details['next'].toString();
+      return (data is Map ? data['status']?.toString() : null) ?? decision;
     } catch (e) {
+      if (e is ApiException) lastApprovalError = e.message;
       debugPrint('AdminRepository: processApprovalRequest failed: $e');
-      return false;
+      return null;
     }
   }
 
@@ -5016,11 +5030,14 @@ class AdminRepository {
     return [];
   }
 
+  String? lastModerationError;
+
   Future<bool> moderateReview(
     String reviewId, {
     required String action,
     String? adminNotes,
   }) async {
+    lastModerationError = null;
     try {
       final res = await ApiClient().patch(
         '${ApiConfig.baseUrl}/api/v1/admin/reviews/moderation/$reviewId',
@@ -5031,6 +5048,7 @@ class AdminRepository {
       );
       return apiOk(res);
     } catch (e) {
+      if (e is ApiException) lastModerationError = e.message;
       debugPrint('AdminRepository: moderateReview failed: $e');
       return false;
     }
@@ -5329,74 +5347,14 @@ class AdminRepository {
   }
 
   // Step 84: Financial Operations & Settlement Platform
-  Future<List<Map<String, dynamic>>> fetchFinancialLedgerEntries({
-    String? entryType,
-    String? entityId,
-  }) async {
-    try {
-      final queryParams = <String>[];
-      if (entryType != null && entryType.isNotEmpty) {
-        queryParams.add('entryType=${Uri.encodeComponent(entryType)}');
-      }
-      if (entityId != null && entityId.isNotEmpty) {
-        queryParams.add('entityId=${Uri.encodeComponent(entityId)}');
-      }
-      final qStr = queryParams.isNotEmpty ? '?${queryParams.join("&")}' : '';
-      final res = await ApiClient().get(
-        '${ApiConfig.baseUrl}/api/v1/admin/financial/ledger$qStr',
-      );
-      if (res is List) {
-        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && apiData(res) is List) {
-        return (apiData(res) as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-      }
-    } catch (e) {
-      debugPrint('AdminRepository: fetchFinancialLedgerEntries failed: $e');
-    }
-    return [];
-  }
-
-  Future<List<Map<String, dynamic>>> fetchSettlementCycles({
-    String? status,
-    String? workerId,
-  }) async {
-    try {
-      final queryParams = <String>[];
-      if (status != null && status.isNotEmpty) {
-        queryParams.add('status=${Uri.encodeComponent(status)}');
-      }
-      if (workerId != null && workerId.isNotEmpty) {
-        queryParams.add('workerId=${Uri.encodeComponent(workerId)}');
-      }
-      final qStr = queryParams.isNotEmpty ? '?${queryParams.join("&")}' : '';
-      final res = await ApiClient().get(
-        '${ApiConfig.baseUrl}/api/v1/admin/financial/settlement-cycles$qStr',
-      );
-      if (res is List) {
-        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && apiData(res) is List) {
-        return (apiData(res) as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-      }
-    } catch (e) {
-      debugPrint('AdminRepository: fetchSettlementCycles failed: $e');
-    }
-    return [];
-  }
-
-  Future<bool> approveSettlementCycle(String cycleId, {String? notes}) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/financial/settlement-cycles/$cycleId/approve',
-        body: {'notes': ?notes},
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: approveSettlementCycle failed: $e');
-      return false;
+  /// The Money Hub ledger, every page of it. Throws when it cannot be read, so it never looks empty.
+  Future<List<Map<String, dynamic>>> fetchFinancialLedgerEntries() async {
+    final all = <Map<String, dynamic>>[];
+    for (var page = 1;; page++) {
+      final data = apiData(await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/money-hub/ledger?page=$page&limit=200'));
+      final rows = data is Map ? (data['entries'] as List? ?? const []) : const [];
+      all.addAll(rows.map((e) => Map<String, dynamic>.from(e as Map)));
+      if (rows.length < 200) return all;
     }
   }
 
@@ -8595,9 +8553,7 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchAdminFeatureFlags() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/feature-flags');
-      if (res is Map<String, dynamic> && apiData(res) is List) {
-        return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      }
+      return _unwrapList(res);
     } catch (e) {
       debugPrint('AdminRepository: fetchAdminFeatureFlags failed: $e');
     }
@@ -8605,12 +8561,16 @@ class AdminRepository {
   }
 
   /// Update a feature flag or emergency killswitch (PATCH /api/v1/admin/feature-flags/:key)
+  /// The server's words for the last refused flag change (role, or 2-step not enrolled)
+  String? lastFeatureFlagError;
+
   Future<bool> updateFeatureFlag({
     required String key,
     required bool enabled,
     String? maintenanceMessage,
     String? restorationMessage,
   }) async {
+    lastFeatureFlagError = null;
     try {
       final body = <String, dynamic>{
         'enabled': enabled,
@@ -8623,6 +8583,7 @@ class AdminRepository {
       );
       return apiOk(res);
     } catch (e) {
+      if (e is ApiException) lastFeatureFlagError = e.message;
       debugPrint('AdminRepository: updateFeatureFlag failed: $e');
       return false;
     }
@@ -8772,7 +8733,7 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.adminDisputesQueue}$queryStr',
       );
-      if (res is Map<String, dynamic> && apiData(res) is List) {
+      if (apiData(res) is List) {
         return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (e) {
@@ -8811,8 +8772,16 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchFinancialAdjustments() async {
     try {
       final res = await ApiClient().get(ApiConfig.adminFinancialAdjustments);
-      if (res is Map<String, dynamic> && apiData(res) is List) {
-        return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      // ApiClient hands back the list itself, so a Map check here showed the log as always empty
+      final rows = apiData(res);
+      if (rows is List) {
+        // The log is an audit trail: one adjustment can have several rows (routed: two alike; refund:
+        // PENDING then its outcome). Newest comes first, so the first row per id is its current state.
+        final seen = <String>{};
+        return rows
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .where((r) => r['id'] == null || seen.add('${r['id']}'))
+            .toList();
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchFinancialAdjustments failed: $e');
@@ -8843,6 +8812,12 @@ class AdminRepository {
       if (apiOk(res) && apiData(res) is Map) {
         return Map<String, dynamic>.from(apiData(res) as Map);
       }
+    } on ApiException catch (e) {
+      debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
+      // The money may already have left: this is not a rejection, so say what the server says
+      if (e.code == 'REFUND_PENDING_RECONCILE') return {'refundPendingReconcile': true, 'message': e.message};
+      // GATEWAY_ERROR is the gateway saying no (the server marks the refund FAILED): a refusal, not unknown
+      if (e.code != 'GATEWAY_ERROR' && isResultUnknown(e)) return {'resultUnknown': true};
     } catch (e) {
       debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
     }
@@ -8865,13 +8840,12 @@ class AdminRepository {
   // Phase 3: Coupons Endpoints
   Future<List<Map<String, dynamic>>> fetchAdminCoupons() async {
     try {
-      final res = await ApiClient().get(ApiConfig.adminCoupons);
-      if (res is List) {
-        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      } else if (res is Map && apiData(res) is List) {
-        return (apiData(res) as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
+      // The server sends 20 a page unless asked (100 at most): read them all
+      final all = <Map<String, dynamic>>[];
+      for (var page = 1;; page++) {
+        final rows = _unwrapList(await ApiClient().get('${ApiConfig.adminCoupons}?page=$page&limit=100'));
+        all.addAll(rows);
+        if (rows.length < 100) return all;
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchAdminCoupons failed: ');
@@ -9056,9 +9030,16 @@ class AdminRepository {
     return null;
   }
 
+  /// The server's message when the last override was only sent for approval, not applied.
+  String? lastOverridePendingMessage;
+
   Future<bool> overrideBooking(String bookingId, Map<String, dynamic> body) async {
+    lastOverridePendingMessage = null;
     try {
       final res = await ApiClient().post(ApiConfig.adminBookingOverride(bookingId), body: body);
+      if (res is Map && res['pendingApproval'] == true) {
+        lastOverridePendingMessage = res['message']?.toString() ?? 'Sent for approval; nothing has changed yet.';
+      }
       return apiOk(res);
     } catch (e) {
       debugPrint('AdminRepository: overrideBooking failed: $e');
@@ -9112,7 +9093,7 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchDispatchAutoAssignRules() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/dispatch/auto-assign-rules');
-      if (res is Map<String, dynamic> && apiData(res) is List) {
+      if (apiData(res) is List) {
         return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
       return [];
@@ -9157,7 +9138,7 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchNoShowCandidates() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/dispatch/no-show-candidates');
-      if (res is Map<String, dynamic> && apiData(res) is List) {
+      if (apiData(res) is List) {
         return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
       return [];
@@ -9181,7 +9162,7 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchWorkerTierRules() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/worker-tier-rules');
-      if (res is Map<String, dynamic> && apiData(res) is List) {
+      if (apiData(res) is List) {
         return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
       return [];
@@ -9205,7 +9186,7 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchSlaPoliciesB14() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/sla-policies');
-      if (res is Map<String, dynamic> && apiData(res) is List) {
+      if (apiData(res) is List) {
         return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
       return [];
@@ -9219,7 +9200,7 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchChangelog() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/changelog');
-      if (res is Map<String, dynamic> && apiData(res) is List) {
+      if (apiData(res) is List) {
         return (apiData(res) as List).cast<Map<String, dynamic>>();
       }
       return [];
@@ -9295,7 +9276,7 @@ class AdminRepository {
   // ── B15: Service Quality Ops ────────────────────────────────────────────────
   Future<List<Map<String, dynamic>>> fetchQualityConfigs() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/quality-ops/configs');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> upsertQualityConfig(String serviceId, Map<String, dynamic> body) async {
@@ -9307,7 +9288,7 @@ class AdminRepository {
     var url = '${ApiConfig.baseUrl}/api/v1/admin/quality-ops/proof-queue';
     if (status != null) url += '?status=$status';
     final res = await ApiClient().get(url);
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> reviewProof(String bookingId, String decision, {String? reason}) async {
@@ -9318,7 +9299,7 @@ class AdminRepository {
   // ── B15: Cancellation Policy Engine ─────────────────────────────────────────
   Future<List<Map<String, dynamic>>> fetchCancellationPolicies() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/cancellation-policies');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> createCancellationPolicy(Map<String, dynamic> body) async {
@@ -9334,7 +9315,7 @@ class AdminRepository {
   // ── B15: Service Area Ops ───────────────────────────────────────────────────
   Future<List<Map<String, dynamic>>> fetchServiceAreaOps() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/service-areas-ops');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> updateServiceAreaOps(String id, Map<String, dynamic> body) async {
@@ -9356,12 +9337,12 @@ class AdminRepository {
   // ── B15: Inventory Ops, Vendors, Marketing, B2B, Live Ops Wall, Audit ──────
   Future<List<Map<String, dynamic>>> fetchInventoryOpsParts() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/inventory-ops/parts');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchWorkerKitIssues() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/inventory-ops/kit-issues');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> issueWorkerKit(Map<String, dynamic> body) async {
@@ -9371,7 +9352,7 @@ class AdminRepository {
 
   Future<List<Map<String, dynamic>>> fetchVendors() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/vendors');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> createVendor(Map<String, dynamic> body) async {
@@ -9381,7 +9362,7 @@ class AdminRepository {
 
   Future<List<Map<String, dynamic>>> fetchVendorBills() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/vendors/bills');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> payVendorBill(String id, String reason) async {
@@ -9391,7 +9372,7 @@ class AdminRepository {
 
   Future<List<Map<String, dynamic>>> fetchMarketingExpenses() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/marketing-expenses');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> createMarketingExpense(Map<String, dynamic> body) async {
@@ -9401,7 +9382,7 @@ class AdminRepository {
 
   Future<List<Map<String, dynamic>>> fetchB2bAccountsV2() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/b2b-accounts');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> createB2bAccountV2(Map<String, dynamic> body) async {
@@ -9421,7 +9402,7 @@ class AdminRepository {
 
   Future<List<Map<String, dynamic>>> fetchSuspiciousAlerts() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/audit-safety/suspicious-alerts');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> scanSuspiciousAlerts() async {
@@ -9447,7 +9428,7 @@ class AdminRepository {
   // ── B16: App Control Plane (Customer App, Customer Web, Worker App, Platform)
   Future<List<Map<String, dynamic>>> fetchAppControlSections(String appTarget, String sectionKey) async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/sections/$appTarget/$sectionKey');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> createAppControlDraft(String appTarget, String sectionKey, Map<String, dynamic> configJson, String reason) async {
@@ -9467,7 +9448,7 @@ class AdminRepository {
 
   Future<List<Map<String, dynamic>>> fetchFeatureFlagRules() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/flags');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> upsertFeatureFlagRule(String flagKey, Map<String, dynamic> body) async {
@@ -9482,7 +9463,7 @@ class AdminRepository {
     if (search != null && search.isNotEmpty) qp.add('search=${Uri.encodeQueryComponent(search)}');
     if (qp.isNotEmpty) url += '?${qp.join('&')}';
     final res = await ApiClient().get(url);
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<bool> upsertLocalizationKey(String key, String language, String value) async {
@@ -9492,22 +9473,22 @@ class AdminRepository {
 
   Future<List<Map<String, dynamic>>> fetchInAppMessages() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/messages');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchCmsPages() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/pages');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchDamageClaims() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/damage-claims');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchWorkerDevices() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/devices');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> fetchEventFunnel() async {
@@ -9517,17 +9498,17 @@ class AdminRepository {
 
   Future<List<Map<String, dynamic>>> fetchLeakageFlags() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/leakage');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchCityLaunches() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/cities');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<List<Map<String, dynamic>>> fetchIncidentBanners() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/incident-banners');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> viewAsAppUser(String targetType, String id) async {
@@ -9568,7 +9549,7 @@ class AdminRepository {
 
   Future<List<Map<String, dynamic>>> fetchCmsTestimonials() async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/cms/testimonials');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> createCmsTestimonial(String customerName, String bookingId, String quote) async {
@@ -9588,7 +9569,7 @@ class AdminRepository {
 
   Future<List<Map<String, dynamic>>> fetchWorkerConductStrikes(String workerId) async {
     final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/app-control/conduct/$workerId');
-    return (res is Map<String, dynamic> && apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
+    return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
   Future<Map<String, dynamic>?> addWorkerConductStrike(String workerId, String violationCode, String reason) async {
@@ -9618,8 +9599,10 @@ class AdminRepository {
 
   // ── B17 EXTENDED APP CONTROL ──────────────────────────────────────────────
   List<Map<String, dynamic>> _unwrapList(dynamic res) {
-    if (res is Map && apiData(res) is List) {
-      return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    // ApiClient already hands back the `data` list; a raw {data: [...]} envelope is accepted too
+    final data = apiData(res);
+    if (data is List) {
+      return data.map((e) => Map<String, dynamic>.from(e as Map)).toList();
     }
     return [];
   }

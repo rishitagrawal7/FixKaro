@@ -1,7 +1,42 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/services/localization_service.dart';
 import '../data/admin_repository.dart';
+
+/// The rupee amount the guard checked (paise / 100 when the server sends only paise); what the card shows.
+num approvalDisplayRupees(Map<String, dynamic> req) {
+  num? asNum(Object? v) => v is num ? v : num.tryParse('${v ?? ''}'.trim());
+  final rupees = asNum(req['amountRupees']);
+  if (rupees != null && rupees.isFinite && rupees != 0) return rupees;
+  final paise = asNum(req['amountPaise']) ?? asNum(req['differencePaise'])?.abs() ?? asNum(req['diffPaise'])?.abs();
+  if (paise == null || !paise.isFinite) return rupees ?? 0;
+  final value = paise / 100;
+  return value == value.truncateToDouble() ? value.toInt() : value;
+}
+
+/// Money approvals (refund, payout, price) need a real amount: missing, zero, not a number, or rupees and
+/// paise from the server that disagree all block Approve. Returns null when the request may be approved.
+String? approvalAmountProblem(Map<String, dynamic> req) {
+  final kind = '${req['entityType'] ?? ''} ${req['actionType'] ?? ''}'.toUpperCase();
+  final isMoney = RegExp('REFUND|PAYOUT|PRICE|COMPENSATION|WALLET|CREDIT').hasMatch(kind);
+  if (!isMoney) return null;
+  num? asNum(Object? v) => v is num ? v : num.tryParse('${v ?? ''}'.trim());
+  // The server stores money approvals in paise (amountPaise; price changes: differencePaise / diffPaise).
+  // Its list still sends amountRupees: 0 for them until the backend adds the paise figure (Agent 2).
+  final rawRupees = asNum(req['amountRupees']);
+  final paise = asNum(req['amountPaise']) ?? asNum(req['differencePaise'])?.abs() ?? asNum(req['diffPaise'])?.abs();
+  // The server acts on paise (refund/payout: payload.amountPaise || 0; ADJUST_PRICE: newTotalPaise): rupees alone would record Rs 0
+  if (paise == null) return 'missing';
+  // A 0 next to a real paise figure is the mapper's default, not a second amount
+  final rupees = rawRupees == 0 ? null : rawRupees;
+  final value = rupees ?? paise / 100;
+  if (!value.isFinite || value <= 0) return 'missing';
+  if (!paise.isFinite) return 'mismatch';
+  if (rupees != null && !(rupees * 100).isFinite) return 'mismatch';
+  if (rupees != null && (rupees * 100).round() != paise.round()) return 'mismatch';
+  return null;
+}
 
 class AdminApprovalEngineView extends StatefulWidget {
   const AdminApprovalEngineView({super.key});
@@ -107,6 +142,11 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
   }
 
   Future<void> _processRequest(String id, String decision) async {
+    // Never send an approve for a money request whose amount is missing or inconsistent
+    if (decision == 'APPROVED') {
+      final req = _approvalRequests.firstWhere((r) => r['id']?.toString() == id, orElse: () => const {});
+      if (req.isEmpty || approvalAmountProblem(req) != null) return;
+    }
     final reasonCtrl = TextEditingController();
 
     if (decision == 'REJECTED') {
@@ -128,21 +168,34 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
       if (confirmed != true || !mounted) return;
     }
 
-    final ok = await _repository.processApprovalRequest(id, decision: decision, rejectionReason: reasonCtrl.text.trim());
+    final status = await _repository.processApprovalRequest(id, decision: decision, rejectionReason: reasonCtrl.text.trim());
     if (mounted) {
-      if (ok) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Request marked $decision.'), backgroundColor: FixKaroDesignSystem.successGreen));
+      if (status == 'APPROVED_PENDING') {
+        // Approved, but the refund/payout did not go through: never shown as done (TG-26)
+        // The server's own advice decides what staff may do (it may say: never pay this by hand)
+        final next = _repository.lastApprovalNextStep;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          key: const Key('approval_not_paid'),
+          duration: const Duration(seconds: 12),
+          content: Text('Approved, but NOT paid yet. ${next ?? 'Check it in Money Hub before doing anything else; do not pay by hand.'}'),
+          backgroundColor: FixKaroDesignSystem.warningAmber,
+        ));
+        _loadApprovals();
+      } else if (status != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Request marked $status.'), backgroundColor: FixKaroDesignSystem.successGreen));
         _loadApprovals();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Self-approval denied or request already processed.'), backgroundColor: FixKaroDesignSystem.errorRose));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_repository.lastApprovalError ?? 'The request could not be processed. Please try again.'), backgroundColor: FixKaroDesignSystem.errorRose));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final pending = _approvalRequests.where((r) => r['status'] == 'PENDING').toList();
-    final resolved = _approvalRequests.where((r) => r['status'] != 'PENDING').toList();
+    // The server says PENDING_APPROVAL (older rows: PENDING); either needs a decision
+    bool isPending(Map<String, dynamic> r) => const {'PENDING', 'PENDING_APPROVAL'}.contains(r['status']);
+    final pending = _approvalRequests.where(isPending).toList();
+    final resolved = _approvalRequests.where((r) => !isPending(r)).toList();
 
     return Column(
       children: [
@@ -227,8 +280,9 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                   final req = pending[idx];
                                   final id = req['id']?.toString() ?? '';
                                   final action = req['actionType']?.toString() ?? '';
-                                  final amt = req['amountRupees'] ?? 0;
+                                  final amt = approvalDisplayRupees(req);
                                   final reason = req['reason']?.toString() ?? '';
+                                  final amountProblem = approvalAmountProblem(req);
 
                                   return FixKaroSectionCard(
                                     padding: const EdgeInsets.all(16),
@@ -243,6 +297,12 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                               Text('Action: $action • Amount: ₹$amt', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                               const SizedBox(height: 2),
                                               Text('Reason: $reason', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
+                                              if (amountProblem != null)
+                                                Text(
+                                                  tr('approval.amount_missing'),
+                                                  key: Key('approval_amount_blocked_$id'),
+                                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.errorRose),
+                                                ),
                                             ],
                                           ),
                                         ),
@@ -250,7 +310,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                           style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.successGreen, foregroundColor: Colors.white),
                                           icon: const Icon(Icons.check_rounded, size: 16),
                                           label: const Text('Approve'),
-                                          onPressed: () => _processRequest(id, 'APPROVED'),
+                                          onPressed: amountProblem != null ? null : () => _processRequest(id, 'APPROVED'),
                                         ),
                                         const SizedBox(width: 8),
                                         ElevatedButton.icon(
@@ -283,9 +343,14 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                   final req = resolved[idx];
                                   final status = req['status']?.toString() ?? '';
                                   final action = req['actionType']?.toString() ?? '';
-                                  final amt = req['amountRupees'] ?? 0;
+                                  final amt = approvalDisplayRupees(req);
 
-                                  Color statusColor = status == 'APPROVED' ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose;
+                                  // APPROVED_PENDING: approved but not paid yet, never shown as done
+                                  final Color statusColor = status == 'APPROVED'
+                                      ? FixKaroDesignSystem.successGreen
+                                      : status == 'APPROVED_PENDING'
+                                          ? FixKaroDesignSystem.warningAmber
+                                          : FixKaroDesignSystem.errorRose;
 
                                   return FixKaroSectionCard(
                                     padding: const EdgeInsets.all(16),
@@ -303,7 +368,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                             ],
                                           ),
                                         ),
-                                        FixKaroStatusBadge(label: status, color: statusColor),
+                                        FixKaroStatusBadge(label: status == 'APPROVED_PENDING' ? 'APPROVED - NOT PAID' : status, color: statusColor),
                                       ],
                                     ),
                                   );

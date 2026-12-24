@@ -421,10 +421,6 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         }
         return;
       }
-      // In tests, fall back to a local booking.
-      final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-          WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-
       // In dev bypass mode, also fall back locally when the backend is unreachable,
       // so the full booking flow can be exercised without a running server.
       final errStr = e.toString();
@@ -433,11 +429,14 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
           errStr.contains('Failed to fetch') ||
           errStr.contains('Connection refused') ||
           errStr.contains('NETWORK_TIMEOUT');
+      // Local fake bookings only when a developer asks for them (--dart-define=DEV_LOCAL_BOOKINGS=true):
+      // a debug APK on a pilot phone must never show "Booking Confirmed!" for a booking the server never got
       final isDevBypass = kDebugMode &&
-          const bool.fromEnvironment('FLUTTER_TEST') == false &&
+          const bool.fromEnvironment('DEV_LOCAL_BOOKINGS') &&
           isNetworkUnreachable;
 
-      if (!kReleaseMode && (isFlutterTest || isDevBypass)) {
+      // Debug builds with no server only; tests and release see the real error (TG-22)
+      if (!kReleaseMode && isDevBypass) {
         final localBooking = _repository.createBooking(
           service: widget.service,
           address: widget.address,
@@ -475,7 +474,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         setState(() => _isSubmitting = false);
         String errorMessage;
         if (e is ApiException) {
-          if (e.statusCode == 401 || e.statusCode == 403) {
+          if (e.statusCode == 401) {
             // Auth error — reset key so re-login + retry gets a fresh attempt.
             _bookingIdempotencyKey = null;
             errorMessage = tr('booking_summary.session_expired');
@@ -491,7 +490,9 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
             _bookingIdempotencyKey = null;
             errorMessage = userMessage(e);
           } else {
-            errorMessage = tr('booking_summary.create_failed');
+            // 403 is a blocked account and 503 a paused feature: the code says which
+            if (e.statusCode == 403) _bookingIdempotencyKey = null;
+            errorMessage = userMessage(e, fallbackKey: 'booking_summary.create_failed');
           }
         } else {
           errorMessage = tr('booking_summary.booking_failed');

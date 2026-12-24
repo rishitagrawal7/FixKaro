@@ -44,7 +44,11 @@ const _known = {
   'TOO_MANY_REQUESTS': 'err_too_many_tries',
   'RATE_LIMIT_EXCEEDED': 'err_too_many_tries',
   'OTP_SEND_FAILED': 'err_otp_not_sent',
+  'DAILY_OTP_LIMIT': 'err_daily_otp_limit',
   'ACTIVE_BOOKINGS_EXIST': 'err_active_bookings',
+  'OPEN_COMPLAINT': 'err_open_complaint',
+  'REFUND_PENDING': 'err_refund_pending',
+  'CASH_DUE': 'err_cash_due',
   'ACCOUNT_DISABLED': 'err_account_blocked',
   'CUSTOMER_BLOCKED': 'err_account_blocked',
   'INVALID_FILE': 'err_bad_file',
@@ -52,7 +56,10 @@ const _known = {
   'UNAUTHORIZED': 'err_signed_out',
   'INVALID_TOKEN': 'err_signed_out',
   'INVALID_REFRESH_TOKEN': 'err_signed_out',
-  'COD_SUSPENDED': 'err_service_paused',
+  'COD_SUSPENDED': 'err_cash_paused',
+  'COUPONS_SUSPENDED': 'err_coupons_paused',
+  'BOOKINGS_SUSPENDED': 'err_service_paused',
+  'MAINTENANCE_MODE_ACTIVE': 'err_service_paused',
 };
 
 /// A short, plain message for an error, in the customer's language. Never the server's own text,

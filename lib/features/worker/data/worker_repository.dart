@@ -137,6 +137,8 @@ class WorkerRepository {
     if (error != null) return false;
 
     final formatted = WorkerValidators.formatMobile(phone);
+    lastLoginErrorCode = null;
+    lastLoginError = null;
 
     try {
       await _api.requestOtp(formatted);
@@ -144,6 +146,8 @@ class WorkerRepository {
       return true;
     } on ApiException catch (e) {
       debugPrint('WorkerRepository: requestOtp failed: $e');
+      lastLoginErrorCode = e.code;
+      lastLoginError = e;
       return false;
     }
   }
@@ -163,6 +167,7 @@ class WorkerRepository {
     required String otp,
   }) async {
     lastLoginErrorCode = null;
+    lastLoginError = null;
     final phoneError = WorkerValidators.validateMobile(phone);
     final otpError = WorkerValidators.validateOtp(otp);
     if (phoneError != null || otpError != null) return false;
@@ -201,6 +206,7 @@ class WorkerRepository {
     } on ApiException catch (e) {
       debugPrint('WorkerRepository: verifyOtp failed: $e');
       lastLoginErrorCode = e.code;
+      lastLoginError = e;
       return false;
     }
   }
@@ -962,13 +968,19 @@ class WorkerRepository {
 
   Future<bool> startTransit(String taskId) async {
     final now = DateTime.now();
+    lastActionError = null;
 
     if (isLoggedInNotifier.value) {
       try {
         await _api.updateJobStatus(taskId, 'WORKER_EN_ROUTE');
       } catch (e) {
         debugPrint('WorkerRepository: startTransit API failed: $e');
-        // Queue action offline for automatic sync
+        // The server said no (403/409): the job is not on the way; never queue a refusal (TG-25)
+        if (_isServerRefusal(e)) {
+          lastActionError = tr('worker.task_details.step_refused');
+          return false;
+        }
+        // Offline or timeout: queue for automatic sync
         WorkerOfflineSyncService.instance.enqueueAction(
           actionType: 'UPDATE_JOB_STATUS',
           targetId: taskId,
@@ -1051,6 +1063,20 @@ class WorkerRepository {
       return true;
     } finally {
       _inFlightActions.remove(lockKey);
+    }
+  }
+
+  /// Tells the server the work is finished, so the customer's app can offer "confirm" (B-04). The server
+  /// cannot take it back and the customer's confirm completes the job, so call it only on an explicit tap.
+  /// False when it did not go through; the job still completes with the customer's PIN.
+  Future<bool> markReadyForCompletion(String taskId) async {
+    if (!isLoggedInNotifier.value) return false;
+    try {
+      await _api.updateJobProgress(taskId, 'READY_FOR_COMPLETION');
+      return true;
+    } catch (e) {
+      debugPrint('WorkerRepository: markReadyForCompletion failed: $e');
+      return false;
     }
   }
 
@@ -1333,7 +1359,12 @@ class WorkerRepository {
     try {
       final res = await _api.fetchPayouts();
       final list = res['data'] as List<dynamic>? ?? [];
-      return list.map((e) => e as Map<String, dynamic>).toList();
+      final payouts = list.map((e) => e as Map<String, dynamic>).toList();
+      // A payout that was not there when its key was made: the request arrived, so the key is spent
+      _payoutKeys.removeWhere((amountPaise, pending) =>
+          pending.before != null && payouts.any((p) => p['amountPaise'] == amountPaise && !pending.before!.contains('${p['id']}')));
+      _seenPayoutIds = {for (final p in payouts) '${p['id']}'};
+      return payouts;
     } catch (e) {
       debugPrint('WorkerRepository: fetchPayouts failed: $e');
       if (throwOnError) rethrow;
@@ -1343,6 +1374,12 @@ class WorkerRepository {
 
   String? _lastPayoutError;
   String? get lastPayoutError => _lastPayoutError;
+
+  /// One key per amount until that payout is accepted, so a retry after a lost answer cannot ask twice.
+  static final Map<int, ({String key, Set<String>? before})> _payoutKeys = {};
+
+  /// Payout ids in the last history read.
+  static Set<String>? _seenPayoutIds;
 
   Future<bool> requestPayout({
     required double amountInRupees,
@@ -1355,8 +1392,12 @@ class WorkerRepository {
     }
     try {
       final amountPaise = (amountInRupees * 100).round();
-      final key = idempotencyKey ?? 'payout_${amountPaise}_${DateTime.now().millisecondsSinceEpoch ~/ 10000}';
+      final key = idempotencyKey ??
+          _payoutKeys
+              .putIfAbsent(amountPaise, () => (key: 'payout_${amountPaise}_${DateTime.now().microsecondsSinceEpoch}', before: _seenPayoutIds))
+              .key;
       await _api.requestPayout(amountPaise: amountPaise, idempotencyKey: key);
+      _payoutKeys.remove(amountPaise);
       return true;
     } catch (e) {
       _lastPayoutError = e is ApiException ? e.message : tr('err_generic');

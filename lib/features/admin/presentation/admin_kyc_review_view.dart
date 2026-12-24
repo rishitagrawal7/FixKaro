@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'widgets/admin_pager.dart';
 
 class AdminKycReviewView extends StatefulWidget {
   const AdminKycReviewView({
@@ -23,6 +24,16 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
   List<Map<String, dynamic>> _documents = [];
   String? _statusFilter = 'PENDING';
 
+  int _page = 1;
+
+  void _show(String? status) {
+    setState(() {
+      _statusFilter = status;
+      _page = 1;
+    });
+    _loadQueue();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -41,7 +52,7 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
     });
 
     try {
-      final list = await _repository.fetchKycQueue(status: _statusFilter);
+      final list = await _repository.fetchKycQueue(status: _statusFilter, page: _page);
       if (!mounted) return;
       setState(() {
         _isLoading = false;
@@ -81,7 +92,7 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text('Document Inspection: ${docType.replaceAll('_', ' ')}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    FixKaroStatusBadge(label: status, color: status == 'VERIFIED' ? FixKaroDesignSystem.successGreen : Colors.amber),
+                    FixKaroStatusBadge(label: status, color: status == 'APPROVED' ? FixKaroDesignSystem.successGreen : Colors.amber),
                   ],
                 ),
                 const Divider(height: 24),
@@ -270,19 +281,17 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
                         selected: _statusFilter == 'PENDING',
                         onSelected: (val) {
                           if (val) {
-                            setState(() => _statusFilter = 'PENDING');
-                            _loadQueue();
+                            _show('PENDING');
                           }
                         },
                       ),
                       const SizedBox(width: 8),
                       ChoiceChip(
                         label: const Text('Verified'),
-                        selected: _statusFilter == 'VERIFIED',
+                        selected: _statusFilter == 'APPROVED',
                         onSelected: (val) {
                           if (val) {
-                            setState(() => _statusFilter = 'VERIFIED');
-                            _loadQueue();
+                            _show('APPROVED');
                           }
                         },
                       ),
@@ -292,8 +301,7 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
                         selected: _statusFilter == 'REJECTED',
                         onSelected: (val) {
                           if (val) {
-                            setState(() => _statusFilter = 'REJECTED');
-                            _loadQueue();
+                            _show('REJECTED');
                           }
                         },
                       ),
@@ -303,8 +311,7 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
                         selected: _statusFilter == null,
                         onSelected: (val) {
                           if (val) {
-                            setState(() => _statusFilter = null);
-                            _loadQueue();
+                            _show(null);
                           }
                         },
                       ),
@@ -323,6 +330,8 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
         ),
 
         const Divider(height: 1),
+
+        AdminPager(page: _page, hasNext: _documents.length >= 20, onPage: (p) { _page = p; _loadQueue(); }),
 
         // Queue List Body
         Expanded(
@@ -362,7 +371,7 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
                             final reason = doc['rejectionReason']?.toString();
 
                             Color statusColor = FixKaroTheme.softFawn;
-                            if (status == 'VERIFIED') statusColor = FixKaroDesignSystem.successGreen;
+                            if (status == 'APPROVED') statusColor = FixKaroDesignSystem.successGreen;
                             if (status == 'REJECTED') statusColor = FixKaroDesignSystem.errorRose;
 
                             return FixKaroSectionCard(

@@ -521,7 +521,13 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     // If address is newly entered or not yet persisted on backend with a real UUID, persist it first
     final needsBackendSync = _selectedAddress == null || addressToUse.id.startsWith('addr-');
     if (needsBackendSync) {
-      final created = await _bookingRepository.createAddressOnBackend(addressToUse);
+      UserAddress? created;
+      try {
+        created = await _bookingRepository.createAddressOnBackend(addressToUse);
+      } catch (e) {
+        debugPrint('CustomerWebBookingView: address not saved: $e'); // handled below as unsaved
+      }
+      if (!mounted) return;
       if (created != null && created.id.isNotEmpty && !created.id.startsWith('addr-')) {
         addressToUse = created;
         _selectedAddress = created;

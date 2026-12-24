@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import '../data/admin_governance_repository.dart';
+import 'admin_two_step_card.dart';
 import 'unsaved_tool_gate.dart';
 
 class AdminGovernanceView extends StatefulWidget {
@@ -26,7 +25,6 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
   List<Map<String, dynamic>> _sessions = [];
   List<Map<String, dynamic>> _loginHistory = [];
   List<Map<String, dynamic>> _ipAllowlist = [];
-  Map<String, dynamic>? _totpStatus;
   Map<String, dynamic>? _prodChecklist;
 
   @override
@@ -55,7 +53,6 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
       final sessions = await _repository.fetchSessions().catchError((_) => <Map<String, dynamic>>[]);
       final loginHistory = await _repository.fetchLoginHistory().catchError((_) => <Map<String, dynamic>>[]);
       final ipAllowlist = await _repository.fetchIpAllowlist().catchError((_) => <Map<String, dynamic>>[]);
-      final totpStatus = await _repository.fetchTotpStatus().catchError((_) => <String, dynamic>{});
       final prodChecklist = await _repository.fetchProductionChecklist().catchError((_) => <String, dynamic>{});
 
       if (mounted) {
@@ -65,7 +62,6 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
           _sessions = sessions;
           _loginHistory = loginHistory;
           _ipAllowlist = ipAllowlist;
-          _totpStatus = totpStatus;
           _prodChecklist = prodChecklist;
           _loading = false;
         });
@@ -400,106 +396,11 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
   }
 
   /// Asks for a 6-digit authenticator code; shows the QR and secret during setup.
-  Future<String?> _askTotpCode({required String title, String? secret, String? otpUri}) {
-    var code = '';
-    return showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(title),
-          content: SizedBox(
-            width: 320,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (otpUri != null) ...[
-                    const Text('Scan this in your authenticator app:'),
-                    const SizedBox(height: 12),
-                    Center(
-                      child: Container(
-                        color: Colors.white,
-                        padding: const EdgeInsets.all(8),
-                        child: QrImageView(data: otpUri, size: 180),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (secret != null) ...[
-                    const Text('Or enter this key:'),
-                    SelectableText(secret),
-                    const SizedBox(height: 12),
-                  ],
-                  TextField(
-                    key: const Key('totp_code_field'),
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(labelText: '6-digit code', counterText: ''),
-                    onChanged: (value) => setDialogState(() => code = value),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-            ElevatedButton(
-              key: const Key('totp_confirm_btn'),
-              onPressed: code.length == 6 ? () => Navigator.of(ctx).pop(code) : null,
-              child: const Text('Confirm'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildSecurityTab() {
-    final is2FaEnabled = _totpStatus?['isEnabled'] == true;
-
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        Card(
-          child: ListTile(
-            leading: Icon(is2FaEnabled ? Icons.security : Icons.warning, color: is2FaEnabled ? Colors.green : Colors.amber),
-            title: const Text('TOTP Two-Factor Authentication'),
-            subtitle: Text(is2FaEnabled ? '2FA is active on your account.' : '2FA is currently disabled.'),
-            trailing: ElevatedButton(
-              key: const Key('btn_toggle_2fa'),
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                try {
-                  if (is2FaEnabled) {
-                    final code = await _askTotpCode(title: 'Turn off 2FA');
-                    if (code == null) return;
-                    await _repository.disableTotp(code: code);
-                    messenger.showSnackBar(const SnackBar(content: Text('2FA disabled')));
-                  } else {
-                    final res = await _repository.setupTotp();
-                    // 2FA is active only after the first code is verified
-                    final code = await _askTotpCode(
-                      title: 'Set up 2FA',
-                      secret: res['secret']?.toString(),
-                      otpUri: res['otpUri']?.toString(),
-                    );
-                    if (code == null) return;
-                    await _repository.verifyTotp(code);
-                    messenger.showSnackBar(const SnackBar(content: Text('2FA is now active')));
-                  }
-                  _loadAll();
-                } catch (e) {
-                  messenger.showSnackBar(SnackBar(content: Text('Failed: $e')));
-                }
-              },
-              child: Text(is2FaEnabled ? 'Disable' : 'Setup 2FA'),
-            ),
-          ),
-        ),
+        AdminTwoStepCard(repository: _repository),
         const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -6,6 +6,7 @@ import '../domain/worker_profile_model.dart';
 import 'worker_earnings_payout_screen.dart';
 import 'worker_tax_document_screen.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/utils/money_text.dart';
 import '../../../core/config/admin_feature_flags.dart';
 
 enum EarningsPeriod { today, week, month }
@@ -258,7 +259,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
           ),
           const SizedBox(height: 12),
           Text(
-            tr('worker.earnings.earned', {'earned': earned.toStringAsFixed(0)}),
+            tr('worker.earnings.earned', {'earned': rupeeText(earned)}),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 34,
@@ -377,7 +378,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              tr('worker.earnings.amount', {'amount': amount.toStringAsFixed(0)}),
+              tr('worker.earnings.amount', {'amount': rupeeText(amount)}),
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color),
             ),
           ),
@@ -499,9 +500,11 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
             )
           else
             ..._payoutHistory.take(3).map((p) {
-              final amount = ((p['amountPaise'] as num? ?? 0) / 100.0).toStringAsFixed(0);
-              final status = (p['status'] as String? ?? 'PROCESSED').toUpperCase();
-              final isProcessed = status == 'PROCESSED';
+              final amount = rupeeText((p['amountPaise'] as num? ?? 0) / 100);
+              final status = (p['status'] as String? ?? 'REQUESTED').toUpperCase();
+              final isProcessed = status == 'PAID';
+              const known = {'REQUESTED', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED'};
+              final statusText = known.contains(status) ? tr('worker.earnings_payout.status_${status.toLowerCase()}') : status;
 
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -520,7 +523,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(tr('worker.earnings.bank_payout'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                            Text(status, style: TextStyle(fontSize: 11, color: isProcessed ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.warningAmber)),
+                            Text(statusText, style: TextStyle(fontSize: 11, color: isProcessed ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.warningAmber)),
                           ],
                         ),
                       ],

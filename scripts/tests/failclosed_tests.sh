@@ -5,50 +5,39 @@
 #   bash scripts/tests/failclosed_tests.sh            # all
 #   bash scripts/tests/failclosed_tests.sh smoke env  # only the named groups
 set -uo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-FIX="${ROOT}/scripts/tests/fixtures"
-T="$(mktemp -d)"
-PIDS=()
-cleanup() { for p in "${PIDS[@]:-}"; do [ -n "${p}" ] && kill "${p}" 2>/dev/null; done; rm -rf "${T}"; }
-trap cleanup EXIT
-PASSED=0; FAILED=0
-ok()  { PASSED=$((PASSED+1)); printf 'ok    %s\n' "$1"; }
-bad() { FAILED=$((FAILED+1)); printf 'NOT OK %s\n' "$1"; sed 's/^/        | /' "${T}/out" | tail -15; }
-# expect NAME RC [--has TEXT]... [--not TEXT]...   (checks the last run: $RC and ${T}/out)
-expect() {
-  local name="$1" rc="$2" good=true; shift 2
-  [ "${RC}" = "${rc}" ] || good=false
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --has) grep -qF -- "$2" "${T}/out" || good=false;;
-      --not) grep -qF -- "$2" "${T}/out" && good=false;;
-    esac
-    shift 2
-  done
-  if ${good}; then ok "${name}"; else bad "${name} (exit ${RC})"; fi
-}
-run() { "$@" > "${T}/out" 2>&1; RC=$?; }
-win() { cygpath -w "$1"; }
-ps() { powershell -NoProfile -ExecutionPolicy Bypass -File "$@"; }
-shim() { mkdir -p "$(dirname "$1")"; printf '#!/usr/bin/env bash\n%s\n' "$2" > "$1"; chmod +x "$1"; }
-serve() { node "$@" > "${T}/server.log" 2>&1 & PIDS+=($!); sleep 1.5; }
+# shellcheck source=scripts/tests/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 GROUPS_WANTED="${*:-smoke image local env deploy monitor bootstrap gonogo build ops evidence workflow cloud}"
-want() { case " ${GROUPS_WANTED} " in *" $1 "*) return 0;; *) return 1;; esac; }
 
 # ---------------------------------------------------------------------------------------------------------------
 if want smoke; then
+  P11=$(freeport); P12=$(freeport); P13=$(freeport); P14=$(freeport)
   run bash "${ROOT}/scripts/staging/smoke.sh" --api http://127.0.0.1:1 --web http://127.0.0.1:1 --skip-tls
   expect 'smoke.sh: unreachable server passes nothing about headers or CORS' 1 \
     --not 'PASS  API hides' --not 'PASS  CORS refuses' --not 'no outside script host'
   run ps "$(win "${ROOT}/scripts/staging/smoke.ps1")" -Api http://127.0.0.1:1 -Web http://127.0.0.1:1 -SkipTls
   expect 'smoke.ps1: unreachable server passes nothing about headers or CORS' 1 \
     --not 'PASS  API hides' --not 'PASS  CORS refuses' --not 'no outside script host'
-  serve "${ROOT}/scripts/staging/selftest/fake_staging.mjs" --api-port 18811 --web-port 18812
-  run bash "${ROOT}/scripts/staging/smoke.sh" --api http://127.0.0.1:18811 --web http://127.0.0.1:18812 --skip-tls
+  serve "${ROOT}/scripts/staging/selftest/fake_staging.mjs" --api-port ${P11} --web-port ${P12}
+  run bash "${ROOT}/scripts/staging/smoke.sh" --api http://127.0.0.1:${P11} --web http://127.0.0.1:${P12} --skip-tls
   expect 'smoke.sh: healthy fake but TLS skipped is INCOMPLETE (2), never PASSED' 2 --has 'SMOKE INCOMPLETE' --not 'SMOKE PASSED'
-  serve "${ROOT}/scripts/staging/selftest/fake_staging.mjs" --api-port 18813 --web-port 18814 --break cors
-  run bash "${ROOT}/scripts/staging/smoke.sh" --api http://127.0.0.1:18813 --web http://127.0.0.1:18814 --skip-tls
+  serve "${ROOT}/scripts/staging/selftest/fake_staging.mjs" --api-port ${P13} --web-port ${P14} --break cors
+  run bash "${ROOT}/scripts/staging/smoke.sh" --api http://127.0.0.1:${P13} --web http://127.0.0.1:${P14} --skip-tls
   expect 'smoke.sh: each CORS failure has its own name' 1 --has 'FAIL  CORS wildcard' --not 'FAIL  CORS -'
+  cors() {  # cors BREAK : fake API whose admin site is a second origin; sets API/WEB/ADM
+    local a w d; a=$(freeport); w=$(freeport); d=$(freeport)
+    serve "${ROOT}/scripts/staging/selftest/fake_staging.mjs" --api-port $a --web-port $w --admin-port $d --break "$1"
+    API="http://127.0.0.1:$a"; WEB="http://127.0.0.1:$w"; ADM="http://127.0.0.1:$d"
+  }
+  sh_smoke() { run bash "${ROOT}/scripts/staging/smoke.sh" --api "${API}" --web "${WEB}" --admin "${ADM}/" --skip-tls; }
+  ps_smoke() { run ps "$(win "${ROOT}/scripts/staging/smoke.ps1")" -Api "${API}" -Web "${WEB}" -Admin "${ADM}/" -SkipTls; }
+  for tool in sh ps; do
+    cors none; ${tool}_smoke
+    expect "smoke.${tool}: admin origin and app headers allowed (control)" 2 --has "CORS allows the app headers from ${ADM}" --has "CORS allows the app headers from ${WEB}"
+    cors admincors; ${tool}_smoke; expect "smoke.${tool}: blocked admin origin FAILS" 1 --has 'CORS admin origin'
+    cors appheaders; ${tool}_smoke
+    expect "smoke.${tool}: missing app headers FAIL for web and admin" 1 --has "CORS app headers from ${ADM}" --has "CORS app headers from ${WEB}" --has 'x-step-up-proof'
+  done
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -57,7 +46,7 @@ if want image; then
   shim "${B}/docker" 'case "$1" in image) echo fastify;; run) [ -n "${RUN_FAILS:-}" ] && exit 125; case "${@: -1}" in "id -u") echo 1001;; esac;; ps) [ -n "${NO_REDIS:-}" ] && case "$*" in *redis*) exit 0;; esac; echo cid;; port) :;; esac; exit 0'
   shim "${B}/ss" 'exit 0'
   run env PATH="${B}:${PATH}" RUN_FAILS=1 bash "${ROOT}/deploy/staging/image_checks.sh" img proj
-  expect 'image_checks: every docker run failing is not OK' 1 --has 'did not run' --not 'IMAGE CHECKS OK'
+  expect 'image_checks: every docker run failing is not OK' 1 --has 'did not run' --has 'user id not read' --not 'IMAGE CHECKS OK'
   run env PATH="${B}:${PATH}" NO_REDIS=1 bash "${ROOT}/deploy/staging/image_checks.sh" img proj
   expect 'image_checks: missing redis container is not OK' 1 --has 'redis container' --not 'IMAGE CHECKS OK'
   shim "${B}/ss" 'exit 1'
@@ -106,18 +95,31 @@ if want env; then
   run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
   expect 'server_env_check: good staging env passes (control)' 0 --has 'SERVER ENV OK'
   cp "${E}/st/staging.env" "${E}/good.env"
-  for extra in 'AUTO_MIGRATE_ON_BOOT=true # temp' 'export AUTO_MIGRATE_ON_BOOT=true' ' YOUPI_X=1' $'AUTO_MIGRATE_ON_BOOT=true\r'; do
+  for extra in 'AUTO_MIGRATE_ON_BOOT=true # temp' 'export AUTO_MIGRATE_ON_BOOT=true' ' YOUPI_X=1' 'DEV_SKIP_OTP=true' 'RAZORPAY_KEY_ID=rzp_live_abc' $'AUTO_MIGRATE_ON_BOOT=true\r'; do
     { cat "${E}/good.env"; printf '%s\n' "${extra}"; } > "${E}/st/staging.env"
     run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
     expect "server_env_check: refuses '${extra//$'\r'/ (CRLF)}'" 1 --not 'SERVER ENV OK'
   done
   cp "${E}/good.env" "${E}/st/staging.env"; echo 'STAGING_DOMAIN=fixkaro-sim.in' >> "${E}/st/staging.env"
   nonce="$(printf 'a%.0s' $(seq 32))"
-  shim "${E}/bin/docker" 'case "$*" in compose*) echo cid;; *Created*) echo "${CREATED}";; *Running*) echo true;; *StartedAt*) echo 2099-01-01T00:00:00Z;; esac'
+  shim "${E}/bin/docker" 'case "$*" in compose*) echo cid;; *Created*) echo "${CREATED}";; *Running*) echo "${RUNNING:-true}";; *.Image*) echo "${IMG:-sha256:run}";; *StartedAt*) echo 2099-01-01T00:00:00Z;; esac'
+  head1=1111111111111111111111111111111111111111
+  shim "${E}/bin/git" 'case "$*" in *--short*) echo 1111111;; *) echo 1111111111111111111111111111111111111111;; esac'
+  proofrun() { run env PATH="${E}/bin:${PATH}" HOME="${E}/home" "$@" bash "${E}/st/server_env_check.sh" --proof "${nonce}"; }
+  proofrun CREATED=2099-01-01T00:00:00Z; expect 'server_env_check: no record of the running image gives no proof' 1 --has 'commit not proven' --not 'SERVER-ENV-PROOF'
+  printf 'COMMIT=%s\nIMAGE=sha256:run\n' "${head1}" > "${E}/home/.fixkaro-deploy/running.env"
+  proofrun CREATED=2099-01-01T00:00:00Z IMG=sha256:other; expect 'server_env_check: an image not recorded for this commit gives no proof' 1 --not 'SERVER-ENV-PROOF'
+  printf 'COMMIT=%s\nIMAGE=sha256:run\n' 2222222222222222222222222222222222222222 > "${E}/home/.fixkaro-deploy/running.env"
+  proofrun CREATED=2099-01-01T00:00:00Z; expect 'server_env_check: a record for another checkout gives no proof' 1 --not 'SERVER-ENV-PROOF'
+  printf 'COMMIT=%s\nIMAGE=sha256:run\n' "${head1}" > "${E}/home/.fixkaro-deploy/running.env"
+  touch -d 2001-01-01 "${E}/st/staging.env"   # an older saved copy moved into place: old mtime, new ctime
+  proofrun CREATED=2010-01-01T00:00:00Z; expect 'server_env_check: an older copy put back over staging.env gives no proof' 1 --not 'SERVER-ENV-PROOF'
   run env PATH="${E}/bin:${PATH}" HOME="${E}/home" CREATED=2001-01-01T00:00:00Z bash "${E}/st/server_env_check.sh" --proof "${nonce}"
   expect 'server_env_check: a restarted container created before the edit gives no proof' 1 --not 'SERVER-ENV-PROOF'
   run env PATH="${E}/bin:${PATH}" HOME="${E}/home" CREATED=2099-01-01T00:00:00Z bash "${E}/st/server_env_check.sh" --proof "${nonce}"
   expect 'server_env_check: proof line carries the code, host and mode (control)' 0 --has "SERVER-ENV-PROOF v1 nonce=${nonce} api=staging-api.fixkaro-sim.in mode=staging"
+  run env PATH="${E}/bin:${PATH}" HOME="${E}/home" CREATED=2099-01-01T00:00:00Z RUNNING=false bash "${E}/st/server_env_check.sh" --proof "${nonce}"
+  expect 'server_env_check: a stopped container gives no proof' 1 --not 'SERVER-ENV-PROOF'
   shim "${E}/bin/head" 'exit 1'
   run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
   expect 'server_env_check: unreadable staging.env fails' 1 --has 'cannot be read' --not 'SERVER ENV OK'
@@ -127,12 +129,13 @@ fi
 if want deploy; then
   D="${T}/dp"; mkdir -p "${D}/bin" "${D}/fake"
   shim "${D}/bin/flock" 'exit 0'
+  fake_clock "${D}/bin"
   shim "${D}/bin/docker" 'F="${FAKE}"; tag() { echo "$F/tag_$(echo "$1" | tr ":/" "__")"; }
-case "$1" in info) exit 0;; image) [ "$2" = inspect ] && { cat "$(tag "${@: -1}")" 2>/dev/null || exit 1; };;
+case "$1" in info) exit 0;; image) [ "$2" = inspect ] && case "${@: -1}" in sha256:*) echo "${@: -1}";; *) cat "$(tag "${@: -1}")" 2>/dev/null || exit 1;; esac;;
  tag) v="$(cat "$(tag "$2")" 2>/dev/null || echo "$2")"; echo "$v" > "$(tag "$3")";;
- inspect) case "$*" in *.Image*) cat "$(tag fixkaro-backend:staging)";; *) echo healthy;; esac;;
+ inspect) case "$*" in *.Image*) if [ -f "$F/stuck" ] && [ -f "$F/built" ]; then echo sha256:new; else cat "$(tag fixkaro-backend:staging)"; fi;; *) if [ -f "$F/unhealthy" ] && [ -f "$F/built" ] && grep -q sha256:old "$(tag fixkaro-backend:staging)"; then echo unhealthy; else echo healthy; fi;; esac;;
  compose) shift; while [ "$1" = --env-file ]; do shift 2; done
-   case "$1" in ps) echo cid;; build) echo sha256:new > "$(tag fixkaro-backend:staging)";;
+   case "$1" in ps) echo cid;; build) : > "$F/built"; echo sha256:new > "$(tag fixkaro-backend:staging)";;
    exec) shift; [ "$1" = -T ] && shift; svc="$1"; shift
      if [ "$svc" = backend ]; then echo "{\"database\":\"connected\"}"
      elif [[ "$*" == pg_dump* ]]; then echo PGDMP; elif [[ "$*" == pg_restore* ]]; then cat >/dev/null
@@ -153,6 +156,8 @@ new=false; grep -q sha256:new "$FAKE/tag_fixkaro-backend_staging" && new=true
 skipped=0; [ -f "$FAKE/skips_after" ] && $new && skipped=3
 echo "PASS  /health"
 [ -f "$FAKE/always_fails" ] && { echo "FAIL  pincode 474001 - not served"; echo "Summary: 1 passed, 1 failed, 0 skipped"; exit 1; }
+[ -f "$FAKE/breaks_built" ] && [ -f "$FAKE/built" ] && { echo "FAIL  /ready - status 503"; echo "Summary: 0 passed, 1 failed, 0 skipped"; exit 1; }
+[ -f "$FAKE/breaks_after" ] && $new && { echo "FAIL  /ready - status 503"; echo "Summary: 0 passed, 1 failed, 0 skipped"; exit 1; }
 echo "Summary: 1 passed, 0 failed, ${skipped} skipped"
 EOF
   printf 'deploy/staging/staging.env\ndeploy/staging/backups/\n' > "${A}/.gitignore"
@@ -164,9 +169,36 @@ EOF
     git -C "${A}" checkout -q --detach "${V1}"
     run env FAKE="${D}/fake" PATH="${D}/bin:${PATH}" FIXKARO_STATE_DIR="${D}/state" bash "${A}/deploy/staging/deploy_update.sh" --local-backup-only --watch-minutes 1 --yes
   }
+  rolled_back() { check "$1: the old commit and image are really back" '[ "$(git -C "${A}" rev-parse HEAD)" = "${V1}" ] && [ "$(cat "${D}/fake/tag_fixkaro-backend_staging")" = sha256:old ]'; }
   dp dies_before; expect 'deploy_update: smoke that dies before the update changes nothing' 1 --has 'Nothing changed' --not 'DEPLOYED'
   dp dies_after;  expect 'deploy_update: smoke that dies after the update rolls back' 1 --has 'did not finish after the update' --has 'ROLLED BACK' --not 'DEPLOYED '
+  rolled_back 'deploy_update: smoke that dies after the update'
+  recorded() { grep -qxF "COMMIT=$1" "${D}/state/running.env" 2>/dev/null && grep -qxF "IMAGE=$2" "${D}/state/running.env"; }
+  check 'deploy_update: an automatic rollback records what runs again' 'recorded "${V1}" sha256:old'
   dp skips_after; expect 'deploy_update: more SKIPPED checks after the update rolls back' 1 --has 'skipped more checks' --has 'ROLLED BACK' --not 'DEPLOYED '
+  rolled_back 'deploy_update: more SKIPPED checks'
+  dp breaks_after; expect 'deploy_update: a check that newly fails after the update rolls back' 1 --has 'passed before now fail' --has 'ROLLED BACK' --not 'DEPLOYED '
+  rolled_back 'deploy_update: a newly failing check'
+  rm -rf "${D}/fake" "${D}/state"; mkdir -p "${D}/fake"; echo sha256:old > "${D}/fake/tag_fixkaro-backend_staging"; : > "${D}/fake/dies_after"; : > "${D}/fake/unhealthy"
+  git -C "${A}" checkout -q --detach "${V1}"
+  run env FAKE="${D}/fake" PATH="${D}/bin:${PATH}" FIXKARO_STATE_DIR="${D}/state" bash "${A}/deploy/staging/deploy_update.sh" --local-backup-only --watch-minutes 1 --yes
+  expect 'deploy_update: a rollback that never gets healthy says so and exits 2' 2 --not 'ROLLED BACK to'
+  V2="$(git -C "${A}" rev-parse origin/main)"
+  dp ''; expect 'deploy_update: a good update is deployed (control)' 0 --has 'DEPLOYED '
+  check 'deploy_update: a deploy records the running commit and image' 'recorded "${V2}" sha256:new'
+  sed -i '/^DEPLOYED_IMAGE=/d' "${D}/state/last_deploy.env"
+  run env FAKE="${D}/fake" PATH="${D}/bin:${PATH}" FIXKARO_STATE_DIR="${D}/state" bash "${A}/deploy/staging/deploy_update.sh" --local-backup-only --watch-minutes 1 --yes
+  check 'deploy_update: redeploying the same commit keeps the way back' '[ "${RC}" = 0 ] && grep -qxF "PREV_COMMIT=${V1}" "${D}/state/last_deploy.env"'
+  run env FAKE="${D}/fake" PATH="${D}/bin:${PATH}" FIXKARO_STATE_DIR="${D}/state" bash "${A}/deploy/staging/rollback.sh" --yes
+  check 'deploy_update: ... and a bare rollback.sh then really goes back' '[ "${RC}" = 0 ] && [ "$(git -C "${A}" rev-parse HEAD)" = "${V1}" ] && [ "$(cat "${D}/fake/tag_fixkaro-backend_staging")" = sha256:old ]'
+  redo() { run env FAKE="${D}/fake" PATH="${D}/bin:${PATH}" FIXKARO_STATE_DIR="${D}/state" bash "${A}/deploy/staging/deploy_update.sh" --local-backup-only --watch-minutes 1 --yes; }
+  dp ''; sed -i '/^DEPLOYED_IMAGE=/d' "${D}/state/last_deploy.env"; : > "${D}/fake/dies_before"; redo; rm -f "${D}/fake/dies_before" "${D}/fake/built"
+  : > "${D}/fake/breaks_built"; redo
+  check 'deploy_update: after a redeploy that stopped early, a rollback returns to what ran, not further back' '[ "${RC}" = 1 ] && [ "$(git -C "${A}" rev-parse HEAD)" = "${V2}" ] && grep -qxF "PREV_COMMIT=${V1}" "${D}/state/last_deploy.env"'
+  rm -rf "${D}/fake" "${D}/state"; mkdir -p "${D}/fake"; echo sha256:old > "${D}/fake/tag_fixkaro-backend_staging"; : > "${D}/fake/dies_after"; : > "${D}/fake/stuck"
+  git -C "${A}" checkout -q --detach "${V1}"; redo
+  expect 'deploy_update: a rollback that leaves the new image running is not ROLLED BACK' 2 --not 'ROLLED BACK to'
+  check 'deploy_update: ... and nothing is recorded as running' '[ ! -e "${D}/state/running.env" ]'
   dp always_fails; expect 'deploy_update: smoke failing before and after is not a success' 3 --has 'DEPLOYED, BUT SMOKE IS NOT PASSING' --not 'DEPLOYED '"$(git -C "${A}" rev-parse --short=12 origin/main)"
   again() { run env FAKE="${D}/fake" PATH="${D}/bin:${PATH}" FIXKARO_STATE_DIR="${D}/state" bash "${A}/deploy/staging/deploy_update.sh" --local-backup-only --watch-minutes 1 --yes; }
   # HEAD on the new commit, container still the old one (a killed run): must not say "already running"
@@ -174,6 +206,10 @@ EOF
   git -C "${A}" checkout -q --detach origin/main; again
   expect 'deploy_update: HEAD on the target without proof is redeployed, not "already running"' 0 --has 'not proven' --not 'nothing to deploy'
   again; expect 'deploy_update: a recorded, running, healthy deploy is a no-op (control)' 0 --has 'nothing to deploy'
+  rm -f "${D}/state/running.env"; : > "${D}/fake/always_fails"; again; rm -f "${D}/fake/always_fails"
+  check 'deploy_update: a proven deploy gets its running record even while smoke fails' '[ "${RC}" = 3 ] && grep -qxF IMAGE=sha256:new "${D}/state/running.env"'
+  sed -i 's/^NEW_COMMIT=.*/NEW_COMMIT=0000000000000000000000000000000000000000/' "${D}/state/last_deploy.env"; again
+  expect 'deploy_update: a record for another commit is no proof, even with a healthy container' 0 --has 'not proven' --not 'nothing to deploy'
   : > "${D}/fake/always_fails"; again
   expect 'deploy_update: re-run with smoke failing stays 3, never "nothing to deploy"' 3 --has 'SMOKE IS NOT PASSING' --not 'nothing to deploy'
   rm -f "${D}/fake/always_fails"
@@ -244,6 +280,10 @@ if want gonogo; then
   gn http://127.0.0.1:9 60; expect 'go_nogo: local run (TLS skipped) is INCOMPLETE, never GO' 2 --has 'INCOMPLETE' --not 'GO (local' --not 'This GO did'
   stub "${N}/scripts/staging/smoke.ps1" 'exit 0'
   gn https://staging-api.fixkaro-sim.in 60; expect 'go_nogo: all checks fine gives GO (control)' 0 --has 'GO (READ-ONLY)'
+  run ps "$(win "${N}/scripts/release/go_nogo.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -WebUrl https://staging-api.fixkaro-sim.in -AdminUrl https://staging-api.fixkaro-sim.in -ServerRestoreTested "$(date -d '30 days ago' +%F)" -ServerEnvChecked
+  expect 'go_nogo: a 30 day old restore test is NO-GO' 1 --has 'older than 7 days' --has 'NO-GO'
+  run ps "$(win "${N}/scripts/release/go_nogo.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -WebUrl https://staging-api.fixkaro-sim.in -AdminUrl https://staging-api.fixkaro-sim.in -ServerRestoreTested "$(date +%F)" -ServerEnvChecked -ExpectMode staging
+  expect 'go_nogo: a staging GO exits 2, not 0' 2 --has 'NOT for real users'
   run ps "$(win "${N}/scripts/release/go_nogo.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -WebUrl https://staging.fixkaro-sim.in -ServerRestoreTested "$(date +%F)"
   expect 'go_nogo: admin site not given is NO-GO' 1 --has 'missing -AdminUrl' --has 'NO-GO'
 
@@ -287,10 +327,14 @@ if want build; then
   run env ANDROID_HOME="$(win "${U}/sdk")" powershell -NoProfile -ExecutionPolicy Bypass -File "$(win "${U}/scripts/release/build_all.ps1")" \
     -ApiBaseUrl https://staging-api.fixkaro-sim.in -RazorpayKeyId rzp_test_abc -SkipWeb -ApkDir "$(win "${U}/apks")" -ExpectedSha1 "${SHA}"
   expect 'build_all: skipped preflight checks and web build give INCOMPLETE, never OK' 2 --has 'BUILD_ALL INCOMPLETE' --not 'BUILD_ALL OK'
+  run env ANDROID_HOME="$(win "${U}/sdk")" powershell -NoProfile -ExecutionPolicy Bypass -File "$(win "${U}/scripts/release/build_all.ps1")" \
+    -ApiBaseUrl https://staging-api.fixkaro-sim.in -RazorpayKeyId rzp_test_abc -SkipWeb -ApkDir "$(win "${U}/apks")" -ExpectedSha1 "${SHA}" -ExpectMode staging
+  expect 'build_all: a staging run says so and exits 2' 2 --has 'BUILD_ALL STAGING ONLY' --not 'BUILD_ALL OK'
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
 if want ops; then
+  P21=$(freeport); P22=$(freeport); P23=$(freeport); P24=$(freeport); P25=$(freeport)
   cat > "${T}/ops.ps1" <<'EOF'
 param($Root, $Script, $Port)
 $t = ConvertTo-SecureString 'tok-test-zzSECRETzz' -AsPlainText -Force
@@ -300,17 +344,17 @@ else { & (Join-Path $Root 'scripts\ops\kill_switch.ps1') @a -Action stop -Confir
 exit $LASTEXITCODE
 EOF
   ops() { run ps "$(win "${T}/ops.ps1")" -Root "$(win "${ROOT}")" -Script "$1" -Port "$2"; }
-  serve "${FIX}/fake_api.mjs" 18821 --fault empty-flags
-  ops daily 18821; expect 'pilot_daily: a flag list without kill switches fails' 1 --has 'nothing was checked' --not 'ALL GOOD'
-  serve "${FIX}/fake_api.mjs" 18822 --fault empty-triggers
-  ops daily 18822; expect 'pilot_daily: an empty trigger list fails' 1 --has 'holds no triggers' --not 'PASS  no stop trigger'
-  serve "${FIX}/fake_api.mjs" 18823 --fault drop-after-patch
-  ops kill 18823; expect 'kill_switch: state that cannot be read back is NOT DONE' 1 --has 'NOT DONE' --not 'DONE: stop applied'
-  serve "${FIX}/fake_api.mjs" 18824 --fault ready-body
-  run ps "$(win "${ROOT}/scripts/dev/pilot_check.ps1")" -BaseUrl http://127.0.0.1:18824 -Staging
+  serve "${FIX}/fake_api.mjs" ${P21} --fault empty-flags
+  ops daily ${P21}; expect 'pilot_daily: a flag list without kill switches fails' 1 --has 'nothing was checked' --not 'ALL GOOD'
+  serve "${FIX}/fake_api.mjs" ${P22} --fault empty-triggers
+  ops daily ${P22}; expect 'pilot_daily: an empty trigger list fails' 1 --has 'holds no triggers' --not 'PASS  no stop trigger'
+  serve "${FIX}/fake_api.mjs" ${P23} --fault drop-after-patch
+  ops kill ${P23}; expect 'kill_switch: state that cannot be read back is NOT DONE' 1 --has 'NOT DONE' --not 'DONE: stop applied'
+  serve "${FIX}/fake_api.mjs" ${P24} --fault ready-body
+  run ps "$(win "${ROOT}/scripts/dev/pilot_check.ps1")" -BaseUrl http://127.0.0.1:${P24} -Staging
   expect 'pilot_check: /ready 200 without a connected database fails' 1 --has 'not with the expected body' --not 'READ-ONLY PASS'
-  serve "${FIX}/fake_api.mjs" 18825
-  run ps "$(win "${ROOT}/scripts/dev/pilot_check.ps1")" -BaseUrl http://127.0.0.1:18825 -Staging
+  serve "${FIX}/fake_api.mjs" ${P25}
+  run ps "$(win "${ROOT}/scripts/dev/pilot_check.ps1")" -BaseUrl http://127.0.0.1:${P25} -Staging
   expect 'pilot_check: read-only run says INCOMPLETE, not PASS' 2 --has 'INCOMPLETE (read-only)' --not 'READ-ONLY PASS'
 fi
 
@@ -341,7 +385,7 @@ if want evidence; then
   run env PATH="${T}/npm:${PATH}" FIXKARO_TOOLS_DIR="$(win "${V}/tools")" DATABASE_URL=postgresql://u:p@localhost:5432/fixkaro_test_b CI= powershell -NoProfile -ExecutionPolicy Bypass -File "$(win "${V}/scripts/ci/local_evidence.ps1")" -AllowedPaths '**' -ReportDir "$(win "${T}/reports")" -SkipFlutter -BackendOwner
   expect 'evidence: a backend run that counts no test is not a PASS' 2 --has 'no passed test counted' --not 'RESULT: PASS'
   ev "${PATH}" -TimeoutMinutes 0
-  expect 'evidence: a step that times out is a FAIL' 1 --has 'RESULT: FAIL' --not 'RESULT: PASS'
+  expect 'evidence: a step that times out is a FAIL' 1 --has 'TIMED OUT after 0 minutes' --has 'RESULT: FAIL' --not 'RESULT: PASS'
   G="${T}/gl"; mkdir -p "${G}"; printf '@echo off\r\necho x> "%s\\dirt.txt"\r\necho 1 commits scanned. 1>&2\r\nexit /b 0\r\n' "$(win "${V}")" > "${G}/gitleaks.cmd"
   ev "${G}:${NOLEAKS}" -SkipFlutter
   expect 'evidence: a tree that changes during the run fails' 1 --has 'clean tree at the end' --not 'RESULT: PASS'
@@ -389,6 +433,18 @@ if want cloud; then
   expect 'destroy: instance still there is not success' 1 --has 'still exists' --not 'confirmed: the instance is gone'
   fresh; cloud lightsail_destroy.ps1 '' FAKE_X=1 -InstanceName fixkaro-tset -Apply
   expect 'destroy: a mistyped name with -Apply is not success' 1 --has 'nothing was deleted'
+  foreign() { fresh; echo '{"instances":[{"name":"fixkaro-test","state":{"name":"running"},"tags":[],"bundleId":"small_3_1","blueprintId":"ubuntu_24_04","isStaticIp":false,"addOns":[]}],"ips":[],"keys":[],"snaps":[],"ports":{},"budgets":[]}' > "${C}/state.json"; }
+  untouched() { ! grep -qE '^lightsail (create|put|import|allocate|attach|enable|delete|release)' "${C}/calls.log"; }
+  foreign; cloud lightsail_create.ps1 "${CONFIRM}" FAKE_X=1 "${CREATE[@]}"
+  expect 'create: a server without the managed tag is not touched' 1 --has 'was not created by this script'
+  foreign; cloud lightsail_destroy.ps1 'fixkaro-test\nfixkaro-test\n' FAKE_X=1 -InstanceName fixkaro-test -Apply
+  expect 'destroy: a server without the managed tag is not deleted' 1 --has 'no tag fixkaro=managed'
+  check 'destroy: ... and nothing was changed' untouched
+  fresh; cloud lightsail_create.ps1 "${CONFIRM}" FAKE_X=1 "${CREATE[@]}" -ExpectAccountLast4 0000
+  check 'create: the wrong AWS account is refused before any change' '[ "${RC}" != 0 ] && grep -q 0000 "${T}/out" && untouched'
+  fresh; cloud lightsail_create.ps1 "${CONFIRM}" FAKE_X=1 "${CREATE[@]}"; : > "${C}/calls.log"
+  cloud lightsail_destroy.ps1 'fixkaro-test\nfixkaro-test\n' FAKE_SNAP=error -InstanceName fixkaro-test -SnapshotWaitMinutes 0 -Apply
+  expect 'destroy: a failed snapshot stops the delete' 1 --has 'the snapshot failed'
   fresh; cloud budget_alert.ps1 '9012\n' FAKE_NO_EMPTY_LIST=1 -Email ops@fixkaro-sim.in -Apply
   expect 'budget: an empty answer for "no budgets" still allows the first one' 0 --has 'created.'
   fresh; cloud budget_alert.ps1 '9012\n' FAKE_X=1 -Email ops@fixkaro-sim.in -Apply
@@ -399,6 +455,4 @@ if want cloud; then
   expect 'budget: a budget that is not there afterwards is not "created"' 1 --has 'not listed' --not 'created. AWS'
 fi
 
-echo
-echo "fail-closed tests: ${PASSED} passed, ${FAILED} failed"
-[ "${FAILED}" -eq 0 ] && [ "${PASSED}" -gt 0 ]
+finish "fail-closed tests"
