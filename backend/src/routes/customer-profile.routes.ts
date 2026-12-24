@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { getCustomerNotificationsHandler } from '../controllers/customer-notifications.controller.js';
 import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
 import { requireStepUp } from '../services/step-up.service.js';
+import { withdrawConsentHandler } from '../services/privacy.service.js';
 import { listCustomerSessionsHandler, revokeCustomerSessionHandler, revokeOtherCustomerSessionsHandler } from '../controllers/customer-session.controller.js';
 import {
   getProfileHandler,
@@ -27,6 +28,7 @@ import {
 } from '../controllers/customer-favorites.controller.js';
 
 export async function customerProfileRoutes(fastify: FastifyInstance) {
+  fastify.post('/api/v1/consent/withdraw', { preHandler: [requireAuth, requireRole('CUSTOMER', 'WORKER')] }, withdrawConsentHandler);
   fastify.get('/api/v1/profile', { preHandler: [requireAuth] }, getProfileHandler);
   fastify.patch('/api/v1/profile', { preHandler: [requireAuth] }, updateProfileHandler);
   fastify.get('/api/v1/customer/notifications', { preHandler: [requireAuth, requireRole('CUSTOMER')] }, getCustomerNotificationsHandler);

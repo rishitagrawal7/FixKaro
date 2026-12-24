@@ -4,6 +4,8 @@ import { getEnv } from '../config/env.js';
 
 export interface PaymentGateway {
   createOrder(bookingId: string, amountPaise: bigint, currency: string): Promise<{ gatewayOrderId: string }>;
+  /** The captured payment on an order, or null when the gateway has none. Throws when the gateway gives no clear answer. */
+  findCapturedPayment(gatewayOrderId: string): Promise<{ gatewayPaymentId: string; amountPaise: bigint } | null>;
   verifyWebhookSignature(rawBody: string, signature: string, secret: string): boolean;
   verifyPaymentSignature(razorpayOrderId: string, razorpayPaymentId: string, signature: string, secret: string): boolean;
   /** `idempotencyKey` (our refund row id) stops a retry after a timeout from refunding twice. */
@@ -62,6 +64,11 @@ export class DevPaymentGateway implements PaymentGateway {
     return DevPaymentGateway.mockOrders.get(gatewayOrderId);
   }
 
+  /** The stand-in gateway never received money. */
+  async findCapturedPayment(): Promise<null> {
+    return null;
+  }
+
   static clearMockOrders() {
     DevPaymentGateway.mockOrders.clear();
   }
@@ -105,6 +112,19 @@ export class RazorpayPaymentGateway implements PaymentGateway {
       }
     }
     throw lastError || new Error('Razorpay createOrder failed');
+  }
+
+  async findCapturedPayment(gatewayOrderId: string, timeoutMs = 10000): Promise<{ gatewayPaymentId: string; amountPaise: bigint } | null> {
+    const env = getEnv();
+    const response = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(gatewayOrderId)}/payments`, {
+      headers: { Authorization: 'Basic ' + Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64') },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!response.ok) throw new Error(`Razorpay order lookup failed (${response.status})`);
+    const data = (await response.json()) as { items?: Array<{ id: string; status: string; amount: number; currency: string; order_id: string }> };
+    if (!Array.isArray(data.items)) throw new Error('Razorpay order lookup gave an unreadable answer');
+    const paid = data.items.find((p) => p.status === 'captured' && p.currency === 'INR' && p.order_id === gatewayOrderId);
+    return paid ? { gatewayPaymentId: paid.id, amountPaise: BigInt(paid.amount) } : null;
   }
 
   verifyWebhookSignature(rawBody: string, signature: string, secret: string): boolean {

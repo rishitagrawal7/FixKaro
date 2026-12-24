@@ -20,7 +20,7 @@
   a full staging.env is never accepted on this PC. A check that fails, is skipped or runs longer than
   -CheckTimeoutSeconds is never a GO. A local base URL (localhost / 127.0.0.1) cannot give a GO: TLS is not checked.
 
-  Exit codes: 0 GO, 1 NO-GO, 2 not a release sign-off (local URL).
+  Exit codes: 0 GO, 1 NO-GO, 2 not a release sign-off (local URL, or -ExpectMode staging).
 
 .EXAMPLE
   # live server, read-only (the normal pre-launch check)
@@ -214,7 +214,8 @@ if (-not $AllowWrites -and $kind -ne 'local') {
   Write-Host 'Do these by hand: docs/PILOT_DAY1.md section 1 and docs/pilot-ops/REAL_PHONE_TEST_PLAN.md.' -ForegroundColor Yellow
 }
 if ($kind -eq 'local') { Write-Host "`nINCOMPLETE - local run: TLS and the live server were NOT checked. This is not a release sign-off." -ForegroundColor Yellow; exit 2 }
-if ($ExpectMode -eq 'staging') { Write-Host "`nGO for STAGING tests only, NOT for real users" -ForegroundColor Yellow }
-elseif ($AllowWrites) { Write-Host "`nGO (with the booking run)" -ForegroundColor Green }
+# A wrapper may read only the exit code, so a staging result must never look like a release GO
+if ($ExpectMode -eq 'staging') { Write-Host "`nGO for STAGING tests only, NOT for real users (exit 2: not a release sign-off)" -ForegroundColor Yellow; exit 2 }
+if ($AllowWrites) { Write-Host "`nGO (with the booking run)" -ForegroundColor Green }
 else { Write-Host "`nGO (READ-ONLY)" -ForegroundColor Green }
 exit 0

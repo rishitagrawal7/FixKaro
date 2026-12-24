@@ -109,8 +109,8 @@ class _AdminFeatureFlagsViewState extends State<AdminFeatureFlagsView> {
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to update flag. Only SUPER_ADMIN can alter emergency kill-switches.'),
+          SnackBar(
+            content: Text(_repository.lastFeatureFlagError ?? 'Failed to update flag. Please try again.'),
             backgroundColor: Colors.redAccent,
           ),
         );

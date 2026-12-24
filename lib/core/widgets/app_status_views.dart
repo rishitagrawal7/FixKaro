@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/fixkaro_design_system.dart';
+import '../services/app_config_service.dart';
 import '../services/localization_service.dart';
 import '../services/store_launcher.dart';
 
@@ -36,16 +37,17 @@ class AppMaintenanceView extends StatelessWidget {
 class AppUpdateRequiredView extends StatefulWidget {
   const AppUpdateRequiredView({
     super.key,
-    required this.storePackageId,
     required this.onCheckAgain,
     this.body,
-    this.openStore = openStoreListing,
+    this.updateUrl,
+    this.openLink = openUpdateLink,
   });
 
-  final String storePackageId;
+  /// Defaults to the link in remote config.
+  final Uri? updateUrl;
   final VoidCallback onCheckAgain;
   final String? body;
-  final Future<bool> Function(String packageId) openStore;
+  final Future<bool> Function(Uri url) openLink;
 
   @override
   State<AppUpdateRequiredView> createState() => _AppUpdateRequiredViewState();
@@ -54,13 +56,13 @@ class AppUpdateRequiredView extends StatefulWidget {
 class _AppUpdateRequiredViewState extends State<AppUpdateRequiredView> {
   bool _opening = false;
 
-  Future<void> _update() async {
+  Future<void> _update(Uri url) async {
     if (_opening) return;
     setState(() => _opening = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
     bool opened = false;
     try {
-      opened = await widget.openStore(widget.storePackageId);
+      opened = await widget.openLink(url);
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -71,18 +73,22 @@ class _AppUpdateRequiredViewState extends State<AppUpdateRequiredView> {
 
   @override
   Widget build(BuildContext context) {
+    final url = widget.updateUrl ?? AppConfigService.instance.updateUrl;
     return _StatusScaffold(
       icon: Icons.system_update,
       iconColor: Colors.blue,
       title: tr('app.update_title'),
       body: widget.body ?? tr('app.update_body'),
       actions: [
-        ElevatedButton.icon(
-          key: const Key('app_status_update_now'),
-          onPressed: _opening ? null : _update,
-          icon: const Icon(Icons.system_update_alt_rounded),
-          label: Text(tr('app.update_now')),
-        ),
+        if (url != null)
+          ElevatedButton.icon(
+            key: const Key('app_status_update_now'),
+            onPressed: _opening ? null : () => _update(url),
+            icon: const Icon(Icons.system_update_alt_rounded),
+            label: Text(tr('app.update_now')),
+          )
+        else
+          Text(tr('app.update_no_link'), textAlign: TextAlign.center),
         const SizedBox(height: 8),
         TextButton.icon(
           key: const Key('app_status_check_again'),
@@ -91,6 +97,69 @@ class _AppUpdateRequiredViewState extends State<AppUpdateRequiredView> {
           label: Text(tr('app.check_again')),
         ),
       ],
+    );
+  }
+}
+
+/// Puts a dismissible "new version" strip above [child] while an optional update exists.
+class UpdateAvailableHost extends StatelessWidget {
+  const UpdateAvailableHost({super.key, required this.child, this.openLink = openUpdateLink});
+
+  final Widget child;
+  final Future<bool> Function(Uri url) openLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final config = AppConfigService.instance;
+    return ValueListenableBuilder<bool>(
+      valueListenable: config.isUpdateAvailableNotifier,
+      builder: (context, available, _) {
+        final url = config.updateUrl;
+        return Column(
+          children: [
+            if (available)
+              Material(
+                key: const Key('update_banner'),
+                color: Colors.blue.shade50,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            url != null ? tr('app.update_available') : tr('app.update_no_link'),
+                            style: const TextStyle(fontSize: 12, color: Colors.black87),
+                          ),
+                        ),
+                        if (url != null)
+                          TextButton(
+                            key: const Key('update_banner_update'),
+                            onPressed: () async {
+                              final messenger = ScaffoldMessenger.maybeOf(context);
+                              if (!await openLink(url)) {
+                                messenger?.showSnackBar(SnackBar(content: Text(tr('app.store_unavailable'))));
+                              }
+                            },
+                            child: Text(tr('app.update_now')),
+                          ),
+                        TextButton(
+                          key: const Key('update_banner_later'),
+                          onPressed: config.dismissUpdateBanner,
+                          child: Text(tr('app.update_later')),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else
+              const SizedBox.shrink(),
+            Expanded(child: MediaQuery.removePadding(context: context, removeTop: available, child: child)),
+          ],
+        );
+      },
     );
   }
 }

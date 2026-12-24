@@ -1,5 +1,6 @@
 import 'admin_cash_collection_view.dart';
 import 'package:flutter/material.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/save_text_file.dart';
 import '../data/admin_money_hub_repository.dart';
 import '../data/admin_repository.dart';
@@ -486,7 +487,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                   items: const [
                     DropdownMenuItem(value: null, child: Text('All Statuses')),
                     DropdownMenuItem(value: 'CAPTURED', child: Text('Captured')),
-                    DropdownMenuItem(value: 'PENDING', child: Text('Pending')),
+                    // PaymentStatus has no PENDING: an unpaid payment is CREATED
+                    DropdownMenuItem(value: 'CREATED', child: Text('Pending')),
                     DropdownMenuItem(value: 'FAILED', child: Text('Failed')),
                   ],
                   onChanged: (v) {
@@ -568,8 +570,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                               status == 'CAPTURED' ? Icons.check_circle : (status == 'FAILED' ? Icons.cancel : Icons.pending),
                               color: status == 'CAPTURED' ? Colors.green : (status == 'FAILED' ? Colors.red : Colors.orange),
                             ),
-                            title: Text('${p['customerName'] ?? 'Customer'} — ${_formatPaise(p['amountPaise'])} (${p['paymentMode'] ?? 'ONLINE'})'),
-                            subtitle: Text('Booking: ${p['bookingId'] ?? ''} · Gateway ID: ${p['gatewayId'] ?? ''} · Fee: ${_formatPaise(p['feePaise'])}'),
+                            title: Text('${_formatPaise(p['amountPaise'])} — ${p['gatewayOrderId'] ?? ''}'),
+                            subtitle: Text('Booking: ${p['bookingId'] ?? ''} · Gateway ID: ${p['gatewayPaymentId'] ?? '—'}'),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -648,7 +650,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Gateway ID: ${p['gatewayId'] ?? 'N/A'}'),
+              Text('Gateway ID: ${p['gatewayPaymentId'] ?? 'N/A'}'),
               Text('Amount: ${_formatPaise(p['amountPaise'])}'),
               const Divider(),
               const Text('Timeline Events:', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -670,6 +672,20 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     final status = _refundStatusFilter == 'ALL' ? null : _refundStatusFilter;
     final res = await _hubRepo.fetchRefunds(status: status).catchError((_) => <Map<String, dynamic>>[]);
     if (mounted) setState(() => _refunds = res);
+  }
+
+  Future<void> _recheckRefund(Map<String, dynamic> refund) async {
+    String message = 'Refund confirmed by the gateway.';
+    Color color = Colors.green;
+    try {
+      await _hubRepo.reconcileRefund(refund['id'] as String);
+    } catch (e) {
+      message = e is ApiException ? e.message : 'Could not re-check the refund.';
+      color = Colors.orange;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: color));
+    await _reloadRefunds();
   }
 
   Future<void> _retryRefund(Map<String, dynamic> refund) async {
@@ -694,9 +710,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     final failedCount = _refunds.where((r) => r['status'] == 'FAILED').length;
     final filtered = _refundStatusFilter == 'ALL'
         ? _refunds
-        : _refunds.where((r) => _refundStatusFilter == 'PENDING_APPROVAL'
-            ? (r['status'] == 'PENDING_APPROVAL' || r['status'] == 'PENDING')
-            : r['status'] == _refundStatusFilter).toList();
+        // PENDING is already with the gateway, not awaiting approval
+        : _refunds.where((r) => r['status'] == _refundStatusFilter).toList();
 
     return Column(
       children: [
@@ -833,6 +848,15 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                                 icon: const Icon(Icons.close, color: Colors.red),
                                 tooltip: 'Maker-Checker: Reject',
                                 onPressed: () => _decideRefund(r['id'] as String, 'REJECT'),
+                              ),
+                            ],
+                            // PENDING is with the gateway; the server says whether it can be re-checked yet
+                            if (status == 'PENDING') ...[
+                              const SizedBox(width: 8),
+                              OutlinedButton(
+                                key: Key('recheck_refund_${r['id']}'),
+                                onPressed: () => _recheckRefund(r),
+                                child: const Text('Re-check', style: TextStyle(fontSize: 12)),
                               ),
                             ],
                             if (isFailed) ...[
@@ -1054,7 +1078,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                           child: Icon(isBonus ? Icons.arrow_upward : Icons.arrow_downward, color: isBonus ? Colors.green : Colors.red),
                         ),
                         title: Text('${a['workerName'] ?? 'Worker'} — $amt (${a['type']})'),
-                        subtitle: Text('${a['reasonCode']}: ${a['reason']} · Approved by: ${a['approvedBy']}'),
+                        subtitle: Text('${a['reasonCode']}: ${a['reason']} · Approved by: ${a['approvedByName'] ?? '—'}'),
                         trailing: _statusBadge(a['status'] ?? 'APPROVED'),
                       ),
                     );
@@ -1066,9 +1090,17 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   }
 
   void _showCreateAdjustmentDialog() async {
-    final workerCtrl = TextEditingController(text: 'Vikram Singh');
-    final amtCtrl = TextEditingController(text: '500');
-    final reasonCtrl = TextEditingController(text: 'Monthly customer satisfaction bonus');
+    final List<Map<String, dynamic>> workers;
+    try {
+      workers = await _hubRepo.fetchWorkerChoices();
+    } catch (e) {
+      _showError('Could not load workers', e);
+      return;
+    }
+    if (!mounted) return;
+    String? workerId;
+    final amtCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
     String type = 'BONUS';
     String code = 'CUSTOMER_SATISFACTION';
 
@@ -1091,7 +1123,17 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                 decoration: const InputDecoration(labelText: 'Adjustment Type'),
               ),
               const SizedBox(height: 8),
-              TextField(controller: workerCtrl, decoration: const InputDecoration(labelText: 'Worker Name / ID')),
+              DropdownButtonFormField<String>(
+                key: const Key('adjustment_worker'),
+                initialValue: workerId,
+                isExpanded: true,
+                items: [
+                  for (final w in workers)
+                    DropdownMenuItem(value: '${w['id']}', child: Text('${w['fullName']} (${'${w['id']}'.split('-').first})', overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (v) => setState(() => workerId = v),
+                decoration: const InputDecoration(labelText: 'Worker'),
+              ),
               const SizedBox(height: 8),
               TextField(controller: amtCtrl, decoration: const InputDecoration(labelText: 'Amount (Rs)'), keyboardType: TextInputType.number),
               const SizedBox(height: 8),
@@ -1108,15 +1150,29 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
 
     if (ok == true) {
       final rs = double.tryParse(amtCtrl.text.trim()) ?? 0;
-      await _hubRepo.createAdjustment(
-        workerId: 'wkr_${DateTime.now().millisecondsSinceEpoch}',
-        workerName: workerCtrl.text.trim(),
-        type: type,
-        amountPaise: (rs * 100).round(),
-        reasonCode: code,
-        reason: reasonCtrl.text.trim(),
-      );
-      _loadAll();
+      final worker = workers.where((w) => '${w['id']}' == workerId).firstOrNull;
+      if (worker == null || rs <= 0 || reasonCtrl.text.trim().length < 5) {
+        _showError('Not saved', 'Pick a worker, a positive amount and a reason of at least 5 characters.');
+        return;
+      }
+      try {
+        await _hubRepo.createAdjustment(
+          workerId: workerId!,
+          workerName: '${worker['fullName']}',
+          type: type,
+          amountPaise: (rs * 100).round(),
+          reasonCode: code,
+          reason: reasonCtrl.text.trim(),
+        );
+        _loadAll();
+      } catch (e) {
+        if (isResultUnknown(e)) {
+          _showError('Result unknown, check the list before retrying', e);
+          _loadAll();
+        } else {
+          _showError('Not saved', e);
+        }
+      }
     }
   }
 
@@ -1244,13 +1300,14 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         else
           ..._coupons.map((c) {
             final code = c['code'] ?? 'COUPON';
-            final disc = c['discountType'] == 'PERCENT' ? '${c['discountValue']}%' : 'Rs ${c['discountValue']}';
+            // Coupon.valuePaise holds paise for FLAT and a plain percentage for PERCENTAGE
+            final disc = c['type'] == 'PERCENTAGE' ? '${c['valuePaise']}%' : _formatPaise(c['valuePaise']);
             return Card(
               child: ListTile(
                 leading: const CircleAvatar(child: Icon(Icons.confirmation_number)),
                 title: Text('$code — $disc OFF'),
-                subtitle: Text('Usage: ${c['usageCount'] ?? 14} redemptions · Total Cost: Rs ${(c['totalCostPaise'] ?? 14000) / 100}'),
-                trailing: Chip(label: Text(c['isActive'] == false ? 'INACTIVE' : 'ACTIVE')),
+                subtitle: Text('Usage: ${c['redemptionCount'] ?? 0} redemptions'),
+                trailing: Chip(label: Text('${c['status'] ?? 'ACTIVE'}')),
               ),
             );
           }),
@@ -1264,6 +1321,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   Widget _buildReconciliationTab() {
     final recon = _reconciliation ?? {};
     final summary = recon['summary'] as Map<String, dynamic>? ?? {};
+    final rows = (recon['data'] as List? ?? []).whereType<Map>().toList();
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -1274,9 +1332,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _reconStat('Matched', '${summary['matchedCount'] ?? 245}', Colors.green),
-                _reconStat('Discrepancies', '${summary['discrepancyCount'] ?? 1}', Colors.red),
-                _reconStat('Total Checked', '${summary['totalChecked'] ?? 246}', Colors.blue),
+                _reconStat('Matched', '${summary['matchedCount'] ?? '—'}', Colors.green),
+                _reconStat('Discrepancies', '${summary['discrepancyCount'] ?? '—'}', Colors.red),
+                _reconStat('Total Checked', '${summary['totalChecked'] ?? '—'}', Colors.blue),
               ],
             ),
           ),
@@ -1306,22 +1364,20 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
           ],
         ),
         const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.check_circle, color: Colors.green),
-            title: const Text('Razorpay Daily Settlement — SETTL_20261114'),
-            subtitle: const Text('Expected: Rs 1,45,000.00 · Settled: Rs 1,45,000.00 · Status: 100% MATCHED'),
-            trailing: _statusBadge('MATCHED'),
+        if (recon.isEmpty)
+          const Text('Reconciliation data could not be loaded.')
+        else if (rows.isEmpty)
+          const Text('No reconciliation records yet.'),
+        for (final r in rows)
+          Card(
+            child: ListTile(
+              title: Text('${r['gatewayOrderId'] ?? r['gatewayPaymentId'] ?? r['id']}'),
+              subtitle: Text('Expected: ${_formatPaise(r['expectedAmountPaise'])} · Captured: ${_formatPaise(r['capturedAmountPaise'])} · '
+                  'Refunded: ${_formatPaise(r['refundedAmountPaise'])} · Net: ${_formatPaise(r['netAmountPaise'])}'
+                  '${r['discrepancyReason'] == null ? '' : '\n${r['discrepancyReason']}'}'),
+              trailing: _statusBadge('${r['status'] ?? 'PENDING'}'),
+            ),
           ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.warning, color: Colors.orange),
-            title: const Text('Manual Match Override — BK-103 (COD vs Bank Deposit)'),
-            subtitle: const Text('Worker submitted deposit slip. Reconciliation verified.'),
-            trailing: _statusBadge('RESOLVED'),
-          ),
-        ),
       ],
     );
   }
@@ -1365,7 +1421,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                 const Text('Daily Platform Margin', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 Text('Rs $marginRs', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.green)),
-                const Text('Platform Take Rate: 16.83%', style: TextStyle(color: Colors.green)),
+                if (d['marginPercent'] != null) Text('Margin on net revenue: ${d['marginPercent']}%', style: const TextStyle(color: Colors.green)),
               ],
             ),
           ),
@@ -1375,32 +1431,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         const SizedBox(height: 8),
         _kpiRow('Net Service Revenue', 'Rs $netRs', 'Earned Commission', 'Rs $commissionRs'),
         const SizedBox(height: 8),
-        _kpiRow('Customer Refunds', 'Rs $refundsRs', 'Total Bookings', '${d['bookingCount'] ?? 85}'),
-        const SizedBox(height: 20),
-
-        // GST Summary
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('GST Summary (18% Statutory Rate)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                const SizedBox(height: 8),
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Taxable Platform Services Value: Rs 24,067.80'),
-                    Text('CGST (9%): Rs 2,166.10'),
-                    Text('SGST (9%): Rs 2,166.10'),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                const Text('Total GST Liability: Rs 4,332.20', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo)),
-              ],
-            ),
-          ),
-        ),
+        _kpiRow('Customer Refunds', 'Rs $refundsRs', 'Total Bookings', '${d['bookingCount'] ?? 0}'),
       ],
     );
   }
@@ -1447,7 +1478,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                       child: ListTile(
                         leading: const Icon(Icons.receipt, color: Colors.blue),
                         title: Text('${inv['invoiceNumber'] ?? 'INV-001'} — $amt'),
-                        subtitle: Text('Customer: ${inv['customerName'] ?? 'Customer'} · Taxable: ${_formatPaise(inv['taxableAmountPaise'])} · CGST+SGST: ${_formatPaise((inv['cgstAmountPaise'] ?? 0) + (inv['sgstAmountPaise'] ?? 0))}'),
+                        subtitle: Text('Customer: ${inv['customerName'] ?? 'Customer'} · Taxable: ${_formatPaise(inv['taxableAmountPaise'])} · CGST+SGST: ${_formatPaise((inv['cgstAmountPaise'] ?? 0) + (inv['sgstAmountPaise'] ?? 0))}${(inv['igstAmountPaise'] ?? 0) > 0 ? ' · IGST: ${_formatPaise(inv['igstAmountPaise'])}' : ''}'),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -1462,10 +1493,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                             IconButton(
                               icon: const Icon(Icons.undo, color: Colors.orange),
                               tooltip: 'Issue Credit Note',
-                              onPressed: () async {
-                                final res = await _hubRepo.issueCreditNote(inv['id'] as String);
-                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Credit Note ${res['creditNoteNumber'] ?? ''} generated (immutable)')));
-                              },
+                              onPressed: () => _issueCreditNote(inv),
                             ),
                             IconButton(
                               icon: const Icon(Icons.send, color: Colors.green),
@@ -1627,6 +1655,53 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         ),
       ],
     );
+  }
+
+  void _showError(String what, Object error) {
+    if (!mounted) return;
+    final why = error is ApiException ? error.message : '$error';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what: $why'), backgroundColor: Colors.red));
+  }
+
+  Future<void> _issueCreditNote(Map<String, dynamic> inv) async {
+    final amtCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Credit Note for ${inv['invoiceNumber'] ?? 'invoice'}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Invoice total: ${_formatPaise(inv['totalAmountPaise'])}. A credit note cannot be edited.'),
+            TextField(key: const Key('credit_note_amount'), controller: amtCtrl, decoration: const InputDecoration(labelText: 'Amount (Rs)'), keyboardType: TextInputType.number),
+            TextField(key: const Key('credit_note_reason'), controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Issue Credit Note')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final paise = ((double.tryParse(amtCtrl.text.trim()) ?? 0) * 100).round();
+    if (paise <= 0 || reasonCtrl.text.trim().isEmpty) {
+      _showError('Not issued', 'Enter a positive amount and a reason.');
+      return;
+    }
+    final total = inv['totalAmountPaise'] as num?;
+    if (total != null && paise > total) {
+      _showError('Not issued', 'The amount is more than the invoice total of ${_formatPaise(total)}.');
+      return;
+    }
+    try {
+      final res = await _hubRepo.issueCreditNote(inv['id'] as String, amountPaise: paise, reason: reasonCtrl.text.trim());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Credit Note ${res['creditNoteNumber'] ?? ''} for ${_formatPaise(res['amountPaise'])} issued (immutable)')));
+    } catch (e) {
+      _showError(isResultUnknown(e) ? 'Result unknown, check the list before retrying' : 'Not issued', e);
+    }
   }
 
   Widget _reconStat(String label, String value, Color color) {

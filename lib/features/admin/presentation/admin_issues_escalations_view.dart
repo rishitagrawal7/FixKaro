@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'admin_disputes_incidents_view.dart';
 import 'admin_sla_escalation_view.dart';
+import '../../../core/network/api_client.dart';
 import '../data/admin_support_safety_repository.dart';
 
 /// Consolidated Operations Hub for Issues & Escalations.
@@ -130,9 +131,10 @@ class _SosIncidentsTabState extends State<_SosIncidentsTab> {
 
   Future<void> _respond(Map<String, dynamic> incident) async {
     final id = incident['id']?.toString() ?? '';
-    final statusCtrl = ValueNotifier<String>('RESPONDING');
-    final responderCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
+    final statusCtrl = ValueNotifier<String>('DISPATCHED_RESPONDER');
+    // Prefilled: the server overwrites both, so a blank box would erase what is there
+    final responderCtrl = TextEditingController(text: incident['assignedResponder']?.toString() ?? '');
+    final notesCtrl = TextEditingController(text: incident['timelineNotes']?.toString() ?? '');
     final reasonCtrl = TextEditingController();
 
     final ok = await showDialog<bool>(
@@ -147,7 +149,7 @@ class _SosIncidentsTabState extends State<_SosIncidentsTab> {
               builder: (_, v, __) => DropdownButton<String>(
                 value: v,
                 isExpanded: true,
-                items: ['RESPONDING', 'RESOLVED', 'ESCALATED', 'DISMISSED'].map((s) =>
+                items: ['DISPATCHED_RESPONDER', 'RESOLVED', 'FALSE_ALARM'].map((s) =>
                   DropdownMenuItem(value: s, child: Text(s))).toList(),
                 onChanged: (val) => statusCtrl.value = val ?? v,
               ),
@@ -157,13 +159,13 @@ class _SosIncidentsTabState extends State<_SosIncidentsTab> {
             const SizedBox(height: 8),
             TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'Timeline Notes', border: OutlineInputBorder()), maxLines: 2),
             const SizedBox(height: 8),
-            TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason (required)', border: OutlineInputBorder())),
+            TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason (at least 5 characters)', border: OutlineInputBorder())),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-              onPressed: () { if (reasonCtrl.text.trim().length >= 3) Navigator.pop(ctx, true); },
+              onPressed: () { if (reasonCtrl.text.trim().length >= 5) Navigator.pop(ctx, true); },
               child: const Text('Submit Response'),
             ),
           ],
@@ -197,9 +199,11 @@ class _SosIncidentsTabState extends State<_SosIncidentsTab> {
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, i) {
         final inc = _incidents[i];
-        final severity = inc['severity']?.toString() ?? 'HIGH';
+        final severity = inc['escalationLevel']?.toString() ?? '-';
         final status = inc['status']?.toString() ?? '';
-        Color sevColor = severity == 'CRITICAL' ? Colors.red : Colors.orange;
+        final notes = inc['timelineNotes']?.toString() ?? '';
+        final location = inc['latitude'] == null || inc['longitude'] == null ? 'not shared' : '${inc['latitude']}, ${inc['longitude']}';
+        Color sevColor = severity.startsWith('CRITICAL') ? Colors.red : Colors.orange;
         return Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -211,17 +215,17 @@ class _SosIncidentsTabState extends State<_SosIncidentsTab> {
             Row(children: [
               Icon(Icons.sos, color: sevColor, size: 20),
               const SizedBox(width: 8),
-              Expanded(child: Text(inc['id']?.toString() ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+              Expanded(child: Text((inc['incidentId'] ?? inc['id'])?.toString() ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
               Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: sevColor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(4)), child: Text(severity, style: TextStyle(color: sevColor, fontSize: 11))),
               const SizedBox(width: 8),
               Text(status, style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
             ]),
             const SizedBox(height: 8),
-            Text('Triggered by: ${inc['triggeredBy'] ?? 'Unknown'} · Booking: ${inc['bookingId'] ?? 'N/A'}',
+            Text('Customer: ${inc['customerName'] ?? '-'} · Booking: ${inc['bookingId'] ?? 'N/A'} · Location: $location',
               style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
-            if ((inc['description']?.toString() ?? '').isNotEmpty) ...[
+            if (notes.isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(inc['description'].toString(), style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 13)),
+              Text(notes, style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 13)),
             ],
             const SizedBox(height: 10),
             Align(
@@ -280,14 +284,23 @@ class _FraudAbuseTabState extends State<_FraudAbuseTab> {
         content: TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason', border: OutlineInputBorder()), maxLines: 2),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () { if (reasonCtrl.text.trim().length >= 3) Navigator.pop(ctx, true); }, child: const Text('Dismiss')),
+          ElevatedButton(onPressed: () { if (reasonCtrl.text.trim().length >= 5) Navigator.pop(ctx, true); }, child: const Text('Dismiss')),
         ],
       ),
     );
     if (ok != true || !mounted) return;
-    // No dedicated dismiss endpoint yet; show confirmation
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Case dismissed (audit logged)')));
-    _load();
+    await _act(id, 'DISMISSED', reasonCtrl.text.trim(), 'Case dismissed');
+  }
+
+  Future<void> _act(String id, String status, String reason, String done) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _repo.fraudCaseAction(id, status: status, reason: reason);
+      messenger.showSnackBar(SnackBar(content: Text(done)));
+      if (mounted) _load();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Error: ${e is ApiException ? e.message : e}'), backgroundColor: Colors.red));
+    }
   }
 
   Future<void> _escalate(String id) async {
@@ -301,15 +314,15 @@ class _FraudAbuseTabState extends State<_FraudAbuseTab> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
-            onPressed: () { if (reasonCtrl.text.trim().length >= 3) Navigator.pop(ctx, true); },
+            onPressed: () { if (reasonCtrl.text.trim().length >= 5) Navigator.pop(ctx, true); },
             child: const Text('Escalate'),
           ),
         ],
       ),
     );
     if (ok != true || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Case escalated to fraud team'), backgroundColor: Colors.orange));
-    _load();
+    // The server has no "escalated" state: investigation is the next step it records
+    await _act(id, 'INVESTIGATING', reasonCtrl.text.trim(), 'Case moved to INVESTIGATING');
   }
 
   @override
@@ -324,8 +337,9 @@ class _FraudAbuseTabState extends State<_FraudAbuseTab> {
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, i) {
         final c = _cases[i];
-        final riskLevel = c['riskLevel']?.toString() ?? 'MEDIUM';
-        Color rc = riskLevel == 'HIGH' ? Colors.red : riskLevel == 'MEDIUM' ? Colors.orange : Colors.blue;
+        final riskLevel = c['riskSeverity']?.toString() ?? '-';
+        final evidence = c['evidenceSummary']?.toString() ?? '';
+        Color rc = riskLevel == 'HIGH' || riskLevel == 'CRITICAL' ? Colors.red : riskLevel == 'MEDIUM' ? Colors.orange : Colors.blue;
         return Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -337,15 +351,15 @@ class _FraudAbuseTabState extends State<_FraudAbuseTab> {
             Row(children: [
               Icon(Icons.bug_report_rounded, color: rc, size: 18),
               const SizedBox(width: 8),
-              Expanded(child: Text('Case ${c['id'] ?? ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+              Expanded(child: Text('Case ${c['caseId'] ?? c['id'] ?? ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
               Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: rc.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(4)), child: Text('Risk: $riskLevel', style: TextStyle(color: rc, fontSize: 11))),
             ]),
             const SizedBox(height: 6),
-            Text('Type: ${c['fraudType'] ?? '-'} · Subject: ${c['subjectName'] ?? '-'} · Status: ${c['status'] ?? '-'}',
+            Text('Type: ${c['sourceEvent'] ?? '-'} · Subject: ${c['entityName'] ?? '-'} · Status: ${c['status'] ?? '-'}',
               style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
-            if ((c['description']?.toString() ?? '').isNotEmpty) ...[
+            if (evidence.isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(c['description'].toString(), style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(evidence, style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
             ],
             const SizedBox(height: 10),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [

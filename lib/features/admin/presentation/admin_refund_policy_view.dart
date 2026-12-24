@@ -238,7 +238,27 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
 
       if (!mounted) return;
 
-      if (res != null) {
+      final pending = res?['pendingApproval'] == true;
+      if (res?['resultUnknown'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Result unknown: the server did not answer. Check Refunds and the adjustment log before trying again.'),
+            backgroundColor: FixKaroDesignSystem.warningAmber,
+            duration: Duration(seconds: 10),
+          ),
+        );
+        _loadAll();
+      } else if (pending || res?['refundPendingReconcile'] == true) {
+        // Not recorded (awaiting approval) or not confirmed by the gateway: the server's words, never "done"
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res!['message']?.toString() ?? 'Sent for approval; nothing has been recorded yet.'),
+            backgroundColor: FixKaroDesignSystem.warningAmber,
+            duration: const Duration(seconds: 10),
+          ),
+        );
+        _loadAll();
+      } else if (res != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Financial adjustment authorized and recorded in ledger.'),
@@ -337,11 +357,23 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
                                   final id = a['id']?.toString() ?? '';
                                   final bookingId = a['bookingId']?.toString() ?? '';
                                   final type = a['type']?.toString() ?? 'ADJUSTMENT';
-                                  final rupees = a['amountRupees']?.toString() ?? '0';
+                                  // Rows routed for approval carry only paise
+                                  final paise = num.tryParse('${a['amountPaise']}');
+                                  final rupees = a['amountRupees']?.toString() ??
+                                      (paise == null ? '—' : (paise / 100).toStringAsFixed(paise % 100 == 0 ? 0 : 2));
                                   final reason = a['reason']?.toString() ?? 'Admin Adjustment';
                                   final adminId = a['authorizedAdminId']?.toString() ?? 'Admin';
                                   final ledger = a['ledgerEntryId']?.toString() ?? '';
                                   final created = a['createdAt']?.toString().split('T').first ?? '';
+
+                                  // Refund rows carry a status; credits and earnings are written only once done
+                                  final status = a['status']?.toString();
+                                  final notDone = switch (status) {
+                                    null || 'PROCESSED' => null,
+                                    'PENDING_APPROVAL' => 'AWAITING APPROVAL',
+                                    'PENDING' => 'NOT CONFIRMED',
+                                    _ => status,
+                                  };
 
                                   Color typeColor = const Color(0xFF38BDF8);
                                   if (type.contains('REFUND')) typeColor = FixKaroDesignSystem.errorRose;
@@ -375,6 +407,10 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
                                                   ),
                                                   const SizedBox(width: 8),
                                                   FixKaroStatusBadge(label: type, color: typeColor),
+                                                  if (notDone != null) ...[
+                                                    const SizedBox(width: 8),
+                                                    FixKaroStatusBadge(label: notDone, color: status == 'FAILED' ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.warningAmber),
+                                                  ],
                                                 ],
                                               ),
                                               const SizedBox(height: 4),
@@ -384,7 +420,7 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                'Adj: #$id • Booking: #$bookingId • Authorized: $adminId • Ledger: $ledger • Date: $created',
+                                                'Adj: #$id • Booking: #$bookingId • ${notDone == null ? 'Authorized' : 'Requested by'}: $adminId • Ledger: $ledger • Date: $created',
                                                 style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                                               ),
                                             ],

@@ -37,9 +37,13 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
   Widget build(BuildContext context) {
     final avgRating = (_summary?['averageRating'] as num?)?.toDouble() ??
         _repository.profileNotifier.value.rating;
-    final totalRatings = (_summary?['totalRatings'] as num?)?.toInt() ??
-        _repository.profileNotifier.value.totalJobsCompleted;
-    final breakdown = _summary?['breakdown'] as Map<String, dynamic>? ?? {};
+    final totalRatings = (_summary?['totalReviews'] as num?)?.toInt() ?? _reviews.length;
+    // The server sends no breakdown, but it lists every review: count the stars from those (B-08)
+    final breakdown = <String, int>{};
+    for (final r in _reviews) {
+      final star = '${(r['score'] as num?)?.toInt()}';
+      breakdown[star] = (breakdown[star] ?? 0) + 1;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -134,8 +138,8 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                       // Only what the customer actually wrote: no made-up praise, name or 5.0 rating
                       final customerName = (r['customerName'] ?? r['userName'] ?? tr('reviews.customer')).toString();
                       final serviceName = (r['serviceName'] ?? '').toString();
-                      final comment = (r['comment'] ?? r['review'] ?? '').toString().trim();
-                      final rating = (r['rating'] as num?)?.toDouble() ?? 0.0;
+                      final comment = (r['reviewText'] ?? '').toString().trim();
+                      final rating = (r['score'] as num?)?.toDouble() ?? 0.0;
                       final dateStr = r['createdAt']?.toString().split('T').first ?? '';
 
                       return Card(
@@ -169,7 +173,9 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                tr('worker.reviews.servicename_datestr', {'serviceName': serviceName, 'dateStr': dateStr}),
+                                serviceName.isEmpty
+                                    ? dateStr
+                                    : tr('worker.reviews.servicename_datestr', {'serviceName': serviceName, 'dateStr': dateStr}),
                                 style: const TextStyle(color: FixKaroTheme.mutedText, fontSize: 12),
                               ),
                               if (comment.isNotEmpty) ...[

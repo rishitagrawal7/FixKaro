@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/services/localization_service.dart';
+import '../../booking/domain/booking_model.dart' show BookingModel;
 
 enum WorkerTaskStatus {
   pending('Pending', Color(0xFFF59E0B)),
@@ -142,12 +143,10 @@ class WorkerTask {
         mappedStatus = WorkerTaskStatus.pending;
     }
 
-    DateTime scheduledDate = DateTime.now();
-    if (json['scheduledStartTime'] != null) {
-      try {
-        scheduledDate = DateTime.parse(json['scheduledStartTime'] as String);
-      } catch (_) {}
-    }
+    // Worker endpoints send only start/end (no timeSlot): build it, in the phone's own time zone
+    DateTime? localTime(Object? raw) => raw is String ? DateTime.tryParse(raw)?.toLocal() : null;
+    final start = localTime(json['scheduledStartTime']);
+    final scheduledDate = start ?? DateTime.now();
 
     // The worker's own share; never the customer's bill (totalAmountPaise)
     final rawEarnings = json['estimatedEarningsPaise'] as num? ?? 0;
@@ -191,7 +190,9 @@ class WorkerTask {
       city: addressObj?['city'] as String? ?? json['city'] as String? ?? '',
       pincode: addressObj?['pincode'] as String? ?? json['pincode'] as String? ?? '',
       scheduledDate: scheduledDate,
-      timeSlot: json['timeSlot'] as String? ?? '',
+      timeSlot: start == null
+          ? (json['timeSlot'] as String? ?? '')
+          : BookingModel.formatTimeSlot(start, localTime(json['scheduledEndTime'])),
       estimatedEarnings: estimatedEarnings,
       status: mappedStatus,
       timeline: timelineList.isNotEmpty ? timelineList : const [],
