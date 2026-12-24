@@ -137,6 +137,7 @@ CURRENT = use it. RECORD = true on its date; read only for background. SUPERSEDE
 | SERVER_RUNBOOK_MIN.md | CURRENT | One-page server commands | A3 |
 | STOP_THRESHOLDS.md | CURRENT | When to stop bookings | Founder |
 | SUPPORT_SOP.md | CURRENT | Support and escalation | Support |
+| TRUECALLER_SETUP_CHECK.md (in PR from `truecaller-check`) | CURRENT once merged | Truecaller key names, routes, what is untested, steps | A1, A3, Founder |
 | TEST_GAP_AUDIT.csv | RECORD; Agent 1 items TG-22..30 since done | Missing tests (TG ids) | A1, A2 |
 | TEST_GAP_AUDIT.md | RECORD; SOS "D1" text is outdated (apps no longer send SOS) | Where a bug could ship with green tests | A1, A2 |
 | TODAY_FOUNDER_CHECKLIST.md | CURRENT | Founder-only staging and build steps | Founder |
