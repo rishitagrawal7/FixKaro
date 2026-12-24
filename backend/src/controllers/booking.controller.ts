@@ -1286,7 +1286,6 @@ export async function detectTechnicianScheduleConflict(
     BookingStatus.CONFIRMED,
     BookingStatus.ASSIGNED,
     BookingStatus.WORKER_EN_ROUTE,
-    (BookingStatus as any).WORKER_ARRIVED || 'WORKER_ARRIVED',
     BookingStatus.WORK_IN_PROGRESS,
   ].filter(Boolean);
 
@@ -1444,14 +1443,12 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
   // Allowed status check
   const nonReschedulableStatuses: any[] = [
     BookingStatus.WORKER_EN_ROUTE,
-    'WORKER_ARRIVED',
-    (BookingStatus as any).WORKER_ARRIVED,
     BookingStatus.WORK_IN_PROGRESS,
     BookingStatus.COMPLETED,
     BookingStatus.CANCELLED
   ].filter(Boolean);
   if (nonReschedulableStatuses.includes(booking.status)) {
-    const errorMsg = (booking.status === BookingStatus.WORKER_EN_ROUTE || (booking.status as any) === 'WORKER_ARRIVED')
+    const errorMsg = booking.status === BookingStatus.WORKER_EN_ROUTE
       ? 'Cannot reschedule a booking while the service professional is already en route / already on the way or on-site. Please contact support.'
       : `Cannot reschedule a booking in ${booking.status} status.`;
     return reply.status(400).send({
@@ -1462,6 +1459,17 @@ export async function rescheduleBookingHandler(request: FastifyRequest, reply: F
         requestId: request.id
       }
     });
+  }
+
+  // A reschedule makes the recorded arrival stale, which would then allow a cancel (PJ-02)
+  if (request.user!.role !== 'ADMIN' && booking.workerId && prisma.auditLog?.findFirst) {
+    const worker = await prisma.workerProfile?.findUnique?.({ where: { id: booking.workerId }, select: { userId: true } });
+    if (worker && await findArrival(prisma, booking.id, worker.userId)) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'RESCHEDULE_NOT_ALLOWED', message: 'Your professional has already arrived. Please contact FixKaro Support.', requestId: request.id }
+      });
+    }
   }
 
   // Validate not in past
@@ -1785,11 +1793,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     });
   }
 
-  if (request.user!.role !== 'ADMIN' && (
-    booking.status === BookingStatus.WORK_IN_PROGRESS ||
-    (booking.status as any) === 'WORKER_ARRIVED' ||
-    (booking.status as any) === (BookingStatus as any).WORKER_ARRIVED
-  )) {
+  if (request.user!.role !== 'ADMIN' && booking.status === BookingStatus.WORK_IN_PROGRESS) {
     return reply.status(400).send({
       success: false,
       error: {
@@ -1797,6 +1801,19 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
         message: 'Cannot cancel booking while service is actively in progress or service professional has already arrived on-site. Please contact FixKaro Support.',
         requestId: request.id
       }
+    });
+  }
+
+  // Arrival is recorded in the audit log, not as a booking status (PJ-02)
+  const customerAfterArrival = async (db: any, current: { id: string; workerId?: string | null }) => {
+    if (request.user!.role === 'ADMIN' || !current.workerId || !db.auditLog?.findFirst) return false;
+    const worker = await db.workerProfile?.findUnique?.({ where: { id: current.workerId }, select: { userId: true } });
+    return Boolean(worker && await findArrival(db, current.id, worker.userId));
+  };
+  if (await customerAfterArrival(prisma, booking)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'CANCELLATION_NOT_ALLOWED', message: 'Your professional has already arrived. Please contact FixKaro Support to cancel.', requestId: request.id }
     });
   }
 
@@ -1829,11 +1846,8 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
         code: 'TERMINAL_JOB_STATE'
       });
     }
-    if (request.user!.role !== 'ADMIN' && (
-      liveBooking.status === BookingStatus.WORK_IN_PROGRESS ||
-      (liveBooking.status as any) === 'WORKER_ARRIVED' ||
-      (liveBooking.status as any) === (BookingStatus as any).WORKER_ARRIVED
-    )) {
+    if ((request.user!.role !== 'ADMIN' && liveBooking.status === BookingStatus.WORK_IN_PROGRESS)
+      || await customerAfterArrival(txOrPrisma, liveBooking)) {
       throw Object.assign(new Error('Cannot cancel booking while service is actively in progress or service professional has already arrived on-site.'), {
         code: 'CANCELLATION_NOT_ALLOWED'
       });

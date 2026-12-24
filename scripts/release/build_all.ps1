@@ -225,6 +225,10 @@ foreach ($w in $webOut) {
 }
 if ($bad -gt 0) { Stop-Run "$bad problem(s) in the summary" }
 Write-Host ''
+if ($ExpectMode -eq 'staging') {
+  Write-Host "BUILD_ALL STAGING ONLY: built and checked against a staging-mode server, NOT for real users (exit 2). Skipped: $($notRun -join '; ')" -ForegroundColor Yellow
+  exit 2
+}
 if ($notRun.Count -gt 0) {
   Write-Host "BUILD_ALL INCOMPLETE: built, but not fully checked. Skipped: $($notRun -join '; '). Do not release on this result." -ForegroundColor Yellow
   exit 2

@@ -13,6 +13,7 @@ import 'features/worker/presentation/worker_login_screen.dart';
 import 'features/worker/data/worker_repository.dart';
 import 'features/worker/presentation/worker_maintenance_screen.dart';
 import 'core/theme/fixkaro_theme.dart';
+import 'core/widgets/app_status_views.dart';
 
 import 'core/services/localization_service.dart';
 import 'core/services/storage_service.dart';
@@ -38,6 +39,7 @@ Future<void> _startWorkerApp() async {
   // Loads the saved language so the first frame already shows it
   WorkerLanguageVoiceService.instance;
   AppConfigService.instance.initialize(clientType: AppClientType.workerApp);
+  WorkerStartup.loadRemoteFlags();
   FlutterError.onError = (details) {
     CrashReportingService.instance.recordError(
       details.exception,
@@ -102,7 +104,7 @@ class WorkerApp extends StatelessWidget {
                     minVersion: minVer,
                   );
                 }
-                return child ?? const SizedBox.shrink();
+                return UpdateAvailableHost(child: child ?? const SizedBox.shrink());
               },
             );
           },

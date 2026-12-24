@@ -24,11 +24,41 @@ export async function refundNeedsFounder(prisma: PrismaClient, userId: string, a
 /** The approval already waiting for this payment's refund, if any (a retry must not make a second one). */
 export async function findPendingRefundApproval(prisma: PrismaClient, paymentId: string): Promise<string | null> {
   const found = await prisma.platformRuleDefinition.findFirst({
-    where: { category: 'APPROVAL_REQUEST', approvalStatus: 'PENDING_APPROVAL', ruleId: { startsWith: 'APR-REF-' }, conditionJson: { contains: `"entityId":"${paymentId}"` } },
+    where: { category: 'APPROVAL_REQUEST', approvalStatus: 'PENDING_APPROVAL', OR: [
+      { ruleId: { startsWith: 'APR-REF-' }, conditionJson: { contains: `"entityId":"${paymentId}"` } },
+      { ruleId: { startsWith: 'APR-ADJ-' }, conditionJson: { contains: `"paymentId":"${paymentId}"` } },
+    ] },
     select: { ruleId: true },
   });
   return found?.ruleId ?? null;
 }
+
+/** False when the request already waiting is for a different amount: that one must be decided first. */
+export async function waitingAmountIs(prisma: PrismaClient, approvalId: string, amountPaise: number): Promise<boolean> {
+  const waiting = await waitingAmount(prisma, approvalId);
+  return waiting === null || waiting === amountPaise;
+}
+
+/** The amount the waiting approval asks for, or null when it cannot be read. */
+export async function waitingAmount(prisma: PrismaClient, approvalId: string): Promise<number | null> {
+  const row = await prisma.platformRuleDefinition.findFirst({ where: { ruleId: approvalId }, select: { conditionJson: true } });
+  try {
+    const amount = JSON.parse(row?.conditionJson ?? '{}').amountPaise;
+    return amount === undefined ? null : Number(amount);
+  } catch {
+    return null;
+  }
+}
+
+export const otherRefundWaiting = (requestId: string) => ({
+  success: false,
+  error: { code: 'REFUND_APPROVAL_PENDING', message: 'A different refund of this payment is waiting for approval. Approve or reject it first.', requestId }
+});
+
+export const founderLimitReached = (requestId: string) => ({
+  success: false,
+  error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'Earlier refunds of this payment now put it over the founder limit. Send it again to ask the founder.', requestId }
+});
 
 /** Writes the same approval request an admin refund over the limit creates, and returns its id (the existing one on a retry). */
 export async function routeRefundForApproval(

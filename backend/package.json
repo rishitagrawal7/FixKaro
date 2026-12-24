@@ -17,6 +17,7 @@
     "db:verify-backup": "tsx scripts/verify-backup.ts",
     "admin:set-password": "tsx scripts/set-admin-password.ts",
     "admin:reset-2fa": "tsx scripts/reset-admin-2fa.ts",
+    "admin:first": "node dist/cli/first-admin.js",
     "test": "vitest run"
   },
   "keywords": [

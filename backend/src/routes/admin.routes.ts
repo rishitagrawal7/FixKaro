@@ -1,3 +1,4 @@
+import { bulkPriceDiffPaise } from '../services/bulk-price.service.js';
 import { getPilotHealthHandler, getCashReconciliationHandler } from '../controllers/pilot-health.controller.js';
 import { idempotent } from '../services/request-idempotency.service.js';
 import { oweUpiAfterOverride } from '../services/youpi.service.js';
@@ -5,6 +6,7 @@ import { registerPilotOpsRoutes } from '../controllers/pilot-ops.controller.js';
 import { registerYoupiAdminRoutes } from '../controllers/youpi-admin.controller.js';
 import crypto from 'node:crypto';
 import { isCashConfirmed } from '../services/worker-balance.service.js';
+import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
 import { adminConfirmYoupiPaymentHandler } from '../controllers/youpi.controller.js';
 import { registerAnalyticsRoutes } from '../controllers/analytics.controller.js';
 import { registerAdvancedAdminRoutes } from '../controllers/advanced-admin.controller.js';
@@ -238,6 +240,33 @@ export function resolveModuleAndAction(path: string, method: string): { module: 
   ) mod = 'content';
 
   return { module: mod, action };
+}
+
+/** One approval inbox row, in the shape of docs/pilot-ops/APPROVAL_AMOUNT_CONTRACT.md. */
+async function approvalRow(prisma: any, r: any) {
+  let c: any = {};
+  try { c = JSON.parse(r.conditionJson); } catch (_) {}
+  // Bulk price requests made before diffPaise was stored: work it out from the current prices
+  if (c.entityType === 'SERVICE_BULK_PRICE_CHANGE' && !c.diffPaise) {
+    const services = await prisma.service.findMany({ where: { id: { in: c.serviceIds ?? [] } } });
+    c.diffPaise = bulkPriceDiffPaise(services, c.percent, c.direction);
+  }
+  // The paise figure the request stores, flat and unchanged
+  const paise: Record<string, number> = {};
+  for (const key of ['amountPaise', 'differencePaise', 'diffPaise']) {
+    if (c[key] !== undefined && c[key] !== null) paise[key] = Number(c[key]);
+  }
+  return {
+    id: r.ruleId,
+    entityType: c.entityType || 'REFUND',
+    actionType: c.actionType || c.type || c.entityType || 'EXCEPTIONAL_REFUND',
+    reason: r.valueJson || '',
+    // 0 next to a paise field is ignored by the app, which shows the paise figure
+    amountRupees: Object.keys(paise).length ? 0 : Number(c.amountRupees ?? 0),
+    ...paise,
+    status: r.approvalStatus,
+    createdAt: r.createdAt
+  };
 }
 
 export async function adminRoutes(fastify: FastifyInstance) {
@@ -1353,19 +1382,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
           where: { category: 'APPROVAL_REQUEST', approvalStatus: 'PENDING_APPROVAL' },
           orderBy: { createdAt: 'desc' }
         });
-        const mapped = rows.map((r: any) => {
-          let c: any = {};
-          try { c = JSON.parse(r.conditionJson); } catch (_) {}
-          return {
-            id: r.ruleId,
-            entityType: c.entityType || 'REFUND',
-            actionType: c.actionType || 'EXCEPTIONAL_REFUND',
-            reason: r.valueJson || '',
-            amountRupees: c.amountRupees || 0,
-            status: r.approvalStatus,
-            createdAt: r.createdAt
-          };
-        });
+        const mapped = await Promise.all(rows.map((r: any) => approvalRow(prisma, r)));
         return reply.send({ success: true, data: mapped.length > 0 ? mapped : approvalRequestsStore.filter(a => a.status === 'PENDING_APPROVAL') });
       } catch (_) {}
     }
@@ -1380,19 +1397,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
           where: { category: 'APPROVAL_REQUEST' },
           orderBy: { createdAt: 'desc' }
         });
-        const mapped = rows.map((r: any) => {
-          let c: any = {};
-          try { c = JSON.parse(r.conditionJson); } catch (_) {}
-          return {
-            id: r.ruleId,
-            entityType: c.entityType || 'REFUND',
-            actionType: c.actionType || 'EXCEPTIONAL_REFUND',
-            reason: r.valueJson || '',
-            amountRupees: c.amountRupees || 0,
-            status: r.approvalStatus,
-            createdAt: r.createdAt
-          };
-        });
+        const mapped = await Promise.all(rows.map((r: any) => approvalRow(prisma, r)));
         return reply.send({ success: true, data: mapped.length > 0 ? mapped : approvalRequestsStore });
       } catch (_) {}
     }
@@ -1417,26 +1422,23 @@ export async function adminRoutes(fastify: FastifyInstance) {
       requesterId: request.user?.userId || request.user?.id || 'admin',
       createdAt: new Date().toISOString()
     };
-    approvalRequestsStore.unshift(newReq);
-
     const prisma = (fastify as any).prisma;
     if (prisma?.platformRuleDefinition?.create) {
-      try {
-        await prisma.platformRuleDefinition.create({
-          data: {
-            ruleId: id,
-            ruleName: `${entityType} - ${actionType}`,
-            category: 'APPROVAL_REQUEST',
-            conditionJson: JSON.stringify({ entityType, actionType, amountRupees }),
-            valueJson: reason,
-            priority: 1,
-            isActive: true,
-            approvalStatus: 'PENDING_APPROVAL',
-            approvedBy: request.user?.id || 'admin'
-          }
-        });
-      } catch (_) {}
+      await prisma.platformRuleDefinition.create({
+        data: {
+          ruleId: id,
+          ruleName: `${entityType} - ${actionType}`,
+          category: 'APPROVAL_REQUEST',
+          conditionJson: JSON.stringify({ entityType, actionType, amountRupees }),
+          valueJson: reason,
+          priority: 1,
+          isActive: true,
+          approvalStatus: 'PENDING_APPROVAL',
+          approvedBy: request.user?.userId || 'admin'
+        }
+      });
     }
+    approvalRequestsStore.unshift(newReq);
 
     return reply.status(201).send({ success: true, data: newReq });
   });
@@ -1507,7 +1509,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
     if (decision === 'APPROVED' && approvalIsPriceChange && !userIsSuperAdmin) {
       const { getPlatformControls } = await import('../services/platform-control.service.js');
       const controls = await getPlatformControls(prisma);
-      const change = Math.abs(Number(payload.newTotalPaise ?? 0) - Number(payload.oldTotalPaise ?? 0));
+      const change = Math.max(Number(payload.differencePaise ?? 0), Math.abs(Number(payload.newTotalPaise ?? 0) - Number(payload.oldTotalPaise ?? 0)));
       if (BigInt(Math.round(change)) > BigInt(controls.payoutAdjustmentLimitPaise)) {
         return reply.status(403).send({
           success: false,
@@ -1515,11 +1517,27 @@ export async function adminRoutes(fastify: FastifyInstance) {
         });
       }
     }
+    // Catalogue price changes are routed to the founder when they are large, so only the founder can approve them
+    const approvalIsCataloguePrice = approvalEntityType === 'SERVICE_PRICE_CHANGE' || approvalEntityType === 'SERVICE_BULK_PRICE_CHANGE';
+    if (decision === 'APPROVED' && approvalIsCataloguePrice && !userIsSuperAdmin) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'Only the founder can approve this price change.', requestId: request.id }
+      });
+    }
     if (decision === 'APPROVED' && (approvalIsRefund || approvalIsAdjustment) && !userIsSuperAdmin) {
       const { getPlatformControls } = await import('../services/platform-control.service.js');
       const controls = await getPlatformControls(prisma);
       const limit = Number(approvalIsRefund ? controls.refundApprovalLimitPaise : controls.payoutAdjustmentLimitPaise);
-      if (Number(payload.amountPaise || 0) > limit) {
+      let already = 0;
+      if (approvalIsRefund) {
+        const paymentId = payload.paymentId || payload.entityId;
+        const earlier = paymentId
+          ? await prisma.paymentRefund?.findMany?.({ where: { paymentId, status: { in: ['PROCESSED', 'PENDING'] } } })
+          : null;
+        already = (earlier ?? []).reduce((sum: number, r: any) => sum + Number(r.amountPaise), 0);
+      }
+      if (Number(payload.amountPaise || 0) + already > limit) {
         return reply.status(403).send({
           success: false,
           error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'This amount is over the founder approval limit. Only the founder can approve it.', requestId: request.id }
@@ -1604,30 +1622,108 @@ export async function adminRoutes(fastify: FastifyInstance) {
         const bookingId = payload.bookingId || payload.entityId;
         const amountPaise = Number(payload.amountPaise || 0);
         const reason = payload.reason || 'Approved adjustment';
-        if (prisma?.financialLedger?.create) {
-          await prisma.financialLedger.create({
-            data: {
-              bookingId: bookingId || '00000000-0000-0000-0000-000000000000',
-              accountType: payload.type?.includes('REFUND') ? 'REFUND' : 'WORKER_EARNING',
-              entryType: payload.type?.includes('REFUND') ? 'DEBIT' : 'CREDIT',
-              amountPaise: BigInt(amountPaise),
-              description: `Approved Financial Adjustment: ${reason}`
-            }
-          }).catch(() => {});
+        // 'executed' only when the ledger row really exists
+        try {
+          if (!bookingId || amountPaise <= 0) throw new Error('NO_BOOKING_OR_AMOUNT');
+          if (payload.type === 'CUSTOMER_CREDIT') {
+            // Customer credit goes to the customer's wallet, never to the professional's earnings
+            await prisma.$transaction(async (tx: any) => {
+              const booking = await tx.booking.findUniqueOrThrow({ where: { id: bookingId }, select: { customerId: true } });
+              await tx.customerWalletAdjustment.create({
+                data: {
+                  customerId: booking.customerId, type: 'CREDIT', amountPaise: BigInt(amountPaise), reason, status: 'APPROVED',
+                  requestedBy: payload.requesterId, requestedByName: payload.requesterId, approvedBy: currentUserId, approvedByName: currentUserId
+                }
+              });
+              await tx.financialLedger.create({
+                data: { bookingId, accountType: 'CUSTOMER_PAYMENT', entryType: 'CREDIT', amountPaise: BigInt(amountPaise), description: `Approved customer credit: ${reason}` }
+              });
+              await tx.customerProfile.update({ where: { id: booking.customerId }, data: { walletBalancePaise: { increment: BigInt(amountPaise) } } });
+            });
+          } else {
+            await prisma.$transaction(async (tx: any) => {
+              await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+              const booking = await tx.booking.findUnique({ where: { id: bookingId }, include: { assignedWorker: true } });
+              // The ledger credits whoever is on the booking, so that must still be the worker the request names
+              if (!booking?.assignedWorker || booking.workerId !== payload.workerId) throw new Error('WORKER_CHANGED');
+              await tx.workerAdjustment.create({
+                data: {
+                  workerId: booking.workerId, workerName: booking.assignedWorker.fullName, type: 'CREDIT', amountPaise: BigInt(amountPaise),
+                  reasonCode: 'ADMIN_ADJUSTMENT', reason, status: 'APPROVED', approvedById: currentUserId, approvedByName: currentUserId,
+                  requesterId: payload.requesterId || currentUserId, requesterName: payload.requesterId || currentUserId
+                }
+              });
+              await tx.financialLedger.create({
+                data: { bookingId, accountType: 'WORKER_EARNING', entryType: 'CREDIT', amountPaise: BigInt(amountPaise), description: `Approved Financial Adjustment: ${reason}` }
+              });
+            });
+          }
+          executed = true;
+          executionDetails = { action: 'PAYOUT_ADJUSTMENT_EXECUTED', amountPaise };
+        } catch (err) {
+          request.log.error({ err, approvalId: id }, 'Approved adjustment could not be written');
+          finalApprovalStatus = 'APPROVED_PENDING';
+          executionDetails = { action: 'ADJUSTMENT_NOT_APPLIED', amountPaise, next: 'Nothing was recorded. Make the adjustment again.' };
         }
-        executed = true;
-        executionDetails = { action: 'PAYOUT_ADJUSTMENT_EXECUTED', amountPaise };
       } else if (entityType === 'ADJUST_PRICE') {
         const bookingId = payload.bookingId || payload.entityId;
         const newTotalPaise = payload.newTotalPaise;
-        if (bookingId && newTotalPaise !== undefined && prisma?.booking?.update && !(await isCashConfirmed(prisma, bookingId))) {
-          await prisma.booking.update({
-            where: { id: bookingId },
-            data: { totalPaise: BigInt(newTotalPaise) }
-          }).catch(() => {});
+        try {
+          if (!bookingId || newTotalPaise === undefined) throw new Error('NO_BOOKING_OR_PRICE');
+          if (await isCashConfirmed(prisma, bookingId)) throw new Error('CASH_ALREADY_CONFIRMED');
+          // One transaction: the new price is never saved without the UPI money owed back
+          await prisma.$transaction(async (tx: any) => {
+            const changed = await tx.booking.updateMany({
+              where: { id: bookingId, totalPaise: BigInt(payload.oldTotalPaise ?? -1) },
+              data: { totalPaise: BigInt(newTotalPaise) }
+            });
+            if (changed.count !== 1) throw new Error('PRICE_CHANGED_SINCE_REQUEST');
+            const sameTx = { cashRefund: tx.cashRefund, $transaction: (work: any) => work(tx) };
+            await oweUpiAfterOverride(sameTx, bookingId, BigInt(newTotalPaise), `Price lowered after UPI payment: ${payload.reason || 'approved change'}`, currentUserId ?? null);
+          });
+          executed = true;
+          executionDetails = { action: 'PRICE_ADJUSTMENT_EXECUTED', newTotalPaise };
+        } catch (err: any) {
+          request.log.error({ err, approvalId: id }, 'Approved price change could not be written');
+          finalApprovalStatus = 'APPROVED_PENDING';
+          const next = err?.message === 'CASH_ALREADY_CONFIRMED' ? 'The cash for this booking is already confirmed, so the price stays.' : 'The price was not changed. Request the change again.';
+          executionDetails = { action: 'PRICE_NOT_CHANGED', newTotalPaise, next };
         }
-        executed = true;
-        executionDetails = { action: 'PRICE_ADJUSTMENT_EXECUTED', newTotalPaise };
+      } else if (approvalIsCataloguePrice) {
+        const bulk = entityType === 'SERVICE_BULK_PRICE_CHANGE';
+        try {
+          const changed = await prisma.$transaction(async (tx: any) => {
+            const ids: string[] = bulk ? payload.serviceIds ?? [] : [payload.entityId];
+            const services = await tx.service.findMany({ where: { id: { in: ids } } });
+            if (!ids.length || services.length !== ids.length) throw new Error('SERVICE_NOT_FOUND');
+            for (const svc of services) {
+              const oldPrice = Number(svc.basePricePaise);
+              const shownPrice = bulk ? payload.oldPrices?.[svc.id] : payload.oldPricePaise;
+              if (oldPrice !== Number(shownPrice)) throw new Error('PRICE_CHANGED_SINCE_REQUEST');
+              const delta = Math.round(oldPrice * (Number(payload.percent) / 100));
+              const newPrice = bulk ? (payload.direction === 'DECREASE' ? Math.max(0, oldPrice - delta) : oldPrice + delta) : Number(payload.newPricePaise);
+              if (!Number.isSafeInteger(newPrice) || newPrice < 0) throw new Error('INVALID_PRICE');
+              await tx.service.update({ where: { id: svc.id }, data: { basePricePaise: BigInt(newPrice) } });
+              await tx.servicePriceHistory.create({
+                data: { serviceId: svc.id, oldPricePaise: BigInt(oldPrice), newPricePaise: BigInt(newPrice), reason: payload.reason || 'Approved price change', changedBy: currentUserId }
+              });
+              await tx.auditLog.create({
+                data: { actorId: currentUserId, action: 'ADMIN_SERVICE_PRICE_UPDATED', entityType: 'Service', entityId: svc.id, oldState: { basePricePaise: oldPrice }, newState: { basePricePaise: newPrice, approvalId: id } }
+              });
+            }
+            return services.length;
+          });
+          executed = true;
+          executionDetails = { action: 'SERVICE_PRICE_CHANGE_EXECUTED', servicesChanged: changed };
+        } catch (err: any) {
+          request.log.error({ err, approvalId: id }, 'Approved service price change could not be written');
+          finalApprovalStatus = 'APPROVED_PENDING';
+          const next = err?.message === 'PRICE_CHANGED_SINCE_REQUEST' ? 'The price has changed since this request. Request the change again.' : 'No price was changed. Request the change again.';
+          executionDetails = { action: 'PRICE_NOT_CHANGED', next };
+        }
+      } else {
+        finalApprovalStatus = 'APPROVED_PENDING';
+        executionDetails = { action: 'NOT_SUPPORTED', next: 'Nothing is carried out automatically for this kind of request.' };
       }
     }
 
@@ -4577,11 +4673,37 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       if (!newWorkerId) {
         return reply.status(400).send({ success: false, error: { code: 'WORKER_ID_REQUIRED', message: 'workerId is required for reassignment.' } });
       }
-      await prisma.booking.update({
-        where: { id: bookingId },
-        data: { workerId: newWorkerId }
+      if (!['CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE'].includes(booking.status)) {
+        return reply.status(409).send({ success: false, error: { code: 'BOOKING_NOT_ASSIGNABLE', message: `A ${booking.status} booking cannot be reassigned.` } });
+      }
+      const target = await prisma.workerProfile.findUnique({ where: { id: newWorkerId } }).catch(() => null);
+      if (!target || target.verificationStatus !== 'VERIFIED' || target.accountStatus !== 'ACTIVE') {
+        return reply.status(400).send({ success: false, error: { code: 'WORKER_NOT_ELIGIBLE', message: 'This professional cannot take jobs.' } });
+      }
+      const clash = booking.scheduledStartTime && booking.scheduledEndTime
+        ? await prisma.booking.findFirst({
+          where: {
+            id: { not: bookingId },
+            workerId: newWorkerId,
+            status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] },
+            scheduledStartTime: { lt: booking.scheduledEndTime },
+            scheduledEndTime: { gt: booking.scheduledStartTime }
+          }
+        })
+        : null;
+      if (clash) {
+        return reply.status(409).send({ success: false, error: { code: 'SCHEDULE_CONFLICT', message: 'This professional already has a job at that time.' } });
+      }
+      const status = ['CONFIRMED', 'ASSIGNING_WORKER'].includes(booking.status) ? 'ASSIGNED' : booking.status;
+      const moved = await prisma.booking.updateMany({
+        where: { id: bookingId, status: booking.status, workerId: booking.workerId },
+        data: { workerId: newWorkerId, status, ...(booking.workerId === newWorkerId ? {} : CLEARED_JOB_CODES) }
       });
+      if (moved.count !== 1) {
+        return reply.status(409).send({ success: false, error: { code: 'BOOKING_CHANGED', message: 'This booking just changed. Open it again.' } });
+      }
       newState.assignedWorkerId = newWorkerId;
+      newState.status = status;
     } else if (action === 'ADJUST_PRICE') {
       const newTotalPaise = payload?.newTotalPaise;
       if (newTotalPaise === undefined || Number(newTotalPaise) < 0) {
@@ -4591,7 +4713,12 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       const { getPlatformControls, isSuperAdmin } = await import('../services/platform-control.service.js');
       const controls = await getPlatformControls(prisma);
       const userIsSuperAdmin = await isSuperAdmin(request.user?.userId, prisma);
-      const diffPaise = Math.abs(Number(newTotalPaise) - Number(booking.totalPaise || 0));
+      const firstChange = await prisma.auditLog?.findFirst?.({
+        where: { entityId: bookingId, action: 'MANUAL_OVERRIDE_ADJUST_PRICE' },
+        orderBy: { createdAt: 'asc' }
+      });
+      const originalPaise = Number((firstChange?.oldState as any)?.totalPaise ?? booking.totalPaise ?? 0);
+      const diffPaise = Math.max(Math.abs(Number(newTotalPaise) - originalPaise), Math.abs(Number(newTotalPaise) - Number(booking.totalPaise || 0)));
 
       if (BigInt(diffPaise) > BigInt(controls.payoutAdjustmentLimitPaise) && !userIsSuperAdmin) {
         const approvalId = `APR-PRICE-${Date.now()}`;
@@ -4622,7 +4749,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
               approvalStatus: 'PENDING_APPROVAL',
               approvedBy: request.user?.userId
             }
-          }).catch(() => {});
+          });
         }
 
         if (prisma?.auditLog?.create) {
@@ -4666,6 +4793,12 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
           error: { code: 'ALREADY_PAID', message: 'Payment for this booking is already marked as paid/captured.' }
         });
       }
+      if (booking.payments?.[0]?.gateway === 'RAZORPAY' && booking.payments[0].gatewayOrderId) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'USE_VERIFY_GATEWAY', message: 'This is an online payment. Use Verify with Gateway in Money Hub; it is marked paid only if the gateway has the money.' }
+        });
+      }
       if (booking.payments?.[0]) {
         await prisma.payment.update({
           where: { id: booking.payments[0].id },
@@ -4681,6 +4814,9 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       }
       newState.paymentStatus = 'CAPTURED';
     } else if (action === 'MARK_UNPAID') {
+      if (booking.payments?.[0]?.gateway === 'RAZORPAY' && booking.payments[0].status === 'CAPTURED' && booking.payments[0].gatewayPaymentId) {
+        return reply.status(400).send({ success: false, error: { code: 'GATEWAY_PAYMENT_CAPTURED', message: 'The gateway has this money. Refund it instead of marking it unpaid.' } });
+      }
       if (booking.payments?.some((p: any) => p.gatewayOrderId?.startsWith('youpi_'))) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
       if (booking.payments?.[0]?.status === 'FAILED') {
         return reply.status(400).send({

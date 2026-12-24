@@ -17,7 +17,10 @@ import '../../auth/truecaller/truecaller_login_section.dart';
 import '../../auth/truecaller/truecaller_wiring.dart';
 
 class WorkerLoginScreen extends StatefulWidget {
-  const WorkerLoginScreen({super.key});
+  const WorkerLoginScreen({super.key, this.repository});
+
+  /// Tests pass a repository with a fake server; the app uses the shared one.
+  final WorkerRepository? repository;
 
   @override
   State<WorkerLoginScreen> createState() => _WorkerLoginScreenState();
@@ -46,7 +49,8 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
 
     try {
       final phone = _phoneController.text.trim();
-      final success = await WorkerRepository.instance.requestOtp(phone);
+      final repo = widget.repository ?? WorkerRepository.instance;
+      final success = await repo.requestOtp(phone);
 
       if (!mounted) return;
 
@@ -58,7 +62,7 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
         );
       } else {
         setState(() {
-          _errorMessage = tr('worker.login.could_not_send_otp');
+          _errorMessage = otpFailureMessage(repo.lastLoginErrorCode, repo.lastLoginError?.statusCode, fallback: 'worker.login.could_not_send_otp');
           _isLoading = false;
         });
       }
