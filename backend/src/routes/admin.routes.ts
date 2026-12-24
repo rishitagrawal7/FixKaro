@@ -1391,9 +1391,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
             // Requests made by the money flows carry paise; the approver must see exactly what will move
             amountRupees: c.amountRupees ?? Number(c.amountPaise ?? c.newTotalPaise ?? c.newPricePaise ?? 0) / 100,
             amountPaise: Number(c.amountPaise ?? c.newTotalPaise ?? c.newPricePaise ?? Math.round(Number(c.amountRupees ?? 0) * 100)),
-            // The inbox treats PENDING as waiting for a decision
-            status: r.approvalStatus === 'PENDING_APPROVAL' ? 'PENDING' : r.approvalStatus,
-            approvalStatus: r.approvalStatus,
+            status: r.approvalStatus,
             createdAt: r.createdAt
           };
         });
@@ -1518,6 +1516,14 @@ export async function adminRoutes(fastify: FastifyInstance) {
           error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'This price change is over the founder approval limit. Only the founder can approve it.', requestId: request.id }
         });
       }
+    }
+    // Catalogue price changes are routed to the founder when they are large, so only the founder can approve them
+    const approvalIsCataloguePrice = approvalEntityType === 'SERVICE_PRICE_CHANGE' || approvalEntityType === 'SERVICE_BULK_PRICE_CHANGE';
+    if (decision === 'APPROVED' && approvalIsCataloguePrice && !userIsSuperAdmin) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'Only the founder can approve this price change.', requestId: request.id }
+      });
     }
     if (decision === 'APPROVED' && (approvalIsRefund || approvalIsAdjustment) && !userIsSuperAdmin) {
       const { getPlatformControls } = await import('../services/platform-control.service.js');
@@ -1662,6 +1668,40 @@ export async function adminRoutes(fastify: FastifyInstance) {
           const next = err?.message === 'CASH_ALREADY_CONFIRMED' ? 'The cash for this booking is already confirmed, so the price stays.' : 'The price was not changed. Request the change again.';
           executionDetails = { action: 'PRICE_NOT_CHANGED', newTotalPaise, next };
         }
+      } else if (approvalIsCataloguePrice) {
+        const bulk = entityType === 'SERVICE_BULK_PRICE_CHANGE';
+        try {
+          const changed = await prisma.$transaction(async (tx: any) => {
+            const ids: string[] = bulk ? payload.serviceIds ?? [] : [payload.entityId];
+            const services = await tx.service.findMany({ where: { id: { in: ids } } });
+            if (!ids.length || services.length !== ids.length) throw new Error('SERVICE_NOT_FOUND');
+            for (const svc of services) {
+              const oldPrice = Number(svc.basePricePaise);
+              if (!bulk && oldPrice !== Number(payload.oldPricePaise)) throw new Error('PRICE_CHANGED_SINCE_REQUEST');
+              const delta = Math.round(oldPrice * (Number(payload.percent) / 100));
+              const newPrice = bulk ? (payload.direction === 'DECREASE' ? Math.max(0, oldPrice - delta) : oldPrice + delta) : Number(payload.newPricePaise);
+              if (!Number.isSafeInteger(newPrice) || newPrice < 0) throw new Error('INVALID_PRICE');
+              await tx.service.update({ where: { id: svc.id }, data: { basePricePaise: BigInt(newPrice) } });
+              await tx.servicePriceHistory.create({
+                data: { serviceId: svc.id, oldPricePaise: BigInt(oldPrice), newPricePaise: BigInt(newPrice), reason: payload.reason || 'Approved price change', changedBy: currentUserId }
+              });
+              await tx.auditLog.create({
+                data: { actorId: currentUserId, action: 'ADMIN_SERVICE_PRICE_UPDATED', entityType: 'Service', entityId: svc.id, oldState: { basePricePaise: oldPrice }, newState: { basePricePaise: newPrice, approvalId: id } }
+              });
+            }
+            return services.length;
+          });
+          executed = true;
+          executionDetails = { action: 'SERVICE_PRICE_CHANGE_EXECUTED', servicesChanged: changed };
+        } catch (err: any) {
+          request.log.error({ err, approvalId: id }, 'Approved service price change could not be written');
+          finalApprovalStatus = 'APPROVED_PENDING';
+          const next = err?.message === 'PRICE_CHANGED_SINCE_REQUEST' ? 'The price has changed since this request. Request the change again.' : 'No price was changed. Request the change again.';
+          executionDetails = { action: 'PRICE_NOT_CHANGED', next };
+        }
+      } else {
+        finalApprovalStatus = 'APPROVED_PENDING';
+        executionDetails = { action: 'NOT_SUPPORTED', next: 'Nothing is carried out automatically for this kind of request.' };
       }
     }
 
