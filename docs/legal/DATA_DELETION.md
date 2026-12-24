@@ -34,7 +34,8 @@ Settle the item and try again.
 - Name on your customer or professional profile.
 - Street address and map coordinates of saved addresses.
 - Sign-in sessions, push tokens and saved payment methods.
-- Chat messages, review text and photos, support ticket text.
+- Chat messages and chat photos, review text and photos, support ticket text and support photos.
+- Customers: photos professionals took of the work at your home for your bookings.
 - Professionals: profile photo, identity documents and numbers, certificates, job photos, bank/UPI details and registered devices; also date of birth, gender, city, PIN code, last recorded location, headline, bio, years of experience, languages and skills.
 - Approvals of computer (QR) sign-ins made from your account.
 
@@ -49,6 +50,9 @@ A message or note written **by someone else** about you (for example a customer'
 - A record that the account was deleted.
 - Copies in backups until they expire: [[FILL: backup retention]].
 - Data already held by payment, SMS or Truecaller providers, under their own policies.
+- A photo you uploaded but never attached to anything is not linked to your account, so it is not found by deletion; it stays private in storage.
+
+If storage cannot remove a file at that moment, the account is still deleted and the file removal is retried automatically until it succeeds.
 
 ## Delete some data without deleting the account
 

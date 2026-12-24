@@ -5,7 +5,8 @@
  * Otherwise, in one transaction: sessions and device tokens go; name, phone, email, addresses, photos,
  * documents, bank details and chat are removed; a professional's date of birth, gender, city, PIN code,
  * last location and profile text are cleared too. Bookings, payments, ledger and payout rows stay as
- * anonymous records for the accounts. Uploaded files are deleted from storage first.
+ * anonymous records for the accounts. Uploaded files are deleted from storage only after that has committed;
+ * one that storage cannot delete is remembered and retried (retryPendingFileDeletions).
  */
 import { uploaderOf } from '../utils/storage-urls.js';
 import { Prisma, PrismaClient, BookingStatus } from '@prisma/client';
@@ -15,6 +16,7 @@ import { deleteStoredFile } from './file-storage.service.js';
 
 export const DELETED_TEXT = '[deleted]';
 const DELETED_PROFESSIONAL = 'Deleted Professional';
+const URL_IN_TEXT = /https?:\/\/[^\s"'<>)\]]+/g;
 
 export interface Blocker { code: string; message: string }
 
@@ -127,11 +129,49 @@ async function uploadedFiles(db: any, subject: Subject, bookingIds: string[]): P
   }
   const ratings = await db.workerRating.findMany({ where: { customerId: subject.userId }, select: { photoUrls: true } });
   for (const r of ratings) urls.push(...((r.photoUrls as string[] | null) ?? []));
+  // Support-ticket photos are only links inside the text the person wrote
+  if (subject.workerProfileId) {
+    const tickets = await db.workerSupportTicket.findMany({ where: { workerId: { in: ids } }, select: { description: true, messages: { select: { senderId: true, messageText: true } } } });
+    for (const t of tickets) {
+      const texts = [t.description, ...t.messages.filter((m: any) => m.senderId === subject.userId).map((m: any) => m.messageText)];
+      urls.push(...texts.flatMap((text: string) => text.match(URL_IN_TEXT) ?? []).filter((u: string) => u.includes('support-tickets')));
+    }
+  }
   // Only what this person uploaded: a URL in their chat or review may point at someone else's file
-  return [...new Set(urls.filter((u): u is string => !!u))].filter((u) => {
+  const own = urls.filter((u): u is string => !!u).filter((u) => {
     const owner = uploaderOf(u);
     return owner === null || owner === subject.userId;
   });
+  // Photos taken at the customer's home for their bookings go with them, whoever took them
+  const homePhotos = await db.workerJobProof.findMany({ where: { bookingId: { in: bookingIds } }, select: { fileUrl: true } });
+  return [...new Set([...own, ...homePhotos.map((p: any) => p.fileUrl as string)])];
+}
+
+const FILES_PENDING = 'ACCOUNT_ERASURE_FILES_PENDING';
+
+/** Deletes what it can; the URLs that are left stay on the record for the next attempt. */
+async function deleteRecordedFiles(prisma: PrismaClient, record: { id: string; newState: unknown }): Promise<number> {
+  const left: string[] = [];
+  for (const url of ((record.newState as { urls?: string[] } | null)?.urls ?? [])) {
+    try {
+      await deleteStoredFile(url);
+    } catch {
+      left.push(url);
+    }
+  }
+  await prisma.auditLog.update({
+    where: { id: record.id },
+    data: left.length ? { newState: { urls: left } } : { action: 'ACCOUNT_ERASURE_FILES_DELETED', newState: Prisma.DbNull },
+  });
+  return left.length;
+}
+
+/** Scheduled: files of already-deleted accounts that storage could not remove at the time. Safe to repeat. */
+export async function retryPendingFileDeletions(prisma: PrismaClient): Promise<{ accounts: number; filesLeft: number }> {
+  const records = await prisma.auditLog.findMany({ where: { action: FILES_PENDING }, orderBy: { createdAt: 'asc' }, take: 50 });
+  let filesLeft = 0;
+  for (const record of records) filesLeft += await deleteRecordedFiles(prisma, record);
+  return { accounts: records.length, filesLeft };
 }
 
 /** Removes the phone number and email from every text column, wherever a record copied them. */
@@ -181,6 +221,9 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
   await tx.deviceFcmToken.deleteMany({ where: { userId } });
   await tx.idempotencyRecord.deleteMany({ where: { userId } });
   await tx.otpVerification.deleteMany({ where: { phone: subject.phone } });
+  // Rate-limit keys hold the number and are unique, so blanking them would collide with another deleted account
+  await tx.rateLimitRecord.deleteMany({ where: { key: { contains: subject.phone.replace(/^\+91/, '') } } });
+  await tx.workerJobProof.deleteMany({ where: { bookingId: { in: bookingIds } } });
   // Computer sign-in requests this person approved: browser, approximate place and time
   await tx.webLoginPairing.deleteMany({ where: { approvedByUserId: userId } });
   await tx.customerPaymentMethod.deleteMany({ where: by('customerId', customerIds) });
@@ -264,8 +307,7 @@ async function anonymise(tx: any, subject: Subject, bookingIds: string[]): Promi
   await tx.user.update({ where: { id: userId }, data: { phone: `x${userId.replace(/-/g, '').slice(0, 14)}`, email: null, isActive: false } });
 }
 
-/** `late`: the refusal came after the person's uploaded files were already deleted, so it is not a plain "invalid request". */
-export type ErasureResult = { ok: true } | { ok: false; blocker: Blocker; late?: boolean };
+export type ErasureResult = { ok: true } | { ok: false; blocker: Blocker };
 
 export async function eraseAccount(prisma: PrismaClient, userId: string): Promise<ErasureResult> {
   const blocker = await deletionBlocker(prisma, userId);
@@ -282,10 +324,9 @@ export async function eraseAccount(prisma: PrismaClient, userId: string): Promis
   // Chat, notes and history are removed for the customer's own bookings, and for the worker's own words
   const ownBookingIds = bookings.filter((b) => b.customerId === subject.customerId).map((b) => b.id);
 
-  // Files first: if storage refuses, nothing has changed and the person can try again
-  for (const url of await uploadedFiles(prisma, subject, ownBookingIds)) await deleteStoredFile(url);
-
+  // Rows first, in one transaction; files only after it commits, so a failure leaves the account whole
   let late: Blocker | null = null;
+  let filesRecord: { id: string; newState: unknown } | null = null;
   await prisma.$transaction(async (tx) => {
     // One deletion at a time: a second, simultaneous request waits here and then finds nothing to do
     const [row] = await tx.$queryRaw<{ is_active: boolean }[]>`SELECT is_active FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
@@ -296,11 +337,19 @@ export async function eraseAccount(prisma: PrismaClient, userId: string): Promis
     // Again, inside: a payout or booking may have been made a moment ago
     late = await deletionBlocker(tx, userId);
     if (late) return;
+    // Listed before the rows that point at them are blanked
+    const urls = await uploadedFiles(tx, subject, ownBookingIds);
     await anonymise(tx, subject, ownBookingIds);
     await sweepContactDetails(tx, subject);
     await tx.auditLog.create({
       data: { actorId: subject.userId, action: 'ACCOUNT_ERASED', entityType: 'User', entityId: subject.userId },
     });
+    if (urls.length) {
+      filesRecord = await tx.auditLog.create({ data: { action: FILES_PENDING, entityType: 'User', entityId: subject.userId, newState: { urls } } });
+    }
   }, { maxWait: 15000, timeout: 120000 });
-  return late ? { ok: false, blocker: late, ...((late as Blocker).code === 'ALREADY_DELETED' ? {} : { late: true }) } : { ok: true };
+  if (late) return { ok: false, blocker: late };
+  // The account is gone at this point: a storage fault must not be reported as a failed deletion
+  if (filesRecord) await deleteRecordedFiles(prisma, filesRecord).catch(() => {});
+  return { ok: true };
 }

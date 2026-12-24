@@ -1,3 +1,4 @@
+import { isOldEnough, maskPhone, underAgeError } from '../services/privacy.service.js';
 import { revokeRefreshTokensById } from './auth.controller.js';
 import { storableDocumentNumber, publicKycDocument } from '../utils/kyc-number.js';
 import { eraseAccount } from '../services/account-erasure.service.js';
@@ -223,7 +224,7 @@ export async function requestWorkerOtpHandler(request: FastifyRequest, reply: Fa
     });
   }
 
-  request.log.info({ phone, requestId: request.id }, 'Worker OTP verification record generated');
+  request.log.info({ phone: maskPhone(phone), requestId: request.id }, 'Worker OTP verification record generated');
 
   return reply.status(200).send({
     success: true,
@@ -551,6 +552,7 @@ export async function completeWorkerOnboardingHandler(request: FastifyRequest, r
     });
   }
 
+  if (dateOfBirth && !isOldEnough(dateOfBirth)) return reply.status(400).send(underAgeError(request.id));
   const parsedDob = dateOfBirth ? new Date(dateOfBirth) : null;
 
   // Upsert WorkerProfile
@@ -812,11 +814,15 @@ export async function updateWorkerProfileHandler(request: FastifyRequest, reply:
     });
   }
 
+  if (parseResult.data.dateOfBirth && !isOldEnough(parseResult.data.dateOfBirth)) {
+    return reply.status(400).send(underAgeError(request.id));
+  }
+
   const dataToUpdate: any = {};
   if (parseResult.data.fullName !== undefined) dataToUpdate.fullName = parseResult.data.fullName;
   if (parseResult.data.avatarUrl !== undefined) dataToUpdate.avatarUrl = parseResult.data.avatarUrl;
-  if (parseResult.data.dateOfBirth !== undefined) {
-    dataToUpdate.dateOfBirth = parseResult.data.dateOfBirth ? new Date(parseResult.data.dateOfBirth) : null;
+  if (parseResult.data.dateOfBirth) {
+    dataToUpdate.dateOfBirth = new Date(parseResult.data.dateOfBirth);
   }
   if (parseResult.data.gender !== undefined) dataToUpdate.gender = parseResult.data.gender;
   if (parseResult.data.address !== undefined) dataToUpdate.address = parseResult.data.address;
@@ -5108,8 +5114,7 @@ export async function requestWorkerAccountDeletionHandler(request: FastifyReques
 
   const result = await eraseAccount(prisma, workerUserId);
   if (!result.ok) {
-    // 409 when files were already removed: the step-up proof must then stay used (400 gives it back)
-    return reply.status(result.late ? 409 : 400).send({ success: false, error: { ...result.blocker, requestId: request.id } });
+    return reply.status(400).send({ success: false, error: { ...result.blocker, requestId: request.id } });
   }
 
   // The record that the deletion happened; it holds no personal data

@@ -10,6 +10,7 @@ import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 import { istDate } from '../src/utils/ist.js';
 import * as gatewayModule from '../src/services/razorpay.service.js';
 import { isOutcomeUnknown, RefundOutcomeUnknownError } from '../src/services/refund-outcome.js';
+import { getPlatformControls } from '../src/services/platform-control.service.js';
 import { totpNow } from './helpers/totp-now.js';
 import { cleanupCreatedPhones, uniquePhone } from './helpers/unique-values.js';
 
@@ -558,4 +559,95 @@ describe('security 1', () => {
     expect(await outcome(status(429), status(429))).toBe('unknown');
     fetchSpy.mockRestore();
   });
+
+  it('a Money Hub refund over the limit waits for the founder, and splitting it does not get past the limit', async () => {
+    const limit = BigInt((await getPlatformControls(prisma)).refundApprovalLimitPaise);
+    const maker = await makeStaff('ADMIN');
+    const checker = await makeStaff('ADMIN');
+    const founder = await makeStaff('SUPER_ADMIN');
+    const c = await makeCustomer();
+    const bookingId = await makeBooking(c, limit * 3n);
+    const payment = await makePayment(bookingId, limit * 3n);
+    let sent = 0;
+    const spy = gatewayAnswers(async () => ({ gatewayRefundId: `rfnd_mh_${tag}_${sent++}` }));
+    const request = async (amount: bigint) => (await call('POST', '/api/v1/admin/money-hub/refunds/request', maker.token, { bookingId, amountPaise: Number(amount), reason: 'sec1 money hub' })).json().data.id as string;
+    const approve = (id: string, token: string) => call('POST', `/api/v1/admin/money-hub/refunds/${id}/approve`, token, { decision: 'APPROVE', reason: 'checked it' });
+
+    const first = await request(limit);
+    expect((await approve(first, checker.token)).statusCode).toBe(200);
+    const second = await request(100n);
+    const refused = await approve(second, checker.token);
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect(refused.json().error.code).toBe('FOUNDER_APPROVAL_REQUIRED');
+    expect((await prisma.paymentRefund.findUnique({ where: { id: second } }))?.status).toBe('PENDING_APPROVAL');
+    expect(sent).toBe(1);
+    expect((await approve(second, founder.token)).statusCode).toBe(200);
+    expect(sent).toBe(2);
+    expect((await prisma.paymentRefund.findMany({ where: { paymentId: payment.id, status: 'PROCESSED' } })).length).toBe(2);
+    spy.mockRestore();
+  }, 60000);
+
+  it('retrying a failed Money Hub refund cannot get past the limit another refund has since used', async () => {
+    const limit = BigInt((await getPlatformControls(prisma)).refundApprovalLimitPaise);
+    const maker = await makeStaff('ADMIN');
+    const checker = await makeStaff('ADMIN');
+    const founder = await makeStaff('SUPER_ADMIN');
+    const c = await makeCustomer();
+    const bookingId = await makeBooking(c, limit * 3n);
+    await makePayment(bookingId, limit * 3n);
+    const spy = gatewayAnswers(async () => { throw new Error('Razorpay Refund API error (400): refused'); });
+    const request = async () => (await call('POST', '/api/v1/admin/money-hub/refunds/request', maker.token, { bookingId, amountPaise: Number(limit), reason: 'sec1 money hub' })).json().data.id as string;
+    const approve = (id: string) => call('POST', `/api/v1/admin/money-hub/refunds/${id}/approve`, checker.token, { decision: 'APPROVE', reason: 'checked it' });
+    const retry = (id: string, token: string) => call('POST', `/api/v1/admin/money-hub/refunds/${id}/retry`, token, {});
+
+    const first = await request();
+    await approve(first);
+    expect((await prisma.paymentRefund.findUnique({ where: { id: first } }))?.status).toBe('FAILED');
+    let n = 0;
+    spy.mockReturnValue({ createRefund: async () => ({ gatewayRefundId: `rfnd_rt_${tag}_${n++}` }) } as any);
+    expect((await approve(await request())).statusCode).toBe(200);
+    const refused = await retry(first, checker.token);
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect((await prisma.paymentRefund.findUnique({ where: { id: first } }))?.status).toBe('FAILED');
+    expect((await retry(first, founder.token)).statusCode).toBe(200);
+    spy.mockRestore();
+  }, 60000);
+
+  it('an approved adjustment or price change that cannot be written is never reported as executed', async () => {
+    const maker = await makeStaff('ADMIN');
+    const founder = await makeStaff('SUPER_ADMIN');
+    const c = await makeCustomer();
+    const bookingId = await makeBooking(c, 40000n);
+    const approval = async (payload: object) => {
+      const id = `APR-F-S1-${tag}-${seq++}`;
+      approvalIds.push(id);
+      await prisma.platformRuleDefinition.create({
+        data: { ruleId: id, ruleName: 'Sec1 forced', category: 'APPROVAL_REQUEST', priority: 1, isActive: true, approvalStatus: 'PENDING_APPROVAL', approvedBy: maker.user.id, valueJson: 'test',
+          conditionJson: JSON.stringify({ id, bookingId, entityId: bookingId, requesterId: maker.user.id, status: 'PENDING_APPROVAL', ...payload }) },
+      });
+      return id;
+    };
+    const approve = async (id: string) => (await call('POST', `/api/v1/admin/approvals/requests/${id}/process`, founder.token, { decision: 'APPROVED' })).json().data;
+    const name = `s1_fail_${tag}`;
+    await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced'; END $$`);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER ${name}_l BEFORE INSERT ON financial_ledger FOR EACH ROW WHEN (NEW.booking_id = '${bookingId}') EXECUTE FUNCTION ${name}()`);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER ${name}_b BEFORE UPDATE ON bookings FOR EACH ROW WHEN (NEW.id = '${bookingId}') EXECUTE FUNCTION ${name}()`);
+    try {
+      for (const payload of [{ entityType: 'FINANCIAL_ADJUSTMENT', amountPaise: 100 }, { entityType: 'PAYOUT_ADJUSTMENT', amountPaise: 100 }, { entityType: 'ADJUST_PRICE', newTotalPaise: 30000 }]) {
+        const id = await approval(payload);
+        const data = await approve(id);
+        expect(data.executed, payload.entityType).toBe(false);
+        expect(data.status, payload.entityType).toBe('APPROVED_PENDING');
+        expect(data.executionDetails.action).not.toContain('EXECUTED');
+        expect((await prisma.platformRuleDefinition.findFirst({ where: { ruleId: id } }))?.approvalStatus).toBe('APPROVED_PENDING');
+      }
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TRIGGER ${name}_l ON financial_ledger`);
+      await prisma.$executeRawUnsafe(`DROP TRIGGER ${name}_b ON bookings`);
+      await prisma.$executeRawUnsafe(`DROP FUNCTION ${name}()`);
+    }
+    const good = await approve(await approval({ entityType: 'ADJUST_PRICE', newTotalPaise: 30000 }));
+    expect(good.executed).toBe(true);
+    expect((await prisma.booking.findUnique({ where: { id: bookingId } }))?.totalPaise).toBe(30000n);
+  }, 60000);
 });
