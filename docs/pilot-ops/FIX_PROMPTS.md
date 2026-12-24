@@ -271,3 +271,63 @@ Fix, in this order (re-read file:line first; skip and report any already fixed):
 Files: scripts/release/go_nogo.ps1, scripts/release/build_all.ps1, deploy/staging/server_env_check.sh, scripts/release/preflight_release.ps1, deploy/staging/deploy_update.sh, scripts/staging/smoke.sh, scripts/staging/smoke.ps1 (plus their tests).
 Minimal diff, existing patterns, one regression test per fix using the real server response shape. No schema change or migration without approval. No deploy. No merge. Booking, payment or cash changes need relevant tests and one QA review. Report changed files, checks run, risks.
 ```
+
+---
+
+## v4 (from the scenario trace): only items not in any queue, money first
+
+Start after `backend-admin-s0` and `backend-contracts-1` are merged (same files). Agent 2 order: V1, V2, V3. Agent 1: G1 after F4. Agent 3: T2 any time.
+
+### Agent 2, V1: cash and cancel
+
+```text
+Branch fix-v1 from latest origin/main. You are Agent 2 (backend only). Money.
+1) PJ-02: backend/src/controllers/booking.controller.ts:1787 checks a WORKER_ARRIVED status that does not exist. Use findArrival (already used near :1706) so a customer cannot cancel after arrival; ADMIN still can. Test: arrive, customer cancel -> 400 CANCELLATION_NOT_ALLOWED.
+2) PJ-11: backend/src/controllers/cash-collection.controller.ts:466 returns early because completion already created the PENDING row, so the customer's "I paid cash" is never recorded. Write the CUSTOMER_CASH_HANDOVER_REQUESTED audit once. Test in phase3_coupons_cash_collection.test.ts: complete, request twice, exactly one audit.
+
+Minimal diff, existing patterns, one regression test per fix. Re-read file:line first; skip and report anything already fixed or already in your queue. No schema change or migration without approval. No deploy. No merge. Run the relevant tests (confirm DATABASE_URL is local without printing it) and one QA review. Report changed files, checks run, risks.
+```
+
+### Agent 2, V2: unassign and reassign
+
+```text
+Branch fix-v2 from latest origin/main. You are Agent 2 (backend only). Booking.
+1) C-T04: admin.controller.ts:623 transitions to CONFIRMED, which booking-state.service.ts:13 forbids, so Unassign always 409s. Use ASSIGNING_WORKER, clear workerId and job codes, push the old worker. Refuse WORK_IN_PROGRESS.
+2) C-T01/02/03: bookings-command-center.controller.ts:608-700. Allow only CONFIRMED, ASSIGNING_WORKER, ASSIGNED, WORKER_EN_ROUTE; reuse the checks of POST /admin/bookings/:id/assign (overlap included); add BOOKING_WORKER_REASSIGNED to isUnacceptedOffer (worker-dispatch.service.ts:350) as a founder assignment; push old worker, new worker and customer with the existing push service; remove the writes to fields the delivery model does not have.
+Tests in b3_bookings_command_center.test.ts and e2e_pilot_money_assign_noshow.test.ts: timeout job does not undo a founder reassign; pushes sent; bad statuses refused; unassign works.
+
+Minimal diff, existing patterns, one regression test per fix. Re-read file:line first; skip and report anything already fixed or already in your queue. No schema change or migration without approval. No deploy. No merge. Run the relevant tests (confirm DATABASE_URL is local without printing it) and one QA review. Report changed files, checks run, risks.
+```
+
+### Agent 2, V3: unclaimed bookings and busy workers
+
+```text
+Branch fix-v3 from latest origin/main. You are Agent 2 (backend only). Booking.
+1) C-T07: dispatchBookingToCandidate (worker-dispatch.service.ts:221) has no caller and scheduler.ts:110 skips CONFIRMED. Offer CONFIRMED pay-after-service bookings unclaimed for 5 minutes (keep the advisory lock).
+2) C-T08: when no candidate is left, or a booking is unclaimed for 15 minutes, raise it once in GET /api/v1/admin/alerts (admin.routes.ts:4724). No new provider. Say which admin screen shows it.
+3) PJ-04: worker.controller.ts:1229-1258 and worker-dispatch.service.ts:139 treat any active job, on any date, as busy. Use the same time-overlap rule as admin assign.
+Tests in worker_dispatch.test.ts: fake clock for 5 and 15 minutes; job tomorrow does not block today; overlap still 409.
+
+Minimal diff, existing patterns, one regression test per fix. Re-read file:line first; skip and report anything already fixed or already in your queue. No schema change or migration without approval. No deploy. No merge. Run the relevant tests (confirm DATABASE_URL is local without printing it) and one QA review. Report changed files, checks run, risks.
+```
+
+### Agent 1, G1: founder can assign and can read complaints
+
+```text
+Branch fix-g1 from latest origin/main. You are Agent 1 (lib/, test/). Skip anything in F1-F5 or your current queue.
+1) C-T05: admin_bookings_view.dart:1115 shows Assign only for CONFIRMED. Show it for ASSIGNING_WORKER too.
+2) C-T06: admin_live_dispatch_board_view.dart:81 hides workers at maxConcurrentJobs, counting all dates. List them (mark "has a job") and show the server's overlap refusal.
+3) B-T01: admin_support_inbox_view.dart:475 and admin_disputes_incidents_view.dart:435 show subject only. Show description and messages from the server response; if the list response lacks them, stop and report for Agent 2.
+
+Minimal diff, existing patterns, one regression test per fix. Re-read file:line first; skip and report anything already fixed or already in your queue. No schema change or migration without approval. No deploy. No merge. Run the relevant tests (confirm DATABASE_URL is local without printing it) and one QA review. Report changed files, checks run, risks.
+```
+
+### Agent 3, T2: daily check matches the admin app
+
+```text
+Branch fix-t2 from latest origin/main. You are Agent 3 (scripts/ only).
+1) scripts/ops/pilot_daily.ps1:112 sends the founder to "Admin > Cash reconciliation", a screen that does not exist. Point to Admin > Cash Collection plus the sheet in DAY1_FOUNDER_SHEET.md section 5.
+2) Add a read-only check using GET /api/v1/admin/dispatch/board: list booking references in CONFIRMED or ASSIGNING_WORKER older than 15 minutes; exit 1 if any. Print no names or phone numbers.
+
+Minimal diff, existing patterns, one regression test per fix. Re-read file:line first; skip and report anything already fixed or already in your queue. No schema change or migration without approval. No deploy. No merge. Run the relevant tests (confirm DATABASE_URL is local without printing it) and one QA review. Report changed files, checks run, risks.
+```
