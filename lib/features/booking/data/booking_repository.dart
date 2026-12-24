@@ -456,7 +456,11 @@ class BookingRepository {
     return false;
   }
 
+  /// True when the last [cancelBookingWithBackend] got no answer, so the booking may be cancelled.
+  bool cancelOutcomeUnknown = false;
+
   Future<bool> cancelBookingWithBackend(String bookingId, {String reason = 'Customer request'}) async {
+    cancelOutcomeUnknown = false;
     final currentBookings = List<BookingModel>.from(bookingsNotifier.value);
     final index = currentBookings.indexWhere((b) => b.id == bookingId);
     if (index == -1) return false;
@@ -469,6 +473,7 @@ class BookingRepository {
       await cancelBookingOnBackend(bookingId, reason: reason);
     } catch (e) {
       debugPrint('BookingRepository: cancelBookingWithBackend backend call failed: $e');
+      cancelOutcomeUnknown = e is ApiException && e.outcomeUnknown;
       return false;
     }
 
@@ -817,6 +822,8 @@ class BookingRepository {
       return true;
     } catch (e) {
       debugPrint('BookingRepository: recordCashPaymentOnBackend failed: $e');
+      // No answer is not a "no": the recorder tells the customer to check
+      if (e is ApiException && e.outcomeUnknown) rethrow;
       return false;
     }
   }

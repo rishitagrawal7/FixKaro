@@ -219,7 +219,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _uploadError = userMessage(e);
+        _uploadError = e.message; // already in the customer's language
       });
     } catch (e) {
       if (!mounted) return;

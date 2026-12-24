@@ -28,6 +28,7 @@ import 'worker_support_screen.dart';
 import 'worker_accessibility_screen.dart';
 import 'worker_language_voice_screen.dart';
 import 'worker_registration_screen.dart' show uploadWorkerPhoto;
+import '../services/worker_photo_service.dart';
 import 'worker_tax_document_screen.dart';
 import '../../../core/config/admin_feature_flags.dart';
 
@@ -49,7 +50,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
     final messenger = ScaffoldMessenger.of(context);
     XFile? file;
     try {
-      file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, imageQuality: 85);
+      file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, maxHeight: 800, imageQuality: 85);
     } catch (_) {
       // Permission refused or the gallery failed: say so instead of nothing happening
       messenger.showSnackBar(SnackBar(content: Text(tr('avatar.profile_failed'))));
@@ -58,7 +59,7 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
     if (file == null || !mounted) return;
     final picked = file;
     setState(() => _uploadingPhoto = true);
-    final (url, problem) = await uploadWorkerPhoto(repository, picked.path, (_) => picked.readAsBytes());
+    final (url, problem) = await uploadWorkerPhoto(repository, picked.path, (_) => WorkerPhotoService.bytesForUpload(picked, kind: 'avatar'));
     final saved = url != null && await repository.updateProfile(avatarUrl: url);
     if (!mounted) return;
     setState(() => _uploadingPhoto = false);

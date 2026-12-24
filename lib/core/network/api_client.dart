@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../services/storage_service.dart';
 import 'api_config.dart';
+import 'retry_read.dart';
 import 'step_up_coordinator.dart';
 import 'upload_content_type.dart';
 
@@ -20,6 +21,9 @@ class ApiException implements Exception {
   /// Seconds from the server's Retry-After header (for example a 503 TRUECALLER_UNAVAILABLE), when it sent one.
   final int? retryAfterSeconds;
 
+  /// A request that changes something got no answer: it may or may not have gone through.
+  final bool outcomeUnknown;
+
   const ApiException({
     required this.code,
     required this.message,
@@ -27,6 +31,7 @@ class ApiException implements Exception {
     this.requestId,
     this.purpose,
     this.retryAfterSeconds,
+    this.outcomeUnknown = false,
   });
 
   @override
@@ -83,10 +88,10 @@ class ApiClient {
   }
 
   Future<dynamic> get(String url, {Map<String, String>? headers}) async {
-    return _sendWithRetry(() => _httpClient.get(
-          Uri.parse(url),
-          headers: _buildHeaders(headers),
-        ));
+    return _sendWithRetry(
+      () => _httpClient.get(Uri.parse(url), headers: _buildHeaders(headers)),
+      isRead: true,
+    );
   }
 
   /// The whole reply body, for lists whose counts and pagination sit beside `data`.
@@ -94,21 +99,21 @@ class ApiClient {
     return _sendWithRetry(
       () => _httpClient.get(Uri.parse(url), headers: _buildHeaders(null)),
       envelope: true,
+      isRead: true,
     );
   }
 
   Future<dynamic> post(String url, {Map<String, String>? headers, Object? body}) async {
     final encodedBody = body != null ? jsonEncode(body) : null;
-    return _sendWithRetry(() => _httpClient.post(
-          Uri.parse(url),
-          headers: _buildHeaders(headers),
-          body: encodedBody,
-        ));
+    return _sendWithRetry(
+      () => _httpClient.post(Uri.parse(url), headers: _buildHeaders(headers), body: encodedBody),
+      changes: mayHaveChanged(url),
+    );
   }
 
   Future<dynamic> put(String url, {Map<String, String>? headers, Object? body}) async {
     final encodedBody = body != null ? jsonEncode(body) : null;
-    return _sendWithRetry(() => _httpClient.put(
+    return _sendWithRetry(changes: true, () => _httpClient.put(
           Uri.parse(url),
           headers: _buildHeaders(headers),
           body: encodedBody,
@@ -117,7 +122,7 @@ class ApiClient {
 
   Future<dynamic> patch(String url, {Map<String, String>? headers, Object? body}) async {
     final encodedBody = body != null ? jsonEncode(body) : null;
-    return _sendWithRetry(() => _httpClient.patch(
+    return _sendWithRetry(changes: true, () => _httpClient.patch(
           Uri.parse(url),
           headers: _buildHeaders(headers),
           body: encodedBody,
@@ -126,7 +131,7 @@ class ApiClient {
 
   Future<dynamic> delete(String url, {Map<String, String>? headers, Object? body}) async {
     final encodedBody = body != null ? jsonEncode(body) : null;
-    return _sendWithRetry(() => _httpClient.delete(
+    return _sendWithRetry(changes: true, () => _httpClient.delete(
           Uri.parse(url),
           headers: _buildHeaders(headers),
           body: encodedBody,
@@ -135,6 +140,7 @@ class ApiClient {
 
   /// Uploads a photo and returns its URL.
   Future<String> uploadFile(String kind, Uint8List bytes, {String? bookingId}) async {
+    checkUploadSize(kind, bytes.length);
     final contentType = uploadContentType(bytes);
     final data = await _sendWithRetry(
       () => _httpClient.post(
@@ -151,9 +157,11 @@ class ApiClient {
     Future<http.Response> Function() requestFn, {
     Duration timeout = ApiConfig.requestTimeout,
     bool envelope = false,
+    bool isRead = false,
+    bool changes = false,
   }) async {
     try {
-      final response = await requestFn().timeout(timeout);
+      final response = isRead ? await sendRead(requestFn, timeout) : await requestFn().timeout(timeout);
       if (response.statusCode == 401) {
         // Attempt automatic refresh if refresh token available
         final refreshed = await _attemptRefreshToken();
@@ -164,10 +172,11 @@ class ApiClient {
       }
       return await _finish(requestFn, response, timeout, envelope);
     } on TimeoutException {
-      throw const ApiException(
+      throw ApiException(
         code: 'NETWORK_TIMEOUT',
         message: 'The request timed out. Please check your internet connection and try again.',
         statusCode: 408,
+        outcomeUnknown: changes,
       );
     } on SocketException {
       throw const ApiException(
@@ -180,6 +189,7 @@ class ApiClient {
         code: 'NETWORK_ERROR',
         message: 'Network communication failure: ${e.message}',
         statusCode: 0,
+        outcomeUnknown: changes,
       );
     } on FormatException {
       throw const ApiException(
