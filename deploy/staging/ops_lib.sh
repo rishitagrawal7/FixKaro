@@ -21,6 +21,27 @@ PSQL=("${COMPOSE[@]}" exec -T postgres psql -U fixkaro -d fixkaro -v ON_ERROR_ST
 PSQL_ADMIN=("${COMPOSE[@]}" exec -T postgres psql -U fixkaro -d postgres -v ON_ERROR_STOP=1 -At)
 IMAGE="fixkaro-backend:staging"
 
+# What runs now, for server_env_check.sh --proof: the commit and the image of the backend container
+record_running() {  # record_running COMMIT : never fatal (without a record the proof says "not proven")
+  local id image
+  id="$("${COMPOSE[@]}" ps -q backend 2>/dev/null || true)"
+  image="$([ -z "${id}" ] || docker inspect -f '{{.Image}}' "${id}" 2>/dev/null || true)"
+  if [ -n "${image}" ]; then printf 'COMMIT=%s\nIMAGE=%s\n' "$1" "${image}" > "${STATE_DIR}/running.env" || rm -f "${STATE_DIR}/running.env"
+  else rm -f "${STATE_DIR}/running.env"; fi
+  return 0   # a failure here must not look like a failed deploy and start a rollback
+}
+
+# A healthy container proves nothing after a failed "compose up": it may still be the old one on another image
+running_is_tagged() {  # 0 when the backend container runs the image now tagged as IMAGE
+  local id image tagged
+  id="$("${COMPOSE[@]}" ps -q backend 2>/dev/null || true)"
+  image="$([ -z "${id}" ] || docker inspect -f '{{.Image}}' "${id}" 2>/dev/null || true)"
+  tagged="$(docker image inspect -f '{{.Id}}' "${IMAGE}" 2>/dev/null || true)"
+  [ -n "${image}" ] && [ "${image}" = "${tagged}" ] && return 0
+  rm -f "${STATE_DIR}/running.env"
+  return 1
+}
+
 # Value of KEY in staging.env, for non-secret keys only (STAGING_DOMAIN)
 env_value() { awk -v k="$1" 'index($0, k"=")==1 { print substr($0, length(k)+2); exit }' staging.env; }
 

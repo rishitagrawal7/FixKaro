@@ -24,8 +24,10 @@ const [, , table, index, src, dst] = process.argv;
 const [name, file, find, replace] = JSON.parse(fs.readFileSync(table, 'utf8'))[+index];
 const text = fs.readFileSync(path.join(src, file), 'utf8').replace(/\r\n/g, '\n');
 console.log(name);
-if (text.split(find).length !== 2) process.exit(3);   // must match exactly once, or the mutant proves nothing
-fs.writeFileSync(path.join(dst, file), text.replace(find, () => replace));
+const every = JSON.parse(fs.readFileSync(table, 'utf8'))[+index][6] === 'all';
+const hits = text.split(find).length - 1;
+if (every ? hits < 1 : hits !== 1) process.exit(3);   // must match exactly once (or "all"), or the mutant proves nothing
+fs.writeFileSync(path.join(dst, file), text.split(find).join(replace));
 EOF
 
 groups="$(cut -f2 "${W}/list" | sort -u | while read -r g; do [ $# -eq 0 ] || case " $* " in *" ${g} "*) ;; *) continue;; esac; echo "${g}"; done)"

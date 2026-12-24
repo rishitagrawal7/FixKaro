@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'widgets/admin_pager.dart';
 import 'admin_user_sessions_dialog.dart';
 
 class AdminWorkersView extends StatefulWidget {
@@ -47,6 +48,8 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
     super.dispose();
   }
 
+  int _page = 1;
+
   Future<void> _loadWorkers() async {
     setState(() {
       _isLoading = true;
@@ -54,7 +57,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
     });
 
     try {
-      final list = await _repository.fetchWorkers();
+      final list = await _repository.fetchWorkers(page: _page);
       if (!mounted) return;
       setState(() {
         _isLoading = false;
@@ -517,6 +520,8 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
           ),
         ),
         const Divider(height: 1, color: AdminEditorialTheme.subtleBorder),
+
+        AdminPager(page: _page, hasNext: _allWorkers.length >= 20, onPage: (p) { _page = p; _loadWorkers(); }),
 
         // Workers List Body
         Expanded(

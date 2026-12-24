@@ -63,6 +63,7 @@ class CustomerSupportRepository {
     required String subject,
     required String description,
     String? bookingId,
+    String? idempotencyKey,
   }) async {
     final res = await ApiClient().post(
       ApiConfig.customerSupportTickets,
@@ -71,7 +72,8 @@ class CustomerSupportRepository {
         'subject': subject,
         'description': description,
         'bookingId': ?bookingId,
-        'idempotencyKey': 'ticket_${DateTime.now().microsecondsSinceEpoch}',
+        // A caller that lets the person retry passes its own key, so the server returns the first ticket
+        'idempotencyKey': idempotencyKey ?? 'ticket_${DateTime.now().microsecondsSinceEpoch}',
       },
     ) as Map<String, dynamic>;
     final ticket = CustomerSupportTicket.fromJson(res['ticket'] as Map<String, dynamic>);

@@ -126,13 +126,24 @@ else {
   if (-not (Hdr $r 'x-powered-by')) { Pass 'API hides X-Powered-By' } else { Fail 'API X-Powered-By' 'present' }
 }
 
-# 4. CORS preflight from the web origin, and refusal for a stranger
-$r = Http 'OPTIONS' "$Api/api/v1/config/flags" @{ 'Origin' = $Web; 'Access-Control-Request-Method' = 'GET'; 'Access-Control-Request-Headers' = 'authorization,content-type' }
-$acao = Hdr $r 'access-control-allow-origin'
-if ($r.Code -lt 200 -or $r.Code -ge 300) { Fail "CORS preflight from $Web" "answered $($r.Code)" }
-if ($acao -eq $Web) { Pass "CORS allows $Web" }
-elseif ($acao -eq '*') { Fail 'CORS wildcard' 'wildcard origin allowed' }
-else { Fail 'CORS web origin' "web origin not allowed (Access-Control-Allow-Origin='$acao')" }
+# 4. CORS preflight from each web origin with the headers the apps really send, and refusal for a stranger.
+# A preflight (OPTIONS) reads nothing and writes nothing, so it is safe against production.
+$appHeaders = 'authorization', 'content-type', 'x-device-id', 'x-device-label', 'x-step-up-proof'
+function CorsApp([string]$label, [string]$url) {
+  $origin = ([Uri]$url).GetLeftPart([UriPartial]::Authority)   # what a browser sends: no path
+  $r = Http 'OPTIONS' "$Api/api/v1/config/flags" @{ 'Origin' = $origin; 'Access-Control-Request-Method' = 'GET'; 'Access-Control-Request-Headers' = ($appHeaders -join ',') }
+  $acao = Hdr $r 'access-control-allow-origin'
+  if ($r.Code -lt 200 -or $r.Code -ge 300) { Fail "CORS preflight from $origin" "answered $($r.Code)" }
+  if ($acao -eq $origin) { Pass "CORS allows $origin" }
+  elseif ($acao -eq '*') { Fail 'CORS wildcard' 'wildcard origin allowed'; return }
+  else { Fail "CORS $label origin" "$label origin not allowed (Access-Control-Allow-Origin='$acao')"; return }
+  $allowed = @((Hdr $r 'access-control-allow-headers').ToLowerInvariant() -split ',' | ForEach-Object { $_.Trim() })
+  $missing = @($appHeaders | Where-Object { $allowed -notcontains $_ })
+  if ($missing.Count -eq 0) { Pass "CORS allows the app headers from $origin" }
+  else { Fail "CORS app headers from $origin" "the browser will block the $label app: not allowed: $($missing -join ' ')" }
+}
+CorsApp 'web' $Web
+if ($Admin) { CorsApp 'admin' $Admin }
 $r = Http 'OPTIONS' "$Api/api/v1/config/flags" @{ 'Origin' = 'https://evil.example'; 'Access-Control-Request-Method' = 'GET' }
 $acao = Hdr $r 'access-control-allow-origin'
 if ($r.Code -eq 0 -or $r.Code -ge 500) { Fail 'CORS stranger' "stranger origin check not answered ($($r.Code))" }

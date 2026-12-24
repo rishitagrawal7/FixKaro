@@ -186,7 +186,7 @@ class MockSupportRepo extends AdminSupportSafetyRepository {
   Completer<List<Map<String, dynamic>>>? pendingCompleter;
 
   @override
-  Future<List<Map<String, dynamic>>> fetchTickets({String? status, String? priority, String? category}) async {
+  Future<List<Map<String, dynamic>>> fetchTickets({String? status, String? priority, String? category, bool? isEscalated, int page = 1}) async {
     if (pendingCompleter != null) return pendingCompleter!.future;
     if (shouldFail) throw Exception('Support inbox error');
     return [

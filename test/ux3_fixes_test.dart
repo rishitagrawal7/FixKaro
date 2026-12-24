@@ -290,10 +290,16 @@ void main() {
           : find.byIcon(Icons.add_rounded).first);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Master Electrician');
+      // All required fields, so the failure shown is the offline one
+      await tester.enterText(find.byType(TextField).at(1), 'NSDC');
+      await tester.tap(find.byKey(const Key('worker_certificate_issue_date')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('worker_certificate_submit')));
       await tester.tap(find.byKey(const Key('worker_certificate_submit')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('worker_certificate_error')), findsOneWidget);
+      expect(find.text(en('certificate.not_saved')), findsOneWidget);
       expect(find.text('Master Electrician'), findsOneWidget);
     });
 

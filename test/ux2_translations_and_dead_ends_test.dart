@@ -113,10 +113,10 @@ void main() {
       var checked = 0;
       await tester.pumpWidget(MaterialApp(
         home: AppUpdateRequiredView(
-          storePackageId: 'in.fixkaro.customer',
+          updateUrl: Uri.parse('https://example.com/app.apk'),
           onCheckAgain: () => checked++,
-          openStore: (id) {
-            opened.add(id);
+          openLink: (url) {
+            opened.add(url.toString());
             return gate.future;
           },
         ),
@@ -126,7 +126,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const Key('app_status_update_now')), warnIfMissed: false);
       await tester.pump();
-      expect(opened, ['in.fixkaro.customer']);
+      expect(opened, ['https://example.com/app.apk']);
       gate.complete(false);
       await tester.pump();
       expect(find.text(hi('app.store_unavailable')), findsOneWidget);
@@ -230,15 +230,16 @@ void main() {
         home: WorkerMaintenanceScreen(
           isForceUpdate: true,
           onRetry: () => checked++,
-          openStore: (id) async {
-            opened.add(id);
+          updateUrl: Uri.parse('https://example.com/partner.apk'),
+          openLink: (url) async {
+            opened.add(url.toString());
             return true;
           },
         ),
       ));
       await tester.tap(find.byKey(const Key('worker_update_now')));
       await tester.pump();
-      expect(opened, ['in.fixkaro.worker']);
+      expect(opened, ['https://example.com/partner.apk']);
       await tester.tap(find.byKey(const Key('worker_check_again')));
       expect(checked, 1);
       expect(find.text(hi('app.update_now')), findsOneWidget);

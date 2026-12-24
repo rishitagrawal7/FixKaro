@@ -474,7 +474,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         setState(() => _isSubmitting = false);
         String errorMessage;
         if (e is ApiException) {
-          if (e.statusCode == 401 || e.statusCode == 403) {
+          if (e.statusCode == 401) {
             // Auth error — reset key so re-login + retry gets a fresh attempt.
             _bookingIdempotencyKey = null;
             errorMessage = tr('booking_summary.session_expired');
@@ -490,7 +490,9 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
             _bookingIdempotencyKey = null;
             errorMessage = userMessage(e);
           } else {
-            errorMessage = tr('booking_summary.create_failed');
+            // 403 is a blocked account and 503 a paused feature: the code says which
+            if (e.statusCode == 403) _bookingIdempotencyKey = null;
+            errorMessage = userMessage(e, fallbackKey: 'booking_summary.create_failed');
           }
         } else {
           errorMessage = tr('booking_summary.booking_failed');

@@ -33,6 +33,11 @@ class _AdminReviewModerationViewState extends State<AdminReviewModerationView> {
     });
   }
 
+  String _shortId(Object? id) {
+    final s = id?.toString() ?? '';
+    return s.length > 8 ? s.substring(0, 8) : s;
+  }
+
   void _showModerationActionDialog(Map<String, dynamic> item) {
     final notesCtrl = TextEditingController();
     String action = 'HIDE';
@@ -44,12 +49,12 @@ class _AdminReviewModerationViewState extends State<AdminReviewModerationView> {
           builder: (context, setDlgState) {
             return AlertDialog(
               backgroundColor: const Color(0xFF1E293B),
-              title: Text('Moderate Review #${item['reviewId'].toString().substring(0, 8)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              title: Text('Moderate Review #${_shortId(item['reviewId'] ?? item['id'])}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Review Content: "${item['contentSnippet'] ?? "N/A"}"', style: const TextStyle(color: Colors.white70, fontStyle: FontStyle.italic)),
+                  Text('Review Content: "${item['text'] ?? item['contentSnippet'] ?? "N/A"}"', style: const TextStyle(color: Colors.white70, fontStyle: FontStyle.italic)),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     dropdownColor: const Color(0xFF1E293B),
@@ -78,14 +83,17 @@ class _AdminReviewModerationViewState extends State<AdminReviewModerationView> {
                 ),
                 ElevatedButton(
                   onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(this.context);
                     final ok = await _repository.moderateReview(
-                      item['id'],
+                      item['id'].toString(),
                       action: action,
                       adminNotes: notesCtrl.text.trim(),
                     );
                     if (ok && mounted) {
                       Navigator.pop(ctx);
                       _loadData();
+                    } else if (!ok) {
+                      messenger.showSnackBar(SnackBar(content: Text(_repository.lastModerationError ?? 'The review was not changed.'), backgroundColor: Colors.red));
                     }
                   },
                   style: ElevatedButton.styleFrom(backgroundColor: action == 'RESTORE' ? const Color(0xFF10B981) : Colors.redAccent),
@@ -181,7 +189,7 @@ class _AdminReviewModerationViewState extends State<AdminReviewModerationView> {
                           itemCount: _queue.length,
                           itemBuilder: (context, index) {
                             final item = _queue[index];
-                            final status = item['moderationStatus'] ?? 'PENDING_REVIEW';
+                            final status = item['moderationStatus']?.toString() ?? (item['flagged'] == true ? 'FLAGGED' : 'PENDING_REVIEW');
                             final isHidden = status == 'HIDDEN';
 
                             return Card(
@@ -208,7 +216,11 @@ class _AdminReviewModerationViewState extends State<AdminReviewModerationView> {
                                 subtitle: Padding(
                                   padding: const EdgeInsets.only(top: 6.0),
                                   child: Text(
-                                    'Reason: ${item['reportReason']} | Content: "${item['contentSnippet']}"\nAdmin Notes: ${item['adminNotes'] ?? "None"}',
+                                    [
+                                      if (item['rating'] != null) 'Rating: ${item['rating']}',
+                                      if (item['reportReason'] != null) 'Reason: ${item['reportReason']}',
+                                      'Content: "${item['text'] ?? item['contentSnippet'] ?? ''}"',
+                                    ].join(' | ') + '\nAdmin Notes: ${item['adminNotes'] ?? "None"}',
                                     style: const TextStyle(color: Colors.white70),
                                   ),
                                 ),

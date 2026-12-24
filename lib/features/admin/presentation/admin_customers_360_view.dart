@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/save_text_file.dart';
 import '../data/admin_customers_360_repository.dart';
+import 'widgets/admin_pager.dart';
 
 class AdminCustomers360View extends StatefulWidget {
   const AdminCustomers360View({super.key, this.repository});
@@ -89,8 +91,8 @@ class _AdminCustomers360ViewState extends State<AdminCustomers360View> {
             tooltip: 'Export CSV',
             onPressed: () async {
               try {
-                await _repo.exportCsv(segment: _selectedSegment.isEmpty ? null : _selectedSegment, isBlocked: _selectedBlocked);
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CSV export triggered (PII masked)')));
+                await saveTextFile('customers.csv', await _repo.exportCsv(segment: _selectedSegment.isEmpty ? null : _selectedSegment, isBlocked: _selectedBlocked));
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CSV exported (PII masked). It is not filtered: up to 1000 latest customers.')));
               } catch (e) {
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e'), backgroundColor: Colors.red));
               }
@@ -163,6 +165,7 @@ class _AdminCustomers360ViewState extends State<AdminCustomers360View> {
               ],
             ),
           ),
+          AdminPager(page: _page, hasNext: _customers.length >= _limit, onPage: (p) { _page = p; _load(); }),
           // Content
           Expanded(
             child: _loading
@@ -621,7 +624,7 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('Source: $sourceId'),
           const SizedBox(height: 8),
-          TextField(controller: targetCtrl, decoration: const InputDecoration(labelText: 'Target Customer ID', border: OutlineInputBorder())),
+          TextField(controller: targetCtrl, decoration: const InputDecoration(labelText: 'Target Customer ID (kept)', border: OutlineInputBorder())),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
