@@ -613,7 +613,7 @@ describe('Real-DB admin day-in-the-life', () => {
         {
           id: financePaymentId,
           bookingId: todayUnassignedBookingId,
-          gateway: 'RAZORPAY',
+          gateway: 'PAY_ON_DELIVERY',
           gatewayOrderId: `ord_day_finance_${suffix}`,
           amountPaise: 10000n,
           status: 'CREATED',
@@ -621,7 +621,7 @@ describe('Real-DB admin day-in-the-life', () => {
         {
           id: financePaymentRetryId,
           bookingId: todayUnassignedBookingId,
-          gateway: 'RAZORPAY',
+          gateway: 'PAY_ON_DELIVERY',
           gatewayOrderId: `ord_day_finance_retry_${suffix}`,
           amountPaise: 10000n,
           status: 'CREATED',

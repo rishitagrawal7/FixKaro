@@ -1,6 +1,7 @@
+import { bulkPriceDiffPaise } from '../services/bulk-price.service.js';
 import { isOutcomeUnknown, markRefundUnknown, PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
 import { isFeatureEnabled } from '../services/feature-flag.service.js';
-import { findPendingRefundApproval } from '../services/refund-approval.service.js';
+import { findPendingRefundApproval, founderLimitReached, otherRefundWaiting, waitingAmountIs } from '../services/refund-approval.service.js';
 import { revokeRefreshTokensById } from './auth.controller.js';
 import { publicKycDocument } from '../utils/kyc-number.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
@@ -1765,6 +1766,7 @@ export async function bulkUpdateServicePriceHandler(request: FastifyRequest, rep
   // Maker-checker threshold check for non-SUPER_ADMIN: percent > 25% or bulk count > 5 requires approval
   if (!isSuper && (percent > 25 || serviceIds.length > 5)) {
     const approvalId = `APR-BULK-PRICE-${Date.now()}`;
+    const targets = await prisma.service.findMany({ where: { id: { in: serviceIds } } });
     const approvalPayload = {
       id: approvalId,
       entityType: 'SERVICE_BULK_PRICE_CHANGE',
@@ -1772,6 +1774,8 @@ export async function bulkUpdateServicePriceHandler(request: FastifyRequest, rep
       serviceCount: serviceIds.length,
       percent,
       direction,
+      diffPaise: bulkPriceDiffPaise(targets, percent, direction),
+      oldPrices: Object.fromEntries(targets.map((s) => [s.id, Number(s.basePricePaise)])),
       reason: reason.trim(),
       requesterId: (request.user as any)?.userId || (request.user as any)?.id,
       status: 'PENDING_APPROVAL',
@@ -1779,7 +1783,6 @@ export async function bulkUpdateServicePriceHandler(request: FastifyRequest, rep
     };
 
     if ((prisma as any).platformRuleDefinition?.create) {
-      try {
         await (prisma as any).platformRuleDefinition.create({
           data: {
             ruleId: approvalId,
@@ -1793,7 +1796,6 @@ export async function bulkUpdateServicePriceHandler(request: FastifyRequest, rep
             approvedBy: (request.user as any)?.userId || (request.user as any)?.id
           }
         });
-      } catch (_) {}
     }
 
     if ((prisma as any).auditLog?.create) {
@@ -2338,10 +2340,11 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
   const controls = await getPlatformControls(prisma);
   const userIsSuperAdmin = await isSuperAdmin(request.user.userId, prisma);
 
-  if (BigInt(refundPaiseNum) > BigInt(controls.refundApprovalLimitPaise) && !userIsSuperAdmin) {
+  if (BigInt(refundPaiseNum + alreadyRefunded) > BigInt(controls.refundApprovalLimitPaise) && !userIsSuperAdmin) {
     // A retry must not make a second approval for the same payment (two approvals would refund twice)
     const waiting = await findPendingRefundApproval(prisma as any, payment.id);
     if (waiting) {
+      if (!(await waitingAmountIs(prisma, waiting, refundPaiseNum))) return reply.status(409).send(otherRefundWaiting(request.id));
       return reply.status(202).send({ success: true, pendingApproval: true, approvalId: waiting, message: 'A refund approval for this payment is already waiting.' });
     }
     const approvalId = `APR-REF-${Date.now()}`;
@@ -2405,12 +2408,17 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
   let pendingRefund: Awaited<ReturnType<typeof prisma.paymentRefund.create>>;
   try {
     pendingRefund = await prisma.$transaction(async (tx) => {
+      if (typeof (tx as any).$executeRaw === 'function') await tx.$executeRaw`SELECT id FROM payments WHERE id = ${payment.id}::uuid FOR UPDATE`;
       const activeRefunds = await tx.paymentRefund.findMany({
         where: { paymentId: payment.id, status: { in: ['PROCESSED', 'PENDING'] } }
       });
       const reservedPaise = activeRefunds.reduce((sum, refund) => sum + refund.amountPaise, 0n);
       if (BigInt(refundPaiseNum) <= 0n || reservedPaise + BigInt(refundPaiseNum) > payment.amountPaise) {
         throw new Error('OVER_REFUND_ERROR');
+      }
+      // Another refund may have landed since the check above
+      if (!userIsSuperAdmin && reservedPaise + BigInt(refundPaiseNum) > BigInt(controls.refundApprovalLimitPaise)) {
+        throw new Error('FOUNDER_LIMIT');
       }
       const refund = await tx.paymentRefund.create({
         data: {
@@ -2434,6 +2442,9 @@ export async function adminInitiateRefundHandler(request: FastifyRequest, reply:
       return refund;
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'FOUNDER_LIMIT') {
+      return reply.status(409).send(founderLimitReached(request.id));
+    }
     if (error instanceof Error && error.message === 'OVER_REFUND_ERROR') {
       return reply.status(400).send({
         success: false,
@@ -4925,6 +4936,23 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     });
   }
 
+  const worker = type === 'WORKER_EARNING_ADJUSTMENT' && workerId
+    ? await prisma.workerProfile.findUnique({ where: { id: workerId } })
+    : null;
+  if (type === 'WORKER_EARNING_ADJUSTMENT' && !worker) {
+    return reply.status(404).send({
+      success: false,
+      error: { code: 'WORKER_NOT_FOUND', message: 'A valid worker profile is required.', requestId: request.id }
+    });
+  }
+  // The money is credited to the booking's assigned worker, so it must be that worker who was named
+  if (worker && booking.workerId !== worker.id) {
+    return reply.status(409).send({
+      success: false,
+      error: { code: 'WORKER_NOT_ON_BOOKING', message: 'This worker is not assigned to the booking.', requestId: request.id }
+    });
+  }
+
   // Founder Control Layer: Approval limits & routing (Phase 2.5)
   const { getPlatformControls, isSuperAdmin } = await import('../services/platform-control.service.js');
   const controls = await getPlatformControls(prisma);
@@ -4934,13 +4962,45 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     ? controls.refundApprovalLimitPaise
     : controls.payoutAdjustmentLimitPaise;
 
-  if (BigInt(amountPaiseNum) > BigInt(limitToCheck) && !userIsSuperAdmin) {
+  let reservedOnTarget = 0n;
+  if (type.includes('REFUND') && !userIsSuperAdmin) {
+    const target = await prisma.payment.findFirst({
+      where: { bookingId, status: 'CAPTURED', ...(paymentId ? { id: paymentId } : {}) },
+      orderBy: { amountPaise: 'desc' }
+    });
+    if (target) {
+      const earlier = await prisma.paymentRefund.findMany({ where: { paymentId: target.id, status: { in: ['PROCESSED', 'PENDING'] } } });
+      reservedOnTarget = earlier.reduce((sum: bigint, r: any) => sum + r.amountPaise, 0n);
+    }
+  }
+
+  if (BigInt(amountPaiseNum) + reservedOnTarget > BigInt(limitToCheck) && !userIsSuperAdmin) {
+    // A refund request must name the payment it will refund, or approving it could never send anything
+    let approvalPaymentId = paymentId;
+    if (type.includes('REFUND')) {
+      const target = await prisma.payment.findFirst({
+        where: { bookingId, status: 'CAPTURED', ...(paymentId ? { id: paymentId } : {}) },
+        orderBy: { amountPaise: 'desc' }
+      });
+      if (!target) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'NO_CAPTURED_PAYMENT', message: 'This booking has no online payment to refund.', requestId: request.id }
+        });
+      }
+      approvalPaymentId = target.id;
+      const waiting = await findPendingRefundApproval(prisma as any, target.id);
+      if (waiting) {
+        if (!(await waitingAmountIs(prisma, waiting, amountPaiseNum))) return reply.status(409).send(otherRefundWaiting(request.id));
+        return reply.status(202).send({ success: true, pendingApproval: true, approvalId: waiting, message: 'A refund of this payment is already waiting for approval.' });
+      }
+    }
     const approvalId = `APR-ADJ-${Date.now()}`;
     const approvalPayload = {
       id: approvalId,
       entityType: type.includes('REFUND') ? 'PAYMENT_REFUND' : 'PAYOUT_ADJUSTMENT',
       entityId: bookingId,
-      paymentId,
+      paymentId: approvalPaymentId,
       workerId,
       type,
       amountPaise: amountPaiseNum,
@@ -5012,20 +5072,11 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       error: { code: 'CUSTOMER_PROFILE_NOT_FOUND', message: 'Booking customer profile was not found.', requestId: request.id }
     });
   }
-  const worker = type === 'WORKER_EARNING_ADJUSTMENT' && workerId
-    ? await prisma.workerProfile.findUnique({ where: { id: workerId } })
-    : null;
-  if (type === 'WORKER_EARNING_ADJUSTMENT' && !worker) {
-    return reply.status(404).send({
-      success: false,
-      error: { code: 'WORKER_NOT_FOUND', message: 'A valid worker profile is required.', requestId: request.id }
-    });
-  }
 
   if (type === 'FULL_REFUND' || type === 'PARTIAL_REFUND') {
     const payment = paymentId
       ? await prisma.payment.findFirst({ where: { id: paymentId, bookingId }, include: { booking: true } })
-      : await prisma.payment.findFirst({ where: { bookingId }, include: { booking: true }, orderBy: { createdAt: 'desc' } });
+      : await prisma.payment.findFirst({ where: { bookingId, status: 'CAPTURED' }, include: { booking: true }, orderBy: { amountPaise: 'desc' } });
     if (!payment || payment.status !== 'CAPTURED' || !payment.gatewayPaymentId) {
       return reply.status(400).send({
         success: false,
@@ -5040,6 +5091,7 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     }
 
     const pendingRefund = await prisma.$transaction(async (tx) => {
+      if (typeof (tx as any).$executeRaw === 'function') await tx.$executeRaw`SELECT id FROM payments WHERE id = ${payment.id}::uuid FOR UPDATE`;
       const activeRefunds = await tx.paymentRefund.findMany({
         where: { paymentId: payment.id, status: { in: ['PROCESSED', 'PENDING'] } }
       });
@@ -5048,6 +5100,9 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       const remainingPaise = payment.amountPaise - reservedPaise;
       if (requestedPaise > remainingPaise || (type === 'FULL_REFUND' && requestedPaise !== remainingPaise)) {
         throw new Error('OVER_REFUND_LIMIT');
+      }
+      if (!userIsSuperAdmin && reservedPaise + requestedPaise > BigInt(controls.refundApprovalLimitPaise)) {
+        throw new Error('FOUNDER_LIMIT');
       }
       const refund = await tx.paymentRefund.create({
         data: {
@@ -5072,8 +5127,11 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       return refund;
     }).catch((error: unknown) => {
       if (error instanceof Error && error.message === 'OVER_REFUND_LIMIT') return null;
+      if (error instanceof Error && error.message === 'FOUNDER_LIMIT') return 'FOUNDER_LIMIT' as const;
       throw error;
     });
+
+    if (pendingRefund === 'FOUNDER_LIMIT') return reply.status(409).send(founderLimitReached(request.id));
 
     if (!pendingRefund) {
       return reply.status(400).send({

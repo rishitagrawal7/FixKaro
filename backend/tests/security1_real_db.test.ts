@@ -646,7 +646,7 @@ describe('security 1', () => {
       await prisma.$executeRawUnsafe(`DROP TRIGGER ${name}_b ON bookings`);
       await prisma.$executeRawUnsafe(`DROP FUNCTION ${name}()`);
     }
-    const good = await approve(await approval({ entityType: 'ADJUST_PRICE', newTotalPaise: 30000 }));
+    const good = await approve(await approval({ entityType: 'ADJUST_PRICE', newTotalPaise: 30000, oldTotalPaise: 40000 }));
     expect(good.executed).toBe(true);
     expect((await prisma.booking.findUnique({ where: { id: bookingId } }))?.totalPaise).toBe(30000n);
   }, 60000);
