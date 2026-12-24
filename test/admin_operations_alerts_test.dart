@@ -24,7 +24,10 @@ const _unclaimed = {
 const _lowRating = {'id': 'ALT-RTG-1', 'type': 'LOW_RATING', 'severity': 'HIGH', 'title': 'Low Worker Rating', 'message': '2/5'};
 
 Object _alerts(List<Object> rows) => {'totalAlerts': rows.length, 'alerts': rows};
-Object _health(bool breached) => {
+Object _health(bool breached, {int openSos = 0}) => {
+      'info': {
+        'support': {'openTickets': 0, 'openSos': openSos},
+      },
       'anyBreached': breached,
       'triggers': [
         {
@@ -77,7 +80,7 @@ void main() {
 
   panelTest('everything answered and quiet: the empty state, "Normal", no Retry', (tester) async {
     expect(find.text('Normal'), findsOneWidget);
-    expect(find.textContaining('No alerts:'), findsOneWidget);
+    expect(find.text('No open alerts reported by the server.'), findsOneWidget);
     expect(find.text('Retry'), findsNothing);
   });
 
@@ -106,12 +109,31 @@ void main() {
     expect(opened, AdminNavSection.payments);
   });
 
+  group("a customer's SOS", () {
+    setUp(() => answers['/pilot-health'] = _health(false, openSos: 1));
+
+    panelTest('is shown although the alert list is empty, and opens the SOS screen', (tester) async {
+      expect(find.text('Normal'), findsNothing);
+      await tester.tap(find.text('Open SOS (customers and partners): 1'));
+      expect(opened, AdminNavSection.customerSafetySos);
+    });
+  });
+
+  group('pilot health without the SOS count', () {
+    setUp(() => answers['/pilot-health'] = <String, Object>{'triggers': <Object>[]});
+
+    panelTest('is not "Normal"', (tester) async {
+      expect(find.text('Pilot health: could not be loaded.'), findsOneWidget);
+      expect(find.text('Normal'), findsNothing);
+    });
+  });
+
   group('a source that fails is never "Normal"', () {
     setUp(() => answers['/admin/alerts'] = 500);
 
     panelTest('failed alerts show Retry, and Retry loads the rows', (tester) async {
       expect(find.text('Normal'), findsNothing);
-      expect(find.textContaining('No alerts:'), findsNothing);
+      expect(find.text('No open alerts reported by the server.'), findsNothing);
       expect(find.text('Not checked'), findsOneWidget);
       expect(find.text('Server alerts: could not be loaded.'), findsOneWidget);
 

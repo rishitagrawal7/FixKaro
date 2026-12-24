@@ -80,8 +80,19 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
         alerts.addAll(rows.whereType<Map>().map((a) => Map<String, dynamic>.from(a)));
       }),
       read('Pilot health', () async {
-        final triggers = (await _get(ApiConfig.adminPilotHealth))['triggers'];
-        if (triggers is! List) throw const FormatException('triggers missing');
+        final health = await _get(ApiConfig.adminPilotHealth);
+        // /admin/alerts lists partner SOS tickets only: a customer's SOS is counted here
+        final openSos = ((health['info'] as Map?)?['support'] as Map?)?['openSos'];
+        final triggers = health['triggers'];
+        if (triggers is! List || openSos is! num) throw const FormatException('pilot health incomplete');
+        if (openSos > 0) {
+          alerts.add({
+            'type': 'OPEN_SOS',
+            'severity': 'CRITICAL',
+            'title': 'Open SOS (customers and partners): ${openSos.toInt()}',
+            'message': 'Someone asked for emergency help. Open the SOS screen now.',
+          });
+        }
         for (final t in triggers.whereType<Map>()) {
           if (t['breached'] != true) continue;
           final percent = t['unit'] == 'percent' ? '%' : '';
@@ -117,10 +128,14 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
     });
   }
 
-  /// Unclaimed bookings first (someone is waiting), then the other critical rows.
+  /// SOS first, then unclaimed bookings (someone is waiting), then the other critical rows.
   static List<Map<String, dynamic>> _sorted(List<Map<String, dynamic>> alerts) {
-    int rank(Map<String, dynamic> a) => a['type'] == 'BOOKING_UNCLAIMED' ? 0 : (_isCritical(a) ? 1 : 2);
-    return [for (var r = 0; r < 3; r++) ...alerts.where((a) => rank(a) == r)];
+    int rank(Map<String, dynamic> a) => switch (a['type']) {
+          'OPEN_SOS' || 'WORKER_SOS' => 0,
+          'BOOKING_UNCLAIMED' => 1,
+          _ => _isCritical(a) ? 2 : 3,
+        };
+    return [for (var r = 0; r < 4; r++) ...alerts.where((a) => rank(a) == r)];
   }
 
   static bool _isCritical(Map<String, dynamic> a) =>
@@ -130,14 +145,14 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
         'LOW_RATING' => AdminNavSection.workers,
         'PAYMENT_FAILED' || 'REFUND_FAILED' || 'PAYMENT_STUCK' => AdminNavSection.payments,
         'KYC_OVERDUE' => AdminNavSection.kyc,
-        'WORKER_SOS' => AdminNavSection.customerSafetySos,
+        'WORKER_SOS' || 'OPEN_SOS' => AdminNavSection.customerSafetySos,
         'PILOT_HEALTH' => null,
         _ => AdminNavSection.bookings,
       };
 
   static IconData _icon(Object? type) => switch (type) {
         'BOOKING_UNCLAIMED' => Icons.person_search_rounded,
-        'WORKER_SOS' => Icons.sos_rounded,
+        'WORKER_SOS' || 'OPEN_SOS' => Icons.sos_rounded,
         'PILOT_HEALTH' => Icons.monitor_heart_outlined,
         'PAYMENT_STUCK' => Icons.hourglass_bottom_rounded,
         'LOW_RATING' => Icons.star_border_purple500_rounded,
@@ -192,7 +207,7 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
           if (_loading) const LinearProgressIndicator(),
           if (!hasAlerts && checkedAll)
             const Text(
-              'No alerts: no unclaimed booking, SOS, failed or stuck payment, overdue KYC or pilot stop trigger.',
+              'No open alerts reported by the server.',
               style: TextStyle(color: AdminEditorialTheme.textSecondary, fontSize: 13),
             ),
           for (final alert in _alerts) _row(alert),
