@@ -15,8 +15,6 @@ class FixKaroApp extends StatelessWidget {
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
 
-  static const _storePackageId = 'in.fixkaro.customer';
-
   static void _checkAgain() {
     AppConfigService.instance.initialize(clientType: AppClientType.customerApp);
   }
@@ -52,7 +50,6 @@ class FixKaroApp extends StatelessWidget {
                   builder: (context, isForceUpdate, _) {
                     if (isForceUpdate) {
                       return AppUpdateRequiredView(
-                        storePackageId: _storePackageId,
                         onCheckAgain: _checkAgain,
                       );
                     }
@@ -66,7 +63,7 @@ class FixKaroApp extends StatelessWidget {
                             return const AppOfflineBanner();
                           },
                         ),
-                        if (child != null) Expanded(child: child),
+                        if (child != null) Expanded(child: UpdateAvailableHost(child: child)),
                       ],
                     );
                   },

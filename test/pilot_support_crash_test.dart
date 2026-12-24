@@ -1,0 +1,108 @@
+import 'package:fixkaro_app/core/network/api_client.dart';
+import 'package:fixkaro_app/core/services/app_config_service.dart';
+import 'package:fixkaro_app/core/services/firebase_crash_reporting.dart';
+import 'package:fixkaro_app/core/services/localization_service.dart';
+import 'package:fixkaro_app/core/utils/redact_pii.dart';
+import 'package:fixkaro_app/core/widgets/grievance_officer_section.dart';
+import 'package:fixkaro_app/features/profile/presentation/customer_support_screen.dart';
+import 'package:fixkaro_app/features/profile/presentation/report_problem_sheet.dart';
+import 'package:fixkaro_app/features/worker/presentation/worker_support_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  tearDown(() => AppConfigService.instance.configNotifier.value = null);
+
+  group('redaction', () {
+    test('removes phones, emails, tokens and labelled addresses', () {
+      final out = redactPii('OTP failed for +91 98765 43210 and 9876543210, mail ravi.k@example.com, '
+          'Authorization: Bearer abc.def-123, jwt eyJhbGci.eyJzdWIi.c2lnbmF0dXJl, '
+          '{"refreshToken":"r-1234","address":"12 MG Road, Gwalior","pincode":"474001"} '
+          'GET https://x.test/f.jpg?sig=deadbeef&u=1');
+      for (final secret in [
+        '98765', '43210', 'ravi.k', 'abc.def', 'eyJ', 'r-1234', 'MG Road', '474001', 'deadbeef',
+      ]) {
+        expect(out, isNot(contains(secret)), reason: out);
+      }
+    });
+
+    test('keeps ordinary error text', () {
+      const text = 'RangeError (index): Invalid value: Not in inclusive range 0..2: 5';
+      expect(redactPii(text), text);
+    });
+
+    test('what reaches crash reporting is redacted', () {
+      final sent = <String>[];
+      final reporter = FirebaseCrashReporting(
+        send: (error, stack, {reason}) async => sent.add('$error $reason'),
+        breadcrumb: (message) async => sent.add(message),
+      );
+      reporter.recordError(Exception('call 9876543210'), null, reason: 'a@b.com');
+      reporter.log('user 9876543210');
+      expect(sent.join(), isNot(contains('9876543210')));
+      expect(sent.join(), isNot(contains('a@b.com')));
+    });
+  });
+
+  group('grievance officer', () {
+    Future<void> pump(WidgetTester tester, {required bool debug}) => tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: GrievanceOfficerSection(showUnconfigured: debug))));
+
+    testWidgets('unset: placeholders in debug, nothing in release', (tester) async {
+      await pump(tester, debug: true);
+      expect(find.textContaining('[[FILL: name]]'), findsOneWidget);
+      expect(find.textContaining('(not configured)'), findsNWidgets(4));
+      await pump(tester, debug: false);
+      expect(find.byType(Card), findsNothing);
+      expect(find.textContaining('not configured'), findsNothing);
+    });
+
+    testWidgets('release shows only the published rows', (tester) async {
+      AppConfigService.instance.configNotifier.value = {
+        'support': {
+          'grievanceOfficer': {'email': 'officer@example.com'}
+        }
+      };
+      await pump(tester, debug: false);
+      expect(find.text('officer@example.com'), findsOneWidget);
+      expect(find.byType(ListTile), findsOneWidget);
+    });
+  });
+
+  group('report a problem', () {
+    Future<void> send(WidgetTester tester, Future<void> Function(String, String) submit) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReportProblemSheet(submit: submit))));
+      await tester.enterText(find.byKey(const Key('problem_description')), 'Screen is blank');
+      await tester.tap(find.byKey(const Key('problem_send')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a failed send keeps the text and never says sent', (tester) async {
+      await send(tester, (_, _) async => throw ApiException(code: 'X', message: 'x', statusCode: 400));
+      expect(find.text(tr('problem.not_sent')), findsOneWidget);
+      expect(find.text('Screen is blank'), findsOneWidget);
+      expect(find.text(tr('ticket.sent')), findsNothing);
+    });
+
+    testWidgets('customer support screen opens it', (tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: CustomerSupportScreen(loadTickets: () async => <String, dynamic>{})));
+      await tester.tap(find.byKey(const Key('report_problem')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('problem_description')), findsOneWidget);
+    });
+
+    testWidgets('worker support opens a ticket in the app-problem category', (tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: WorkerSupportScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('report_problem')));
+      await tester.pumpAndSettle();
+      expect(find.text(tr('worker.support.app_issue_bug')), findsOneWidget);
+    });
+  });
+}

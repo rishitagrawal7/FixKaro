@@ -1,8 +1,10 @@
 import 'dart:io';
 import '../services/worker_photo_service.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/config/support_config.dart';
+import '../../../core/widgets/grievance_officer_section.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -47,8 +49,8 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
     }
   }
 
-  void _showCreateTicketSheet() {
-    String category = 'JOB_PAYMENT';
+  void _showCreateTicketSheet({String initialCategory = 'JOB_PAYMENT'}) {
+    String category = initialCategory;
     String priority = 'MEDIUM';
     final subjectController = TextEditingController();
     final descController = TextEditingController();
@@ -391,6 +393,8 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
       (tr('worker.support.what_if_the_customer'), tr('worker.support.wait_at_the_location')),
       (tr('worker.support.why_is_my_kyc'), tr('worker.support.check_kyc_status_under')),
     ];
+    final showCall = !kReleaseMode || SupportConfig.supportPhone.isNotEmpty;
+    final showWhatsapp = !kReleaseMode || SupportConfig.supportWhatsapp.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -403,23 +407,27 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
               const SizedBox(height: 4),
               const Text(SupportConfig.supportHours, style: TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
               const SizedBox(height: 12),
+              // Release builds: no number published, no button that would do nothing
               Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.call_rounded, size: 18),
-                      label: Text(tr('worker.support.call_helpline')),
-                      onPressed: SupportService.launchCall,
+                  if (showCall)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.call_rounded, size: 18),
+                        label: Text(tr('worker.support.call_helpline')),
+                        onPressed: SupportService.launchCall,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      icon: const Icon(Icons.chat_rounded, size: 18),
-                      label: Text(tr('worker.support.whatsapp')),
-                      onPressed: SupportService.launchWhatsapp,
+                  if (showCall && showWhatsapp)
+                    const SizedBox(width: 10),
+                  if (showWhatsapp)
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.chat_rounded, size: 18),
+                        label: Text(tr('worker.support.whatsapp')),
+                        onPressed: SupportService.launchWhatsapp,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ],
@@ -466,6 +474,12 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
       appBar: AppBar(
         title: Text(tr('worker.support.partner_support_helpdesk')),
         actions: [
+          IconButton(
+            key: const Key('report_problem'),
+            tooltip: tr('problem.report'),
+            icon: const Icon(Icons.bug_report_outlined),
+            onPressed: () => _showCreateTicketSheet(initialCategory: 'TECHNICAL_APP'),
+          ),
           IconButton(
             icon: const Icon(Icons.add_comment_rounded),
             onPressed: _showCreateTicketSheet,
@@ -553,6 +567,8 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                       ),
                     );
                   }),
+                const UnconfiguredHelpline(),
+                const GrievanceOfficerSection(),
               ],
             ),
             ),
