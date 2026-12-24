@@ -54,6 +54,9 @@ class WorkerRepository {
   /// Why the last decline or cancel did not go through; null when it did.
   String? lastActionError;
 
+  /// The "check before trying again" text when a change got no answer, else null.
+  String? _unknownMessage(Object e) => e is ApiException && e.outcomeUnknown ? tr('err_result_unknown') : null;
+
   Future<void> purgeOfflineData() async {
     await WorkerOfflineSyncService.instance.purgeAll();
     await _storage.remove(_keyPendingPhone);
@@ -432,6 +435,7 @@ class WorkerRepository {
   Future<bool> confirmCashCollection(String taskId, int amountPaise) async {
     final lockKey = 'cash:$taskId';
     if (!_inFlightActions.add(lockKey)) return false;
+    lastActionError = null;
     final attempt = '$taskId:$amountPaise'; // a different amount is a different attempt
     final key = _cashKeys[attempt] ??= 'cash-$taskId-$amountPaise-${DateTime.now().microsecondsSinceEpoch}';
     try {
@@ -440,6 +444,7 @@ class WorkerRepository {
       return true;
     } catch (e) {
       debugPrint('WorkerRepository: confirmCashCollection failed: $e');
+      lastActionError = _unknownMessage(e);
       return false;
     } finally {
       _inFlightActions.remove(lockKey);
@@ -883,7 +888,7 @@ class WorkerRepository {
         } catch (e) {
           // Only the server can give a job: never show it as accepted when it has not
           debugPrint('WorkerRepository: acceptTask API failed: $e');
-          lastAcceptError = e is ApiException && (e.statusCode == 409 || e.statusCode == 403)
+          lastAcceptError = e is ApiException && (e.statusCode == 409 || e.statusCode == 403 || e.outcomeUnknown)
               ? e.message
               : tr('worker.task_details.could_not_reach_server');
           return false;
@@ -1575,6 +1580,7 @@ class WorkerRepository {
     required String description,
     String? category,
   }) async {
+    lastActionError = null;
     if (!isLoggedInNotifier.value || amountInRupees <= 0) return false;
     try {
       final amountPaise = (amountInRupees * 100).round();
@@ -1587,6 +1593,7 @@ class WorkerRepository {
       return true;
     } catch (e) {
       debugPrint('WorkerRepository: createJobExpense failed: $e');
+      lastActionError = _unknownMessage(e);
       return false;
     }
   }

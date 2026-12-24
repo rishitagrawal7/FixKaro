@@ -5,6 +5,11 @@ class WorkerErrorHelper {
 
   static String friendlyMessage(Object error, {bool isHindi = false}) {
     if (error is ApiException) {
+      if (error.outcomeUnknown) {
+        return isHindi
+            ? 'पता नहीं चल सका कि काम हुआ या नहीं। दोबारा कोशिश करने से पहले जांच लें।'
+            : 'We could not confirm if this went through. Please check before trying again.';
+      }
       if (error.statusCode == 409) {
         return isHindi
             ? 'यह काम पहले ही किसी अन्य पार्टनर द्वारा लिया जा चुका है या समय टकरा रहा है।'

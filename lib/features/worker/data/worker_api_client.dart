@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/network/retry_read.dart';
 import '../../../core/network/step_up_coordinator.dart';
 import '../../../core/network/upload_content_type.dart';
 import '../../../core/services/localization_service.dart';
@@ -605,6 +606,7 @@ class WorkerApiClient {
 
   Future<dynamic> _get(String url) => _sendWithRetry(
         () => _httpClient.get(Uri.parse(url), headers: _buildHeaders()),
+        isRead: true,
       );
 
   Future<dynamic> _post(String url, {Object? body, Map<String, String>? extraHeaders}) => _sendWithRetry(
@@ -613,6 +615,7 @@ class WorkerApiClient {
           headers: {..._buildHeaders(), ...?extraHeaders},
           body: body != null ? jsonEncode(body) : null,
         ),
+        changes: mayHaveChanged(url),
       );
 
   Future<dynamic> _patch(String url, {Object? body}) => _sendWithRetry(
@@ -621,6 +624,7 @@ class WorkerApiClient {
           headers: _buildHeaders(),
           body: body != null ? jsonEncode(body) : null,
         ),
+        changes: true,
       );
 
   Future<dynamic> _put(String url, {Object? body}) => _sendWithRetry(
@@ -629,6 +633,7 @@ class WorkerApiClient {
           headers: _buildHeaders(),
           body: body != null ? jsonEncode(body) : null,
         ),
+        changes: true,
       );
 
   Future<dynamic> _delete(String url) => _sendWithRetry(
@@ -636,10 +641,12 @@ class WorkerApiClient {
           Uri.parse(url),
           headers: _buildHeaders(),
         ),
+        changes: true,
       );
 
   /// Uploads a photo or document and returns its URL.
   Future<String> uploadFile(String kind, Uint8List bytes, {String? bookingId}) async {
+    checkUploadSize(kind, bytes.length);
     final contentType = uploadContentType(bytes);
     final response = await _sendWithRetry(
       () => _httpClient.post(
@@ -655,9 +662,11 @@ class WorkerApiClient {
   Future<dynamic> _sendWithRetry(
     Future<http.Response> Function() requestFn, {
     Duration timeout = ApiConfig.requestTimeout,
+    bool isRead = false,
+    bool changes = false,
   }) async {
     try {
-      final response = await requestFn().timeout(timeout);
+      final response = isRead ? await sendRead(requestFn, timeout) : await requestFn().timeout(timeout);
       if (response.statusCode == 401) {
         final refreshed = await _attemptRefreshToken();
         if (refreshed) {
@@ -669,20 +678,33 @@ class WorkerApiClient {
     } on TimeoutException {
       throw ApiException(
         code: 'NETWORK_TIMEOUT',
-        message: tr('err_offline'),
+        message: tr(changes ? 'err_result_unknown' : 'err_offline'),
         statusCode: 408,
+        outcomeUnknown: changes,
       );
-    } on SocketException {
+    } on SocketException catch (e) {
+      final unknown = changes && !neverSent(e);
       throw ApiException(
-        code: 'NO_INTERNET',
-        message: tr('err_offline'),
+        code: unknown ? 'NETWORK_ERROR' : 'NO_INTERNET',
+        message: tr(unknown ? 'err_result_unknown' : 'err_offline'),
         statusCode: 0,
+        outcomeUnknown: unknown,
       );
     } on http.ClientException {
       throw ApiException(
         code: 'NETWORK_ERROR',
-        message: tr('err_offline'),
+        message: tr(changes ? 'err_result_unknown' : 'err_offline'),
         statusCode: 0,
+        outcomeUnknown: changes,
+      );
+    } on ApiException catch (e) {
+      if (!changes || !gatewayLeftUnknown(e.statusCode, e.code)) rethrow;
+      throw ApiException(
+        code: e.code,
+        message: tr('err_result_unknown'),
+        statusCode: e.statusCode,
+        requestId: e.requestId,
+        outcomeUnknown: true,
       );
     } on FormatException {
       throw ApiException(
@@ -691,7 +713,6 @@ class WorkerApiClient {
         statusCode: 500,
       );
     } catch (e) {
-      if (e is ApiException) rethrow;
       throw ApiException(
         code: 'UNKNOWN_ERROR',
         message: e.toString(),

@@ -27,6 +27,17 @@ import '../../../core/services/localization_service.dart';
 import '../../../core/l10n/status_labels.dart';
 import 'package:fixkaro_app/features/booking/presentation/late_fee_notice.dart';
 
+/// What the customer is told when a booking request fails.
+String bookingFailureMessage(ApiException e) {
+  // Before "try again": the booking may already be made
+  if (e.outcomeUnknown) return userMessage(e);
+  if (e.statusCode == 401) return tr('booking_summary.session_expired');
+  if (e.statusCode == 0) return tr('booking_summary.no_connection');
+  if (e.statusCode == 400 || e.statusCode == 409) return userMessage(e);
+  // 403 is a blocked account and 503 a paused feature: the code says which
+  return userMessage(e, fallbackKey: 'booking_summary.create_failed');
+}
+
 class BookingSummaryScreen extends StatefulWidget {
   const BookingSummaryScreen({
     super.key,
@@ -475,26 +486,10 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         setState(() => _isSubmitting = false);
         String errorMessage;
         if (e is ApiException) {
-          if (e.statusCode == 401) {
-            // Auth error — reset key so re-login + retry gets a fresh attempt.
-            _bookingIdempotencyKey = null;
-            errorMessage = tr('booking_summary.session_expired');
-          } else if (e.statusCode == 400) {
-            // Bad request — reset key; the request body itself is invalid.
-            _bookingIdempotencyKey = null;
-            errorMessage = userMessage(e);
-          } else if (e.statusCode == 0) {
-            // Network error in production — keep key so retry is safe.
-            errorMessage = tr('booking_summary.no_connection');
-          } else if (e.statusCode == 409) {
-            // Conflict / duplicate — idempotency already handled by server.
-            _bookingIdempotencyKey = null;
-            errorMessage = userMessage(e);
-          } else {
-            // 403 is a blocked account and 503 a paused feature: the code says which
-            if (e.statusCode == 403) _bookingIdempotencyKey = null;
-            errorMessage = userMessage(e, fallbackKey: 'booking_summary.create_failed');
-          }
+          // A key is dropped only on a definite refusal (400 bad request, 401 signed out, 403 blocked,
+          // 409 already handled); with no clear answer it is kept, so a retry cannot book twice
+          if (!e.outcomeUnknown && const [400, 401, 403, 409].contains(e.statusCode)) _bookingIdempotencyKey = null;
+          errorMessage = bookingFailureMessage(e);
         } else {
           errorMessage = tr('booking_summary.booking_failed');
         }
