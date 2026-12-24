@@ -204,11 +204,6 @@ export async function findEligibleWorkersForBooking(
     }
   }
 
-  // A job still to be paid in cash is not offered to someone at their cash-hold limit (accept refuses it too)
-  const cashJob = prisma.cashCollection && prisma.cashSettlement
-    && !(await prisma.payment.findFirst({ where: { bookingId, status: 'CAPTURED' }, select: { id: true } }));
-  const cashLimitPaise = cashJob ? await workerCashLimitPaise(prisma) : 0;
-
   // 3. Filter candidates by skills and location / service-area eligibility
   const eligibleCandidates: MatchedWorkerCandidate[] = [];
 
@@ -223,11 +218,6 @@ export async function findEligibleWorkersForBooking(
       continue;
     }
     const distanceKm = eligibility.distanceKm;
-
-    if (cashJob
-      && (await getCashInHandPaise(prisma, worker)) + (await getPendingCashPaise(prisma, worker)) >= cashLimitPaise) {
-      continue;
-    }
 
     eligibleCandidates.push({
       id: worker.id,
@@ -310,7 +300,12 @@ export async function dispatchBookingToCandidate(
   }
 
   // Task 2 & 3: Select top candidate & persist assignment atomically
-  const topCandidate = eligibleWorkers[0];
+  // A job still to be paid in cash is not offered to someone at their cash-hold limit (accept refuses it too):
+  // checked best first, so only the professionals actually considered are looked up
+  const topCandidate = await firstUnderCashLimit(prisma, bookingId, eligibleWorkers);
+  if (!topCandidate) {
+    return { success: true, matched: false, reason: 'NO_ELIGIBLE_WORKERS_AVAILABLE' };
+  }
 
   const result = await prisma.$transaction(async (tx) => {
     // Lock first, so a claim made at the same moment is seen and never overwritten
@@ -383,6 +378,18 @@ export async function dispatchBookingToCandidate(
   }
 
   return result;
+}
+
+async function firstUnderCashLimit(prisma: PrismaClient, bookingId: string, candidates: MatchedWorkerCandidate[]) {
+  if (!prisma.cashCollection || !prisma.cashSettlement
+    || (await prisma.payment.findFirst({ where: { bookingId, status: 'CAPTURED' }, select: { id: true } }))) {
+    return candidates[0];
+  }
+  const limitPaise = await workerCashLimitPaise(prisma);
+  for (const candidate of candidates) {
+    if ((await getCashInHandPaise(prisma, candidate)) + (await getPendingCashPaise(prisma, candidate)) < limitPaise) return candidate;
+  }
+  return undefined;
 }
 
 /** True when the booking's latest assignment is an automatic offer the worker has not accepted. */

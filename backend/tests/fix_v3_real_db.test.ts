@@ -111,7 +111,7 @@ describe('fix v3', () => {
     // A job overrunning its slot still occupies the professional
     await makeBooking({ scheduledStartTime: new Date(Date.now() - 240 * MINUTE), status: 'WORK_IN_PROGRESS', workerId: worker.id });
     expect(await eligible()).toBe(false);
-  });
+  }, 180000); // matching walks every online professional in the shared test database
 
   it('PJ-04: accepting today is allowed with a job tomorrow, and refused over an overlapping one', async () => {
     const userId = await makeUser('WORKER');
