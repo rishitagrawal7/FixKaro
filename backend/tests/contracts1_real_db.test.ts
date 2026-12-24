@@ -86,6 +86,10 @@ describe('contracts 1', () => {
 
   afterAll(async () => {
     vi.restoreAllMocks();
+    // UPI rows left behind would use up the sandbox daily limit of the other tests
+    for (const table of [prisma.financialLedger, prisma.paymentRefund, prisma.cashRefund, prisma.payment] as any[]) {
+      await table.deleteMany({ where: { bookingId: { in: bookingIds } } });
+    }
     await prisma.platformRuleDefinition.deleteMany({ where: { ruleId: { in: approvalIds } } });
     await prisma.servicePriceHistory.deleteMany({ where: { serviceId: { in: serviceIds } } });
     await prisma.service.deleteMany({ where: { id: { in: serviceIds } } });
