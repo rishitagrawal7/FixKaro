@@ -137,6 +137,8 @@ class WorkerRepository {
     if (error != null) return false;
 
     final formatted = WorkerValidators.formatMobile(phone);
+    lastLoginErrorCode = null;
+    lastLoginError = null;
 
     try {
       await _api.requestOtp(formatted);
@@ -144,6 +146,8 @@ class WorkerRepository {
       return true;
     } on ApiException catch (e) {
       debugPrint('WorkerRepository: requestOtp failed: $e');
+      lastLoginErrorCode = e.code;
+      lastLoginError = e;
       return false;
     }
   }

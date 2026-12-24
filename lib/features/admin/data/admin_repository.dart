@@ -8606,9 +8606,7 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchAdminFeatureFlags() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/feature-flags');
-      if (res is Map<String, dynamic> && apiData(res) is List) {
-        return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      }
+      return _unwrapList(res);
     } catch (e) {
       debugPrint('AdminRepository: fetchAdminFeatureFlags failed: $e');
     }
@@ -9629,8 +9627,10 @@ class AdminRepository {
 
   // ── B17 EXTENDED APP CONTROL ──────────────────────────────────────────────
   List<Map<String, dynamic>> _unwrapList(dynamic res) {
-    if (res is Map && apiData(res) is List) {
-      return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    // ApiClient already hands back the `data` list; a raw {data: [...]} envelope is accepted too
+    final data = apiData(res);
+    if (data is List) {
+      return data.map((e) => Map<String, dynamic>.from(e as Map)).toList();
     }
     return [];
   }
