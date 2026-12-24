@@ -342,6 +342,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
             scaffoldMessenger.showSnackBar(
               SnackBar(
                 content: Text(paymentResult.message ?? tr('booking_summary.payment_failed_retry')),
+                duration: const Duration(seconds: 10),
                 backgroundColor: FixKaroDesignSystem.errorRose,
               ),
             );
