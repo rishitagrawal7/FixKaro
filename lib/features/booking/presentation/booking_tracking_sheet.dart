@@ -781,11 +781,8 @@ class _ActionButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isTerminal = status == 'COMPLETED' || status == 'CANCELLED';
-    final canConfirm = (progress == 'READY_FOR_COMPLETION' ||
-            status == 'WORK_IN_PROGRESS' ||
-            status == 'COMPLETED') &&
-        confirmedAt == null &&
-        !isTerminal;
+    // Only after the professional marks the work ready: before that the server refuses the confirmation (B-04)
+    final canConfirm = progress == 'READY_FOR_COMPLETION' && confirmedAt == null && !isTerminal;
     final isCompleted = status == 'COMPLETED' || confirmedAt != null;
     final canReportNoShow = !isTerminal &&
         (status == 'ASSIGNED' || status == 'WORKER_EN_ROUTE') &&
