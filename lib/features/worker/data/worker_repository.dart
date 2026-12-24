@@ -313,6 +313,7 @@ class WorkerRepository {
       rating: (data['ratingAvg'] as num?)?.toDouble() ?? local.rating,
       totalJobsCompleted: data['totalJobs'] as int? ?? local.totalJobsCompleted,
       cashInHand: cashPaise != null ? cashPaise / 100.0 : local.cashInHand,
+      cashInHandLoaded: cashPaise != null || local.cashInHandLoaded,
       cashLimit: limitPaise != null ? limitPaise / 100.0 : local.cashLimit,
       pendingJobCount: (data['pendingJobCount'] as num?)?.toInt() ?? local.pendingJobCount,
       unreadNotifCount: (data['unreadNotifCount'] as num?)?.toInt() ?? local.unreadNotifCount,
@@ -704,7 +705,8 @@ class WorkerRepository {
   bool _tasksLoaded = false;
   bool _taskFetchFailed = false;
   bool _historyFetchFailed = false;
-  // Start-up refreshes twice at once: only the last one to finish says how it went
+  // Start-up refreshes twice at once: the state is published when the last one finishes. A failure in
+  // either stays until a retry (a refresh started with none running), even if the other one succeeded
   int _refreshesRunning = 0;
 
   Future<void> refreshTasksFromBackend() async {

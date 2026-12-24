@@ -64,20 +64,20 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
     return ValueListenableBuilder<WorkerProfile>(
       valueListenable: _repository.profileNotifier,
       builder: (context, profile, _) {
-        final double earned;
+        final double? earned; // null: no figure for this period, shown as "—"
         final double pending;
         final double paid;
 
         // Authoritative figures from backend account if loaded, else fallback to profile
         if (_paymentAccount != null) {
-          final availPaise = _paymentAccount!['availableBalancePaise'] as num? ?? 0;
           final earnedPaise = _paymentAccount!['totalEarnedPaise'] as num? ?? 0;
           final pendingPaise = _paymentAccount!['pendingPayoutPaise'] as num? ?? 0;
           final withdrawnPaise = _paymentAccount!['totalWithdrawnPaise'] as num? ?? 0;
 
           switch (_selectedPeriod) {
             case EarningsPeriod.today:
-              earned = profile.todayEarnings > 0 ? profile.todayEarnings : (availPaise / 100.0);
+              // The account has no figure for today, and the balance waiting to be paid out is not one
+              earned = profile.todayEarnings > 0 ? profile.todayEarnings : null;
               pending = pendingPaise / 100.0;
               paid = withdrawnPaise / 100.0;
               break;
@@ -95,7 +95,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
         } else {
           switch (_selectedPeriod) {
             case EarningsPeriod.today:
-              earned = profile.todayEarnings;
+              earned = profile.todayEarnings > 0 ? profile.todayEarnings : null;
               pending = 0;
               paid = 0;
               break;
@@ -222,7 +222,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
     );
   }
 
-  Widget _buildHeroEarningsCard({required double earned}) {
+  Widget _buildHeroEarningsCard({required double? earned}) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -283,7 +283,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
           ),
           const SizedBox(height: 12),
           Text(
-            tr('worker.earnings.earned', {'earned': rupeeText(earned)}),
+            earned == null ? '—' : tr('worker.earnings.earned', {'earned': rupeeText(earned)}),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 34,
@@ -334,7 +334,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
     }
   }
 
-  Widget _buildStatusGrid({required double earned, required double pending, required double paid}) {
+  Widget _buildStatusGrid({required double? earned, required double pending, required double paid}) {
     return Row(
       children: [
         Expanded(
@@ -369,7 +369,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
 
   Widget _buildStatusCard({
     required String title,
-    required double amount,
+    required double? amount,
     required Color color,
     required IconData icon,
   }) {
@@ -402,7 +402,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              tr('worker.earnings.amount', {'amount': rupeeText(amount)}),
+              amount == null ? '—' : tr('worker.earnings.amount', {'amount': rupeeText(amount)}),
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color),
             ),
           ),

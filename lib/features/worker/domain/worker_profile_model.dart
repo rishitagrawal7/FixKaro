@@ -17,6 +17,10 @@ class WorkerProfile {
   final double todayEarnings;
   final double weekEarnings;
   final double cashInHand;
+
+  /// False until the server has sent a cash figure: the 0 in [cashInHand] is then only a placeholder.
+  final bool cashInHandLoaded;
+  bool get hasCashInHand => cashInHandLoaded || cashInHand > 0;
   final double cashLimit;
   final int pendingJobCount;
   final int unreadNotifCount;
@@ -49,6 +53,7 @@ class WorkerProfile {
     this.todayEarnings = 0,
     this.weekEarnings = 0,
     this.cashInHand = 0,
+    this.cashInHandLoaded = false,
     this.cashLimit = 5000,
     this.pendingJobCount = 0,
     this.unreadNotifCount = 0,
@@ -99,6 +104,7 @@ class WorkerProfile {
     double? todayEarnings,
     double? weekEarnings,
     double? cashInHand,
+    bool? cashInHandLoaded,
     double? cashLimit,
     int? pendingJobCount,
     int? unreadNotifCount,
@@ -127,6 +133,7 @@ class WorkerProfile {
       todayEarnings: todayEarnings ?? this.todayEarnings,
       weekEarnings: weekEarnings ?? this.weekEarnings,
       cashInHand: cashInHand ?? this.cashInHand,
+      cashInHandLoaded: cashInHandLoaded ?? this.cashInHandLoaded,
       cashLimit: cashLimit ?? this.cashLimit,
       pendingJobCount: pendingJobCount ?? this.pendingJobCount,
       unreadNotifCount: unreadNotifCount ?? this.unreadNotifCount,
@@ -158,6 +165,7 @@ class WorkerProfile {
         'todayEarnings': todayEarnings,
         'weekEarnings': weekEarnings,
         'cashInHand': cashInHand,
+        'cashInHandLoaded': cashInHandLoaded,
         'cashLimit': cashLimit,
         'pendingJobCount': pendingJobCount,
         'unreadNotifCount': unreadNotifCount,
@@ -198,6 +206,7 @@ class WorkerProfile {
       todayEarnings: (json['todayEarnings'] as num?)?.toDouble() ?? 0,
       weekEarnings: (json['weekEarnings'] as num?)?.toDouble() ?? 0,
       cashInHand: cashPaise / 100.0,
+      cashInHandLoaded: json['cashInHandPaise'] != null || json['cash_in_hand_paise'] != null,
       cashLimit: limitPaise / 100.0,
       pendingJobCount: (json['pendingJobCount'] as num?)?.toInt() ??
           (json['pending_job_count'] as num?)?.toInt() ??
@@ -245,6 +254,7 @@ class WorkerProfile {
       todayEarnings: (json['todayEarnings'] as num?)?.toDouble() ?? 0,
       weekEarnings: (json['weekEarnings'] as num?)?.toDouble() ?? 0,
       cashInHand: (json['cashInHand'] as num?)?.toDouble() ?? 0,
+      cashInHandLoaded: json['cashInHandLoaded'] as bool? ?? false,
       cashLimit: (json['cashLimit'] as num?)?.toDouble() ?? 5000,
       pendingJobCount: (json['pendingJobCount'] as num?)?.toInt() ?? 0,
       unreadNotifCount: (json['unreadNotifCount'] as num?)?.toInt() ?? 0,
