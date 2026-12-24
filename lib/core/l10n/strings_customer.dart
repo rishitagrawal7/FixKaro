@@ -1093,6 +1093,8 @@ const customerStrings = <String, Map<String, String>>{
     'rewards_wallet.fmt_amount_amountrupees': '₹{amountRupees}',
     'active_booking_tracking.cash_waiting_confirm': 'You told us you paid ₹{totalPrice} in cash. Waiting for the professional to confirm it.',
     'booking_tracking.no_show_not_reassigned': 'No-show recorded. No other professional is free right now. You can cancel the booking or contact support.',
+    'profile.account_deleted': 'Your account has been deleted.',
+    'profile.account_delete_failed': 'Your account was not deleted. Please try again.',
   },
   'hi': {
     'active_booking_tracking.accuracy': 'सटीकता: ±{meters} मी',
@@ -2184,5 +2186,7 @@ const customerStrings = <String, Map<String, String>>{
     'rewards_wallet.fmt_amount_amountrupees': '₹{amountRupees}',
     'active_booking_tracking.cash_waiting_confirm': 'आपने बताया कि आपने ₹{totalPrice} नकद दिए। प्रोफेशनल की पुष्टि का इंतज़ार है।',
     'booking_tracking.no_show_not_reassigned': 'न आने की सूचना दर्ज हो गई। अभी कोई दूसरा प्रोफ़ेशनल खाली नहीं है। आप बुकिंग रद्द कर सकते हैं या सपोर्ट से बात कर सकते हैं।',
+    'profile.account_deleted': 'आपका खाता हटा दिया गया है।',
+    'profile.account_delete_failed': 'आपका खाता नहीं हटा। कृपया फिर से कोशिश करें।',
   },
 };

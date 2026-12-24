@@ -895,6 +895,10 @@ const workerStrings = <String, Map<String, String>>{
     'worker.consent.not_now': 'Not now',
     'worker.consent.agree_continue': 'I agree, continue',
     'worker.task_details.offer_accept_note': 'This job was offered to you. Accept it to confirm you will do it; an offer not accepted in time goes to another partner.',
+    'worker.task_details.step_refused': 'The server did not accept this step. Pull down to refresh the job and try again.',
+    'worker.otp.too_many_tries': 'Too many tries. Wait a few minutes, then ask for a new OTP.',
+    'worker.otp.no_internet': 'No internet. Check your connection and try again.',
+    'worker.otp.resend_failed': 'Could not send a new OTP. Check your internet and try again.',
   },
   'hi': {
     'worker.activity.jobs_count': 'काम ({count})',
@@ -1788,5 +1792,9 @@ const workerStrings = <String, Map<String, String>>{
     'worker.consent.not_now': 'अभी नहीं',
     'worker.consent.agree_continue': 'सहमत हूं, आगे बढ़ें',
     'worker.task_details.offer_accept_note': 'यह काम आपको दिया गया है। पक्का करने के लिए स्वीकार करें; समय पर स्वीकार न करने पर यह किसी और पार्टनर को चला जाता है।',
+    'worker.task_details.step_refused': 'सर्वर ने यह कदम स्वीकार नहीं किया। काम को रीफ़्रेश करने के लिए नीचे खींचें और फिर कोशिश करें।',
+    'worker.otp.too_many_tries': 'बहुत बार कोशिश हुई। कुछ मिनट रुकें, फिर नया OTP मांगें।',
+    'worker.otp.no_internet': 'इंटरनेट नहीं है। कनेक्शन जांचें और फिर कोशिश करें।',
+    'worker.otp.resend_failed': 'नया OTP नहीं भेजा जा सका। इंटरनेट जांचें और फिर कोशिश करें।',
   },
 };

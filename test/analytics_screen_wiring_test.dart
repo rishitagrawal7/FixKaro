@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fake_server.dart';
 import 'package:fixkaro_app/core/network/auth_repository.dart';
 import 'package:fixkaro_app/core/services/analytics_service.dart';
 import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
@@ -140,7 +142,7 @@ void main() {
 
   testWidgets(
       'ReviewOrderScreen logs checkout_start, booking_created, payment_success without PII',
-      (tester) async {
+      (tester) => withServer({'/bookings/quote': <String, Object>{'subtotalPaise': 50000, 'taxPaise': 9000, 'totalPaise': 59000}, '/payments/create-order': <String, Object>{'gatewayOrderId': 'order_t', 'amountPaise': 59000, 'keyId': 'rzp_test_x'}, '/payments/verify': <String, Object>{'status': 'CAPTURED'}, '/api/v1/bookings': <String, Object>{'id': 'bk-t-1', 'bookingReference': 'FK-T-1', 'status': 'CREATED', 'totalPaise': 59000, 'totalRupees': 590}}, () async {
     tester.view.physicalSize = const Size(1000, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -200,7 +202,7 @@ void main() {
     final paySuccessHits = recorder.byName('payment_success');
     expect(paySuccessHits, hasLength(1));
     _assertNoPii(paySuccessHits.first['params'] as Map<String, Object>);
-  });
+  }));
 
   test('PaymentRepository logs payment_failed on failure without PII', () async {
     final res = await PaymentRepository.instance.processPayment(
@@ -218,7 +220,7 @@ void main() {
   });
 
   testWidgets('BookingsListView logs booking_cancelled on cancel without PII',
-      (tester) async {
+      (tester) => withServer({'/cancel': <String, Object>{'status': 'CANCELLED'}}, () async {
     tester.view.physicalSize = const Size(1000, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -257,7 +259,7 @@ void main() {
           .status,
       'Cancelled',
     );
-  });
+  }));
 
   testWidgets('RatingReviewDialog logs review_submitted on submit without PII',
       (tester) async {

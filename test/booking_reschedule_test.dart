@@ -5,6 +5,8 @@ import 'package:fixkaro_app/features/home/data/home_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fake_server.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -46,7 +48,7 @@ void main() {
     // ------------------------------------------------------------------
     // A. Reschedule to available slot -> succeeds
     // ------------------------------------------------------------------
-    test('A. Reschedule to available slot succeeds without conflict', () async {
+    test('A. Reschedule to available slot succeeds without conflict', () => withServer({'/reschedule': <String, Object>{'status': 'CONFIRMED'}}, () async {
       final bookingToReschedule = BookingModel(
         id: 'BK-AVAIL-A',
         service: testService,
@@ -83,7 +85,7 @@ void main() {
       expect(success, isTrue);
       final updated = repository.bookingsNotifier.value.firstWhere((b) => b.id == 'BK-AVAIL-A');
       expect(updated.timeSlot, '02:00 PM - 04:00 PM');
-    });
+    }));
 
     // ------------------------------------------------------------------
     // B. Reschedule to overlapping technician booking -> blocked
@@ -148,7 +150,7 @@ void main() {
     // ------------------------------------------------------------------
     // C. Reschedule to adjacent non-overlapping slot -> succeeds
     // ------------------------------------------------------------------
-    test('C. Reschedule to adjacent non-overlapping slot succeeds', () async {
+    test('C. Reschedule to adjacent non-overlapping slot succeeds', () => withServer({'/reschedule': <String, Object>{'status': 'CONFIRMED'}}, () async {
       final existingBooking = BookingModel(
         id: 'BK-OCCUPIED-C',
         service: testService,
@@ -201,7 +203,7 @@ void main() {
       expect(success, isTrue);
       final updated = repository.bookingsNotifier.value.firstWhere((b) => b.id == 'BK-RESCHEDULE-C');
       expect(updated.timeSlot, '02:00 PM - 04:00 PM');
-    });
+    }));
 
     // ------------------------------------------------------------------
     // D. Current booking does not conflict with itself
@@ -299,7 +301,7 @@ void main() {
     // ------------------------------------------------------------------
     // F. Cancelled technician booking does not incorrectly block slot
     // ------------------------------------------------------------------
-    test('F. Cancelled technician booking does not block slot', () async {
+    test('F. Cancelled technician booking does not block slot', () => withServer({'/reschedule': <String, Object>{'status': 'CONFIRMED'}}, () async {
       final cancelledBooking = BookingModel(
         id: 'BK-CANCELLED-TECH',
         service: testService,
@@ -349,7 +351,7 @@ void main() {
         newScheduledSlot: '04:00 PM - 06:00 PM',
       );
       expect(success, isTrue);
-    });
+    }));
 
     // ------------------------------------------------------------------
     // G. Network/API availability failure handled correctly
@@ -370,7 +372,7 @@ void main() {
     // ------------------------------------------------------------------
     // UI Widget Test: RescheduleBookingModal handles validation and submission
     // ------------------------------------------------------------------
-    testWidgets('RescheduleBookingModal renders comparison, checks slot availability and submits', (tester) async {
+    testWidgets('RescheduleBookingModal renders comparison, checks slot availability and submits', (tester) => withServer({'/reschedule': <String, Object>{'status': 'CONFIRMED'}, '/reschedule-availability': <String, Object>{'available': true}}, () async {
       final sampleBooking = BookingModel(
         id: 'BK-MODAL-TEST',
         service: testService,
@@ -411,6 +413,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(rescheduled, isTrue);
-    });
+    }));
   });
 }

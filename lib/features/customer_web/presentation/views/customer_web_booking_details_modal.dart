@@ -6,7 +6,6 @@ import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/home/data/home_repository.dart';
 import '../../../customer/presentation/customer_invoice_view.dart';
-import '../../../../features/profile/data/notification_repository.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/localization_service.dart';
 import '../../../../core/l10n/status_labels.dart';
@@ -1499,14 +1498,18 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                                       subject: selectedIssue,
                                       description: desc.isNotEmpty ? desc : selectedIssue,
                                     );
-                                  } catch (_) {
-                                    // Fallback: local notification
-                                    NotificationRepository.instance.addNotification(
-                                      title: tr('web.booking_details.complaint_filed'),
-                                      body: desc.isNotEmpty ? desc : selectedIssue,
-                                      type: 'dispute',
-                                      bookingId: _booking.id,
-                                    );
+                                  } catch (e) {
+                                    // Not sent: say so and keep the dialog and its text for a retry; never
+                                    // "complaint registered" for a complaint the server did not get (TG-28)
+                                    setDlgState(() => isSubmitting = false);
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                        key: const Key('web_complaint_failed'),
+                                        content: Text(userMessage(e, fallbackKey: 'web.booking_details.complaint_not_sent')),
+                                        backgroundColor: FixKaroDesignSystem.errorRose,
+                                      ));
+                                    }
+                                    return;
                                   }
                                   if (!mounted) return;
                                   if (!dialogCtx.mounted) return;

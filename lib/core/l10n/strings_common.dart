@@ -492,6 +492,9 @@ const commonStrings = <String, Map<String, String>>{
     'sos.dialer_failed_manual': 'Could not open the phone app. Dial this number yourself:',
     'sos.share_no_location': 'Your location was not available, so the message has no location. Say where you are.',
     'err_replayed_booking_closed': 'Your earlier attempt made a booking that is now cancelled, so nothing is booked. Tap again to make a new booking.',
+    'err_open_complaint': 'A complaint, warranty claim or safety alert of yours is still open. You can delete your account after it is closed.',
+    'err_refund_pending': 'A refund to you is still being processed. You can delete your account after you receive it.',
+    'err_cash_due': 'A payment on one of your bookings is still due or not confirmed. Please settle it first.',
   },
   'hi': {
     'truecaller.button': 'Truecaller से जारी रखें',
@@ -983,5 +986,8 @@ const commonStrings = <String, Map<String, String>>{
     'sos.dialer_failed_manual': 'फ़ोन ऐप नहीं खुला। यह नंबर खुद डायल करें:',
     'sos.share_no_location': 'आपकी लोकेशन नहीं मिली, इसलिए संदेश में लोकेशन नहीं है। बताएं कि आप कहां हैं।',
     'err_replayed_booking_closed': 'आपकी पिछली कोशिश से बनी बुकिंग अब रद्द है, इसलिए कुछ बुक नहीं हुआ। नई बुकिंग के लिए फिर से दबाएं।',
+    'err_open_complaint': 'आपकी कोई शिकायत, वारंटी दावा या सुरक्षा अलर्ट अभी खुला है। उसके बंद होने के बाद आप खाता हटा सकते हैं।',
+    'err_refund_pending': 'आपका रिफ़ंड अभी प्रोसेस हो रहा है। रिफ़ंड मिलने के बाद आप खाता हटा सकते हैं।',
+    'err_cash_due': 'आपकी किसी बुकिंग का भुगतान अभी बाकी है या पक्का नहीं हुआ। कृपया पहले उसे निपटाएं।',
   },
 };

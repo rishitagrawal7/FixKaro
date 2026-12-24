@@ -27,7 +27,7 @@ Play Console (`PLAY_STORE_CHECKLIST.md`).
 ## Week 1: set up and recruit
 
 **You do**
-- [ ] Tick `PILOT_CONFIRM_SHEET.md`; apply the seed; run `scripts\dev\pilot_check.ps1` (on a server it is read-only unless you add `-AllowWrites`, staging only: `READ-ONLY PASS` is expected otherwise).
+- [ ] Tick `PILOT_CONFIRM_SHEET.md`; apply the seed; run `scripts\dev\pilot_check.ps1` (on a server it is read-only unless you add `-AllowWrites`, staging only; a read-only run ends `INCOMPLETE (read-only)`, exit 2, because the booking run was skipped: that is expected there, and is not a PASS).
 - [ ] Start the accounts above. Take the first backup with `backend\scripts\backup_now.ps1`.
 - [ ] Meet 30 candidate workers (hardware shops, ITI Gwalior, local technician groups). Target split:
       6 AC, 6 plumbing, 5 electrical, 5 appliance.
