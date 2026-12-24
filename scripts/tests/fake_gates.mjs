@@ -6,7 +6,7 @@ import fs from 'node:fs';
 const arg = (n) => process.argv[process.argv.indexOf(n) + 1];
 const bad = arg('--break');
 const log = arg('--log');
-const need = 'authorization,content-type,x-device-id,x-device-label,x-step-up-proof';
+const need = 'authorization,content-type,x-device-id,x-device-label,x-step-up-proof,x-request-id';
 
 http.createServer((req, res) => {
   fs.appendFileSync(log, `${req.method} ${req.url}\n`);
@@ -36,6 +36,7 @@ http.createServer((req, res) => {
     const page = Number(url.searchParams.get('page'));
     const admin = { role: 'SUPER_ADMIN', roles: ['SUPER_ADMIN'], isActive: true };
     const second = bad === 'staff' ? { role: 'ADMIN', roles: ['ADMIN', 'OPS'], isActive: true }
+      : bad === 'customrole' ? { role: 'DISPATCHER', roles: ['DISPATCHER'], isActive: true }
       : { role: 'STAFF', roles: [], isActive: false }; // a disabled account is fine
     const data = bad === 'empty' ? [] : page === 1 ? [admin] : [second];
     return send(200, { data, meta: bad === 'nopages' ? {} : { totalPages: 2 } });

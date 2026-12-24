@@ -103,6 +103,7 @@ if want gates; then
   gate redirect; expect 'gates: a redirected admin call is not followed and fails' 1 --has 'FAIL        Admin authenticator'
   if grep -q '/elsewhere' "${GT}/req.log"; then bad 'gates: the redirect was followed'; else ok 'gates: the redirect was not followed'; fi
   gate staff; expect 'gates: an active OPS account on page 2 fails' 1 --has '1 active STAFF/OPS'
+  gate customrole; expect 'gates: an active custom-role account fails' 1 --has '1 active STAFF/OPS or custom-role'
   gate staff -ExpectMode staging; expect 'gates: staff and FCM are not required in staging' 0 --has 'N/A         FCM keys' --not 'STAFF/OPS'
   gate empty; expect 'gates: an empty staff list fails' 1 --has 'came back empty'
   gate nopages; expect 'gates: a staff list without a page count fails' 1 --has 'cannot be read in full'

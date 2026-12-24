@@ -21,7 +21,7 @@ MANUAL never turns a run into NO-GO: **you** must tick it. **Pilot = YES** means
 | 13 | FCM keys (job alerts) | AUTO (server env check) | no | `-ServerEnvChecked`; until set, phone the partner. `docs/pilot-ops/LAUNCH_DAY_RUNBOOK.md` |
 | 14 | SOS honesty | MANUAL | no | Press SOS on a test phone and read the message. `docs/pilot-ops/REAL_PHONE_TEST_PLAN.md` |
 | 15 | Truecaller button on cold start | MANUAL | no | Flag stays off until tested on a phone. `docs/TRUECALLER_SETUP.md` |
-| 16 | Update check | AUTO (URL) | no | forceUpdate needs an https storeUrl. `docs/PLAY_STORE_CHECKLIST.md` |
+| 16 | Update check | AUTO (URL) | no | forceUpdate needs an https storeUrl. A database fault can hide the published config behind the defaults: confirm it in the admin web. `docs/PLAY_STORE_CHECKLIST.md` |
 | 17 | Copy P0s | MANUAL | YES | Read the app and web text: no police/background-check or GST claims. `docs/LAUNCH_CHECKLIST.md` |
 | 18 | Payout/earnings zero states | MANUAL | no | Open Earnings offline on a test phone. `docs/pilot-ops/REAL_PHONE_TEST_PLAN.md` |
 | 19 | Price change apply/audit | MANUAL | no | Do not adjust prices. `docs/ADMIN_RUNBOOK.md` |
@@ -35,7 +35,7 @@ MANUAL never turns a run into NO-GO: **you** must tick it. **Pilot = YES** means
 |---|---|
 | Truecaller flag OFF until the phone test (part of gate 15) | URL; `-TruecallerPhoneTested` after the test |
 | Admin authenticator (TOTP) enrolled | `-AskAdminToken` (only the admin whose token you paste) |
-| No active STAFF/OPS accounts (pilot mode) | `-AskAdminToken` |
+| No active STAFF/OPS or custom-role accounts (pilot mode) | `-AskAdminToken` |
 
 `-AskAdminToken` asks for an admin web access token (hidden, valid 15 minutes). Without it both checks are
 NOT CHECKED and there is no GO.

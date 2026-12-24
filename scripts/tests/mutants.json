@@ -131,7 +131,7 @@
 ["gates: any origin accepted", "scripts/release/launch_gates.ps1", "-ne $origin) { return 'FAIL'", "-ne $origin -and $false) { return 'FAIL'", "gates", "another origin"],
 ["gates: admin headers not required", "scripts/release/launch_gates.ps1", "if ($missing.Count) { return", "if ($false) { return", "gates", "without the admin headers"],
 ["gates: TOTP not required", "scripts/release/launch_gates.ps1", ".data.isEnabled -eq $true)", ".data.isEnabled -ne $null)", "gates", "without an authenticator"],
-["gates: redirects followed", "scripts/release/launch_gates.ps1", "-Headers $headers -MaximumRedirection 0", "-Headers $headers -MaximumRedirection 5", "gates", "redirected admin call"],
+["gates: redirects followed", "scripts/release/launch_gates.ps1", "-Headers $headers -MaximumRedirection 0", "-Headers $headers -MaximumRedirection 5", "gates", "the redirect was followed"],
 ["gates: OPS not counted", "scripts/release/launch_gates.ps1", "-or $roles -contains 'OPS'", "", "gates", "active OPS account"],
 ["gates: only the first staff page", "scripts/release/launch_gates.ps1", "} while ($page -le [int]$r.meta.totalPages", "} while ($false -and $page -le [int]$r.meta.totalPages", "gates", "every staff page"],
 ["gates: empty staff list passes", "scripts/release/launch_gates.ps1", "if ($seen -eq 0)", "if ($false)", "gates", "empty staff list"],
@@ -143,5 +143,6 @@
 ["go_nogo: unchecked gates accepted live", "scripts/release/go_nogo.ps1", "else { @(0) }\ntry {", "else { @(0, 2) }\ntry {", "gonogo", "launch gates exit 2"],
 ["go_nogo: token visible to every check", "scripts/release/go_nogo.ps1", "Remove-Item Env:FIXKARO_ADMIN_TOKEN -ErrorAction SilentlyContinue\nif ($AskAdminToken)", "if ($AskAdminToken)", "gonogo", "reaches only the gate check"],
 ["go_nogo: failed preflight vouches", "scripts/release/go_nogo.ps1", "$ServerEnvChecked -and $preflightStatus -eq 'PASS'", "$ServerEnvChecked", "gonogo", "does not vouch"],
-["server_env_check: push keys not required", "deploy/staging/server_env_check.sh", "for k in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL FIREBASE_PRIVATE_KEY FIREBASE_STORAGE_BUCKET; do", "for k in; do", "env", "pilot without FIREBASE"]
+["server_env_check: push keys not required", "deploy/staging/server_env_check.sh", "for k in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL FIREBASE_PRIVATE_KEY FIREBASE_STORAGE_BUCKET; do", "for k in; do", "env", "pilot without FIREBASE"],
+["gates: custom role not counted", "scripts/release/launch_gates.ps1", "-or $known.Count -eq 0", "", "gates", "custom-role account"]
 ]

@@ -91,7 +91,7 @@ if ($base) {
   } else {
     Test-Gate 'Admin web CORS' {
       $origin = $AdminUrl.TrimEnd('/')
-      $need = 'authorization', 'content-type', 'x-device-id', 'x-device-label', 'x-step-up-proof'
+      $need = 'authorization', 'content-type', 'x-device-id', 'x-device-label', 'x-step-up-proof', 'x-request-id'
       $r = Invoke-WebRequest -UseBasicParsing -Method Options -Uri "$base/api/v1/admin/auth/login" -MaximumRedirection 0 -TimeoutSec 20 `
         -Headers @{ Origin = $origin; 'Access-Control-Request-Method' = 'POST'; 'Access-Control-Request-Headers' = ($need -join ',') }
       if ("$($r.Headers['Access-Control-Allow-Origin'])" -ne $origin) { return 'FAIL', "the server does not allow the origin $origin (CORS_ORIGINS)" }
@@ -126,14 +126,16 @@ if (-not $base -or -not $token) {
         foreach ($s in @($r.data)) {
           if ($null -eq $s) { continue }
           $seen++
-          $roles = @($s.role) + @($s.roles)
-          if ($s.isActive -ne $false -and ($roles -contains 'STAFF' -or $roles -contains 'OPS')) { $bad++ }
+          $roles = @(@($s.role) + @($s.roles) | Where-Object { $_ })
+          # A custom role name is treated as STAFF by the server, so only the other known roles count as fine
+          $known = @($roles | Where-Object { 'SUPER_ADMIN', 'ADMIN', 'FINANCE', 'SUPPORT', 'CONTENT' -contains $_ })
+          if ($s.isActive -ne $false -and ($roles -contains 'STAFF' -or $roles -contains 'OPS' -or $known.Count -eq 0)) { $bad++ }
         }
         $page++
       } while ($page -le [int]$r.meta.totalPages -and $page -le 50)
       if ($page -le [int]$r.meta.totalPages) { return 'FAIL', 'more than 5000 staff accounts: not read in full' }
       if ($seen -eq 0) { return 'FAIL', 'the staff list came back empty' }
-      if ($bad) { return 'FAIL', "$bad active STAFF/OPS account(s): disable them for the pilot" }
+      if ($bad) { return 'FAIL', "$bad active STAFF/OPS or custom-role account(s): disable them for the pilot" }
       'PASS', "none among $seen account(s)"
     }
   }

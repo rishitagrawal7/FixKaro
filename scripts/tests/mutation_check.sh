@@ -12,7 +12,7 @@ SRC="$(cd "${TESTS}/../.." && pwd)"
 W="$(mktemp -d)"; trap 'rm -rf "${W}"' EXIT
 # Tracked files only: a real staging.env or backup.env in the checkout is never copied to %TEMP%.
 # The two app files are read (not run) by preflight_release.ps1.
-( cd "${SRC}" && git ls-files -z -- scripts deploy docs .gitleaks.toml lib/core/config/admin_feature_flags.dart \
+( cd "${SRC}" && git ls-files -z -- scripts deploy docs .gitleaks.toml lib/core/config/admin_feature_flags.dart lib/features/admin/presentation/admin_approval_engine_view.dart \
     backend/src/config/admin-module-flags.ts | tar --null -T - -cf - ) | tar -xf - -C "${W}" || exit 1
 
 # id <TAB> group ; applying is done by node so that no shell quoting touches the code being replaced
