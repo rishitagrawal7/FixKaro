@@ -5076,7 +5076,7 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
   if (type === 'FULL_REFUND' || type === 'PARTIAL_REFUND') {
     const payment = paymentId
       ? await prisma.payment.findFirst({ where: { id: paymentId, bookingId }, include: { booking: true } })
-      : await prisma.payment.findFirst({ where: { bookingId }, include: { booking: true }, orderBy: { createdAt: 'desc' } });
+      : await prisma.payment.findFirst({ where: { bookingId, status: 'CAPTURED' }, include: { booking: true }, orderBy: { amountPaise: 'desc' } });
     if (!payment || payment.status !== 'CAPTURED' || !payment.gatewayPaymentId) {
       return reply.status(400).send({
         success: false,

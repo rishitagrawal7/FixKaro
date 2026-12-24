@@ -62,8 +62,9 @@ class YoupiPaymentRepository {
     if (statusForTesting != null) return statusForTesting!;
     try {
       final res = await ApiClient().get(ApiConfig.youpiStatus());
-      final data = (res is Map<String, dynamic> && res['data'] is Map<String, dynamic>) ? res['data'] as Map<String, dynamic> : null;
-      return data == null ? YoupiStatus.unavailable : YoupiStatus.fromJson(data);
+      // ApiClient already hands back `data`; a raw {data: {...}} envelope is accepted too
+      final data = res is Map<String, dynamic> && res['data'] is Map<String, dynamic> ? res['data'] : res;
+      return data is Map<String, dynamic> ? YoupiStatus.fromJson(data) : YoupiStatus.unavailable;
     } catch (_) {
       return YoupiStatus.unavailable;
     }

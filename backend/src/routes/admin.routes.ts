@@ -1509,7 +1509,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
     if (decision === 'APPROVED' && approvalIsPriceChange && !userIsSuperAdmin) {
       const { getPlatformControls } = await import('../services/platform-control.service.js');
       const controls = await getPlatformControls(prisma);
-      const change = Math.abs(Number(payload.newTotalPaise ?? 0) - Number(payload.oldTotalPaise ?? 0));
+      const change = Math.max(Number(payload.differencePaise ?? 0), Math.abs(Number(payload.newTotalPaise ?? 0) - Number(payload.oldTotalPaise ?? 0)));
       if (BigInt(Math.round(change)) > BigInt(controls.payoutAdjustmentLimitPaise)) {
         return reply.status(403).send({
           success: false,
@@ -1533,7 +1533,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
       if (approvalIsRefund) {
         const paymentId = payload.paymentId || payload.entityId;
         const earlier = paymentId
-          ? await prisma.paymentRefund?.findMany?.({ where: { paymentId, status: { in: ['PROCESSED', 'PENDING'] } } }).catch(() => null)
+          ? await prisma.paymentRefund?.findMany?.({ where: { paymentId, status: { in: ['PROCESSED', 'PENDING'] } } })
           : null;
         already = (earlier ?? []).reduce((sum: number, r: any) => sum + Number(r.amountPaise), 0);
       }
@@ -4695,10 +4695,13 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
         return reply.status(409).send({ success: false, error: { code: 'SCHEDULE_CONFLICT', message: 'This professional already has a job at that time.' } });
       }
       const status = ['CONFIRMED', 'ASSIGNING_WORKER'].includes(booking.status) ? 'ASSIGNED' : booking.status;
-      await prisma.booking.update({
-        where: { id: bookingId },
+      const moved = await prisma.booking.updateMany({
+        where: { id: bookingId, status: booking.status, workerId: booking.workerId },
         data: { workerId: newWorkerId, status, ...(booking.workerId === newWorkerId ? {} : CLEARED_JOB_CODES) }
       });
+      if (moved.count !== 1) {
+        return reply.status(409).send({ success: false, error: { code: 'BOOKING_CHANGED', message: 'This booking just changed. Open it again.' } });
+      }
       newState.assignedWorkerId = newWorkerId;
       newState.status = status;
     } else if (action === 'ADJUST_PRICE') {
@@ -4715,7 +4718,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
         orderBy: { createdAt: 'asc' }
       });
       const originalPaise = Number((firstChange?.oldState as any)?.totalPaise ?? booking.totalPaise ?? 0);
-      const diffPaise = Math.abs(Number(newTotalPaise) - originalPaise);
+      const diffPaise = Math.max(Math.abs(Number(newTotalPaise) - originalPaise), Math.abs(Number(newTotalPaise) - Number(booking.totalPaise || 0)));
 
       if (BigInt(diffPaise) > BigInt(controls.payoutAdjustmentLimitPaise) && !userIsSuperAdmin) {
         const approvalId = `APR-PRICE-${Date.now()}`;
@@ -4811,6 +4814,9 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       }
       newState.paymentStatus = 'CAPTURED';
     } else if (action === 'MARK_UNPAID') {
+      if (booking.payments?.[0]?.gateway === 'RAZORPAY' && booking.payments[0].status === 'CAPTURED' && booking.payments[0].gatewayPaymentId) {
+        return reply.status(400).send({ success: false, error: { code: 'GATEWAY_PAYMENT_CAPTURED', message: 'The gateway has this money. Refund it instead of marking it unpaid.' } });
+      }
       if (booking.payments?.some((p: any) => p.gatewayOrderId?.startsWith('youpi_'))) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
       if (booking.payments?.[0]?.status === 'FAILED') {
         return reply.status(400).send({

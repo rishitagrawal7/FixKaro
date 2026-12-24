@@ -5,6 +5,7 @@ import { getPaymentGateway } from '../services/razorpay.service.js';
 import { notifyBookingStatus } from '../services/booking-state.service.js';
 import { deterministicUuid } from '../utils/crypto.js';
 import { confirmPaidBooking } from './payment.controller.js';
+import { refundNeedsFounder } from '../services/refund-approval.service.js';
 import { PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { decryptField, batchAccountFields, publicBatchItem } from '../utils/data-encryption.js';
@@ -458,6 +459,13 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       // Claims the request, so it is decided once: a second click or a paid refund gets a 409
       const payment = await prisma.$transaction(async (tx) => {
         await lockPayment(tx, rec.paymentId);
+        // The same founder limit as every other refund, counted on everything already refunded on this payment
+        if (decision === 'APPROVE') {
+          const others = await tx.paymentRefund.aggregate({ where: { paymentId: rec.paymentId, status: { in: ['PROCESSED', 'PENDING'] }, id: { not: id } }, _sum: { amountPaise: true } });
+          if (await refundNeedsFounder(tx as unknown as PrismaClient, actorId!, rec.amountPaise, others._sum.amountPaise ?? 0n)) {
+            throw new MoneyHubOperationError(403, 'FOUNDER_APPROVAL_REQUIRED', 'This refund is over the limit: only the founder can approve it. It stays waiting for approval.');
+          }
+        }
         const claimed = await tx.paymentRefund.updateMany({
           where: { id, status: 'PENDING_APPROVAL' },
           data: { status: decision === 'APPROVE' ? 'PENDING' : 'REJECTED', approvedBy: actorId, approvedByName: actorName },
@@ -533,6 +541,14 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         const found = UUID_RE.test(id) ? await tx.paymentRefund.findUnique({ where: { id } }) : null;
         if (!found) throw new MoneyHubOperationError(404, 'NOT_FOUND', 'Refund not found');
         await lockPayment(tx, found.paymentId);
+        // A retry sends money too: the same limit applies, unless the founder approved this very refund
+        const others = await tx.paymentRefund.aggregate({ where: { paymentId: found.paymentId, status: { in: ['PROCESSED', 'PENDING'] }, id: { not: id } }, _sum: { amountPaise: true } });
+        if (
+          !(found.approvedBy && (await isSuperAdmin(found.approvedBy, tx as unknown as PrismaClient))) &&
+          (await refundNeedsFounder(tx as unknown as PrismaClient, getActorId(req)!, found.amountPaise, others._sum.amountPaise ?? 0n))
+        ) {
+          throw new MoneyHubOperationError(403, 'FOUNDER_APPROVAL_REQUIRED', 'This refund is over the limit: only the founder can retry it.');
+        }
         const claimed = await tx.paymentRefund.updateMany({ where: { id, status: 'FAILED' }, data: { status: 'PENDING', failureReason: null } });
         if (claimed.count === 0) throw new MoneyHubOperationError(409, 'NOT_FAILED', 'Only a failed refund can be retried');
         await writeAuditLog(tx, req, 'REFUND_RETRIED', 'PaymentRefund', id, { amountPaise: Number(found.amountPaise) });
@@ -1330,8 +1346,11 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     if (!reason || reason.length < 5) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Mandatory reason required' } });
     }
-    const target = await prisma.payment.findUnique({ where: { id }, select: { bookingId: true } }).catch(() => null);
+    const target = await prisma.payment.findUnique({ where: { id }, select: { bookingId: true, gateway: true, gatewayOrderId: true, status: true } }).catch(() => null);
     if (target && (await bookingUsedUpi(prisma, target.bookingId))) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
+    if (target?.gateway === 'RAZORPAY' && target.gatewayOrderId && target.status !== 'CAPTURED') {
+      return reply.status(400).send({ success: false, error: { code: 'USE_VERIFY_GATEWAY', message: 'This is an online payment. Use Verify with Gateway; it is marked paid only if the gateway has the money.' } });
+    }
     try {
       const result = await prisma.$transaction(async (tx) => {
         const replay = await checkIdempotency(tx, idempotencyKey, 'PAYMENT_MARK_PAID');
@@ -1447,9 +1466,10 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         });
         let booking = null;
         if (claimed.count) {
-          await tx.financialLedger.create({
+          const ledgerId = deterministicUuid('payment_capture', id);
+          if (!(await tx.financialLedger.findUnique({ where: { id: ledgerId } }))) await tx.financialLedger.create({
             data: {
-              id: deterministicUuid('payment_capture', id), bookingId: target.bookingId, accountType: 'CUSTOMER_PAYMENT', entryType: 'CREDIT',
+              id: ledgerId, bookingId: target.bookingId, accountType: 'CUSTOMER_PAYMENT', entryType: 'CREDIT',
               amountPaise: target.amountPaise, description: `Customer Payment Captured via RAZORPAY (Order: ${target.gatewayOrderId})`,
             },
           });

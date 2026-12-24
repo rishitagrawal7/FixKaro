@@ -4,7 +4,7 @@ import { PrismaClient } from '@prisma/client';
 import { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
-import { signJwt } from '../src/utils/crypto.js';
+import { deterministicUuid, signJwt } from '../src/utils/crypto.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 import { extractIdempotencyKey } from '../src/services/idempotency.service.js';
 import * as gatewayModule from '../src/services/razorpay.service.js';
@@ -170,13 +170,6 @@ describe('contracts 1 review fixes', () => {
     expect(status).toBe('PENDING_APPROVAL');
   });
 
-  it('a manual approval request that cannot be saved is not reported as created', async () => {
-    const spy = vi.spyOn(prisma.platformRuleDefinition, 'create').mockRejectedValueOnce(new Error('db down'));
-    const res = await call('POST', '/api/v1/admin/approvals/requests', admin, { entityType: 'REFUND', reason: 'cr manual' });
-    spy.mockRestore();
-    expect(res.statusCode).toBeGreaterThanOrEqual(500);
-  });
-
   it('Verify with Gateway says a refund is needed when the booking is cancelled', async () => {
     const bookingId = await makeBooking('CANCELLED');
     const payment = await makePayment(bookingId, 'CREATED');
@@ -184,6 +177,56 @@ describe('contracts 1 review fixes', () => {
     const res = await call('POST', `/api/v1/admin/money-hub/payments/${payment.id}/verify-gateway`, founder);
     vi.restoreAllMocks();
     expect(res.json().data?.refundRequired, res.body).toBe(true);
+  });
+
+  it('Money Hub cannot mark an online payment paid, or a captured one unpaid', async () => {
+    const bookingId = await makeBooking('PENDING_PAYMENT');
+    const payment = await makePayment(bookingId, 'CREATED');
+    const paid = await call('POST', `/api/v1/admin/money-hub/payments/${payment.id}/mark-paid`, founder, { reason: 'cr mark paid' });
+    expect(paid.json().error?.code, paid.body).toBe('USE_VERIFY_GATEWAY');
+
+    const captured = await makeBooking();
+    await makePayment(captured, 'CAPTURED');
+    const unpaid = await call('POST', `/api/v1/admin/bookings/${captured}/override`, founder, { action: 'MARK_UNPAID', reason: 'cr unpaid' });
+    expect(unpaid.json().error?.code, unpaid.body).toBe('GATEWAY_PAYMENT_CAPTURED');
+  });
+
+  it('a second admin cannot approve a price change that is over the limit in total', async () => {
+    const bookingId = await makeBooking();
+    const change = (newTotalPaise: number, token = admin) => call('POST', `/api/v1/admin/bookings/${bookingId}/override`, token, { action: 'ADJUST_PRICE', reason: 'cr step', payload: { newTotalPaise } });
+    expect((await change(8700000)).statusCode).toBe(200);
+    const id = requested(await change(8400000));
+    const denied = await approve(id, await makeStaff('ADMIN'));
+    expect(denied.statusCode, denied.body).toBe(403);
+    // Extra work raised the bill; going back to the original price is still a large change
+    await prisma.booking.update({ where: { id: bookingId }, data: { totalPaise: 9800000n } });
+    requested(await change(9000000));
+  });
+
+  it('Verify can restore a capture that was already in the ledger', async () => {
+    const bookingId = await makeBooking('PENDING_PAYMENT');
+    const payment = await makePayment(bookingId, 'FAILED');
+    await prisma.financialLedger.create({ data: { id: deterministicUuid('payment_capture', payment.id), bookingId, accountType: 'CUSTOMER_PAYMENT', entryType: 'CREDIT', amountPaise: 9000000n, description: 'first capture' } });
+    vi.spyOn(gatewayModule, 'getPaymentGateway').mockReturnValue({ findCapturedPayment: async () => ({ gatewayPaymentId: `crw_${tag}`, amountPaise: 9000000n }) } as any);
+    const res = await call('POST', `/api/v1/admin/money-hub/payments/${payment.id}/verify-gateway`, founder);
+    vi.restoreAllMocks();
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('CAPTURED');
+  });
+
+  it('a waiting refund approval is not reused for another amount on the customer route', async () => {
+    const a = await paidWithEarlierRefund();
+    requested(await call('POST', `/api/v1/admin/payments/${a.paymentId}/refund`, admin, { amountPaise: 150000, reason: 'waiting one' }));
+    const res = await call('POST', '/api/v1/payments/refund', admin, { bookingId: a.bookingId, amountPaise: 160000, reason: 'another' });
+    expect(res.statusCode, res.body).toBe(202);
+    expect(res.json().data.amountPaise).toBe(150000);
+  });
+
+  it('a manual approval request that cannot be saved is not reported as created', async () => {
+    const spy = vi.spyOn(prisma.platformRuleDefinition, 'create').mockRejectedValueOnce(new Error('db down'));
+    const res = await call('POST', '/api/v1/admin/approvals/requests', admin, { entityType: 'REFUND', reason: 'cr manual' });
+    spy.mockRestore();
+    expect(res.statusCode).toBeGreaterThanOrEqual(500);
   });
 
   it('one idempotency key used on two bookings is two keys', () => {

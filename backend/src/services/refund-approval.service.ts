@@ -35,12 +35,18 @@ export async function findPendingRefundApproval(prisma: PrismaClient, paymentId:
 
 /** False when the request already waiting is for a different amount: that one must be decided first. */
 export async function waitingAmountIs(prisma: PrismaClient, approvalId: string, amountPaise: number): Promise<boolean> {
+  const waiting = await waitingAmount(prisma, approvalId);
+  return waiting === null || waiting === amountPaise;
+}
+
+/** The amount the waiting approval asks for, or null when it cannot be read. */
+export async function waitingAmount(prisma: PrismaClient, approvalId: string): Promise<number | null> {
   const row = await prisma.platformRuleDefinition.findFirst({ where: { ruleId: approvalId }, select: { conditionJson: true } });
   try {
-    const waiting = JSON.parse(row?.conditionJson ?? '{}').amountPaise;
-    return waiting === undefined || Number(waiting) === amountPaise;
+    const amount = JSON.parse(row?.conditionJson ?? '{}').amountPaise;
+    return amount === undefined ? null : Number(amount);
   } catch {
-    return true;
+    return null;
   }
 }
 

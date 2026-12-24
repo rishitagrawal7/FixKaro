@@ -1,5 +1,5 @@
 import { isOutcomeUnknown, markRefundUnknown, PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
-import { refundNeedsFounder, routeRefundForApproval } from '../services/refund-approval.service.js';
+import { refundNeedsFounder, routeRefundForApproval, waitingAmount } from '../services/refund-approval.service.js';
 import { holdCouponForBooking } from './coupon.controller.js';
 import { isYoupiPayment } from '../services/youpi.service.js';
 import { getAmountDuePaise } from '../services/worker-balance.service.js';
@@ -764,10 +764,15 @@ export async function processRefundHandler(request: FastifyRequest, reply: Fasti
         requesterId: request.user!.userId, paymentId: capturedPayment.id, bookingId: booking.id,
         amountPaise: err.amountPaise, reason: reason || 'Customer Requested Refund',
       });
+      // A request already waiting is kept as it is: say its amount, never the new one
+      const asked = Number(err.amountPaise);
+      const waiting = await waitingAmount(prisma, approvalId);
       return reply.status(202).send({
         success: true,
-        message: 'This refund is over the founder approval limit. It has been sent for approval and nothing was refunded yet.',
-        data: { approvalId, status: 'PENDING_APPROVAL', amountPaise: Number(err.amountPaise) },
+        message: waiting !== null && waiting !== asked
+          ? `A refund of ₹${(waiting / 100).toFixed(2)} for this payment is already waiting for approval. This new amount was not added.`
+          : 'This refund is over the founder approval limit. It has been sent for approval and nothing was refunded yet.',
+        data: { approvalId, status: 'PENDING_APPROVAL', amountPaise: waiting ?? asked },
       });
     }
     if (err.message === 'INSUFFICIENT_REFUND_BALANCE') {
