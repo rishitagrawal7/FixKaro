@@ -6,6 +6,17 @@ import '../data/admin_repository.dart';
 
 /// Money approvals (refund, payout, price) need a real amount: missing, zero, not a number, or rupees and
 /// paise from the server that disagree all block Approve. Returns null when the request may be approved.
+/// The rupee amount the guard checked (paise / 100 when the server sends only paise); what the card shows.
+num approvalDisplayRupees(Map<String, dynamic> req) {
+  num? asNum(Object? v) => v is num ? v : num.tryParse('${v ?? ''}'.trim());
+  final rupees = asNum(req['amountRupees']);
+  if (rupees != null && rupees.isFinite && rupees != 0) return rupees;
+  final paise = asNum(req['amountPaise']) ?? asNum(req['differencePaise'])?.abs() ?? asNum(req['diffPaise'])?.abs();
+  if (paise == null || !paise.isFinite) return rupees ?? 0;
+  final value = paise / 100;
+  return value == value.truncateToDouble() ? value.toInt() : value;
+}
+
 String? approvalAmountProblem(Map<String, dynamic> req) {
   final kind = '${req['entityType'] ?? ''} ${req['actionType'] ?? ''}'.toUpperCase();
   final isMoney = RegExp('REFUND|PAYOUT|PRICE|COMPENSATION|WALLET|CREDIT').hasMatch(kind);
@@ -20,6 +31,7 @@ String? approvalAmountProblem(Map<String, dynamic> req) {
   if (rupees == null && paise == null) return 'missing';
   final value = rupees ?? paise! / 100;
   if (!value.isFinite || value <= 0) return 'missing';
+  if (paise != null && !paise.isFinite) return 'mismatch';
   if (rupees != null && paise != null && (rupees * 100).round() != paise.round()) return 'mismatch';
   return null;
 }
@@ -266,7 +278,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                   final req = pending[idx];
                                   final id = req['id']?.toString() ?? '';
                                   final action = req['actionType']?.toString() ?? '';
-                                  final amt = req['amountRupees'] ?? 0;
+                                  final amt = approvalDisplayRupees(req);
                                   final reason = req['reason']?.toString() ?? '';
                                   final amountProblem = approvalAmountProblem(req);
 
@@ -329,7 +341,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                   final req = resolved[idx];
                                   final status = req['status']?.toString() ?? '';
                                   final action = req['actionType']?.toString() ?? '';
-                                  final amt = req['amountRupees'] ?? 0;
+                                  final amt = approvalDisplayRupees(req);
 
                                   // APPROVED_PENDING: approved but not paid yet, never shown as done
                                   final Color statusColor = status == 'APPROVED'
