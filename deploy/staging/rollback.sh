@@ -83,7 +83,16 @@ if [ "${MODE}" = image ]; then
   [ -n "${CURRENT_IMAGE}" ] || CURRENT_IMAGE="$(docker image inspect -f '{{.Id}}' "${IMAGE}")"
   CADDY_CHANGED=false
   git -C "${APP_DIR}" diff --quiet "${TARGET}" "${CURRENT}" -- deploy/staging/Caddyfile deploy/staging/sms-stub.mjs || CADDY_CHANGED=true
-  docker tag "${CURRENT_IMAGE}" "fixkaro-backend:rollback-${CURRENT:0:12}"   # so this can be undone too
+  # So this can be undone too. But after a failed rollback the checkout and the running container disagree: never write
+  # an unproven image over a saved one (a retry would then "roll back" to the very version it is leaving)
+  CURRENT_TAG="fixkaro-backend:rollback-${CURRENT:0:12}"
+  if ! docker image inspect "${CURRENT_TAG}" >/dev/null 2>&1 \
+     || { [ "${TARGET}" != "${CURRENT}" ] && grep -qxF "COMMIT=${CURRENT}" "${STATE_DIR}/running.env" 2>/dev/null \
+          && grep -qxF "IMAGE=${CURRENT_IMAGE}" "${STATE_DIR}/running.env"; }; then
+    docker tag "${CURRENT_IMAGE}" "${CURRENT_TAG}"
+  else
+    warn "keeping the saved ${CURRENT_TAG}"
+  fi
   git_pub -C "${APP_DIR}" checkout --quiet --detach "${TARGET}"
   if docker image inspect "${TAG}" >/dev/null 2>&1; then
     docker tag "${TAG}" "${IMAGE}"; ok "using saved image ${TAG}"

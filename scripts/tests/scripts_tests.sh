@@ -192,9 +192,9 @@ if want rollback; then
 echo "$*" >> "$F/calls.log"
 case "$1" in info) exit 0;; image) case "$2" in inspect) cat "$(tag "${@: -1}")" 2>/dev/null || exit 1;; ls) :;; esac;;
  tag) v="$(cat "$(tag "$2")" 2>/dev/null || echo "$2")"; echo "$v" > "$(tag "$3")";;
- inspect) case "$*" in *.Image*) if [ -n "${CONTAINER:-}" ]; then echo "${CONTAINER}"; else cat "$(tag fixkaro-backend:staging)"; fi;; *) echo "${HEALTH:-healthy}";; esac;;
+ inspect) case "$*" in *.Image*) cat "$F/container" 2>/dev/null || cat "$(tag fixkaro-backend:staging)";; *) echo "${HEALTH:-healthy}";; esac;;
  compose) shift; while [ "$1" = --env-file ]; do shift 2; done
-   case "$1" in ps) echo cid;; exec) shift; [ "$1" = -T ] && shift; svc="$1"; shift
+   case "$1" in ps) echo cid;; up) [ -z "${UPFAIL:-}" ] || exit 1; cat "$(tag fixkaro-backend:staging)" > "$F/container";; exec) shift; [ "$1" = -T ] && shift; svc="$1"; shift
      if [ "$svc" = backend ]; then echo "{\"database\":\"connected\"}"; elif [[ "$*" == pg_dump* ]]; then echo PGDMP; elif [[ "$*" == pg_restore* ]]; then cat >/dev/null; [ -z "${BAD_DUMP:-}" ] || exit 1
      elif [[ "$*" == *psql* ]]; then case "${@: -1}" in *to_regclass*) echo t;; *count*) echo 0;; esac; fi;; esac;; esac; exit 0'
   fake_clock "${R}/bin"
@@ -223,9 +223,11 @@ case "$1" in info) exit 0;; image) case "$2" in inspect) cat "$(tag "${@: -1}")"
   : > "${R}/fake/calls.log"; EXTRA=BAD_DUMP=1; rb --restore-db backups/d.dump --yes --i-understand-data-loss; EXTRA=
   check 'rollback: an unreadable dump is refused before anything stops' '[ "${RC}" != 0 ] && grep -q "not a readable pg_dump file" "${T}/out" && ! grep -qE "stop backend|RENAME TO" "${R}/fake/calls.log"'
   rb --restore-db backups/d.dump --yes --i-understand-data-loss; expect 'rollback: a good dump restores (control)' 0 --has 'RESTORED from'
-  git -C "${A}" checkout -q --detach "${V2}"; rm -f "${R}/state/running.env"; EXTRA=CONTAINER=sha256:new; rb --yes; EXTRA=
+  git -C "${A}" checkout -q --detach "${V2}"; rm -f "${R}/state/running.env"; echo sha256:new > "${R}/fake/container"; echo sha256:new > "${R}/fake/tag_fixkaro-backend_staging"
+  EXTRA=UPFAIL=1; rb --yes; EXTRA=
   expect 'rollback: a healthy container still on another image is a failure' 1 --has 'another image' --not 'ROLLED BACK to'
   check 'rollback: ... and it is not recorded as running' '[ ! -e "${R}/state/running.env" ]'
+  rb --yes; check 'rollback: a retry after that failure really ends on the old image' '[ "${RC}" = 0 ] && [ "$(cat "${R}/fake/container")" = sha256:old ] && [ "$(cat "${R}/fake/tag_fixkaro-backend_rollback-${V1:0:12}")" = sha256:old ]'
   git -C "${A}" checkout -q --detach "${V2}"; EXTRA=HEALTH=unhealthy; rb --yes; EXTRA=
   expect 'rollback: a backend that never gets healthy is a failure' 1 --has 'not healthy' --not 'ROLLED BACK to'
   rb --restore-db backups/missing.dump --yes --i-understand-data-loss; expect 'rollback: a missing dump is refused' 1 --has 'dump not found'

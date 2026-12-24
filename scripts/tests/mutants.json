@@ -87,5 +87,6 @@
 ["deploy: stopped redeploy rolls back too far", "deploy/staging/deploy_update.sh", "PREV_COMMIT=\"$(ran COMMIT)\"; PREV_IMAGE=\"$(ran IMAGE)\"", "PREV_COMMIT=\"$(rec PREV_COMMIT)\"; PREV_IMAGE=\"$(rec PREV_IMAGE)\"", "deploy", "returns to what ran"],
 ["deploy: rollback ignores which image runs", "deploy/staging/deploy_update.sh", "  running_is_tagged || return 1\n", "", "deploy", "leaves the new image running"],
 ["rollback.sh: ignores which image runs", "deploy/staging/rollback.sh", " && running_is_tagged", "", "rollback", "still on another image"],
-["bootstrap: records edited files as the commit", "deploy/staging/bootstrap_server.sh", "if [ -n \"$(git -C \"${APP_DIR}\" status --porcelain --untracked-files=no)\" ]; then\n  rm -f", "if false; then\n  rm -f", "bootstrap", "never recorded as the commit"]
+["bootstrap: records edited files as the commit", "deploy/staging/bootstrap_server.sh", "if [ -n \"$(git -C \"${APP_DIR}\" status --porcelain --untracked-files=no)\" ]; then\n  rm -f", "if false; then\n  rm -f", "bootstrap", "never recorded as the commit"],
+["rollback.sh: retry overwrites the saved image", "deploy/staging/rollback.sh", "if ! docker image inspect \"${CURRENT_TAG}\" >/dev/null 2>&1 \\\n", "if true || ! docker image inspect \"${CURRENT_TAG}\" >/dev/null 2>&1 \\\n", "rollback", "a retry after that failure"]
 ]
