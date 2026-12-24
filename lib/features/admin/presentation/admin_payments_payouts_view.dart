@@ -150,21 +150,27 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
   }
 
   Future<void> _handlePayoutDecision(String payoutId, String decision) async {
+    // The admin panel is English only. PROCESSING is a retry of a failed payout, not a rejection.
+    final en = commonStrings['en']!;
+    final (title, question, action, color) = switch (decision) {
+      'PAID' => ('Approve & Release Payout', en['admin.payout.confirm_paid']!, 'Approve', FixKaroDesignSystem.successGreen),
+      'PROCESSING' => (en['admin.payout.retry_title']!, en['admin.payout.confirm_retry']!, en['admin.payout.retry']!, FixKaroDesignSystem.brandNavy),
+      _ => ('Reject Payout', en['admin.payout.confirm_reject']!, 'Reject', FixKaroDesignSystem.errorRose),
+    };
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(decision == 'PAID' ? 'Approve & Release Payout' : 'Reject Payout'),
-        // The admin panel is English only
-        content: Text(commonStrings['en']![decision == 'PAID' ? 'admin.payout.confirm_paid' : 'admin.payout.confirm_reject']!),
+        title: Text(title),
+        content: Text(question),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: decision == 'PAID' ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
+              backgroundColor: color,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(decision == 'PAID' ? 'Approve' : 'Reject'),
+            child: Text(action),
           ),
         ],
       ),
@@ -179,7 +185,7 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Payout marked as $decision.'),
-          backgroundColor: decision == 'PAID' ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
+          backgroundColor: color,
         ),
       );
       _loadFinancials();

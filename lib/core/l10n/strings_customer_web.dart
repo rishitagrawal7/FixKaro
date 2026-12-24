@@ -274,7 +274,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.your_service_request_has_been':
         'Your service request has been received by our dispatch team.',
     'web.booking_details.30_day_service_warranty': '30-Day Service Warranty',
-    'web.booking_details.are_you_sure_you_want': 'Cancel booking #{bookingId}? Free until the partner starts for your home. After that a charge applies.',
+    'web.booking_details.are_you_sure_you_want': 'Cancel booking #{bookingId}?',
     'web.booking_details.assigned_service_specialist':
         'Assigned Service Specialist',
     'web.booking_details.background_checked_trained_professional': 'ID checked by FixKaro',
@@ -817,7 +817,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.quality_30_day_warranty': 'Quality & 30-Day Warranty',
     'web.support.raise_ticket': 'Raise Ticket',
     'web.support.refund_timeframe_for_cancelled_bookings':
-        'Refund timeframe for cancelled bookings (24-48 hrs)',
+        'Refunds for cancelled bookings',
     'web.support.rescheduling_technician_delay_slot_changes':
         'Rescheduling, technician delay, slot changes, or cancellation queries',
     'web.support.resolution': 'Resolution: {resolutionNote}',
@@ -1193,7 +1193,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.your_service_request_has_been':
         'आपकी सेवा का अनुरोध हमारी डिस्पैच टीम को मिल गया है।',
     'web.booking_details.30_day_service_warranty': '30 दिन की सेवा वारंटी',
-    'web.booking_details.are_you_sure_you_want': 'बुकिंग #{bookingId} रद्द करें? पार्टनर के निकलने तक मुफ़्त है। उसके बाद शुल्क लगेगा।',
+    'web.booking_details.are_you_sure_you_want': 'बुकिंग #{bookingId} रद्द करें?',
     'web.booking_details.assigned_service_specialist':
         'असाइन किया गया सेवा विशेषज्ञ',
     'web.booking_details.background_checked_trained_professional': 'FixKaro ने पहचान पत्र जाँचा है',
@@ -1734,7 +1734,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.quality_30_day_warranty': 'क्वालिटी और 30 दिन की वारंटी',
     'web.support.raise_ticket': 'टिकट बनाएं',
     'web.support.refund_timeframe_for_cancelled_bookings':
-        'रद्द की गई बुकिंग का रिफंड कितने समय में आता है (24-48 घंटे)',
+        'रद्द की गई बुकिंग का रिफंड',
     'web.support.rescheduling_technician_delay_slot_changes':
         'रीशेड्यूल, तकनीशियन की देरी, स्लॉट बदलना या रद्द करने के सवाल',
     'web.support.resolution': 'समाधान: {resolutionNote}',

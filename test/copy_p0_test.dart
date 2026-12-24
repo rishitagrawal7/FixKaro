@@ -134,8 +134,8 @@ void main() {
     final before = l10n.currentLanguageNotifier.value;
     addTearDown(() => l10n.currentLanguageNotifier.value = before);
     for (final (language, unconfirmed, decides) in [
-      (FixKaroLocalization.english, 'nothing is confirmed', 'Support will decide on any refund'),
-      (FixKaroLocalization.hindi, 'कुछ भी पक्का नहीं', 'फ़ैसला सहायता टीम करेगी'),
+      (FixKaroLocalization.english, 'not confirmed yet', 'Support will decide on any refund'),
+      (FixKaroLocalization.hindi, 'अभी पक्का नहीं', 'फ़ैसला सहायता टीम करेगी'),
     ]) {
       l10n.currentLanguageNotifier.value = language;
       final message = PaymentRepository.verifyFailedMessage();
@@ -157,7 +157,8 @@ void main() {
 
   test('the payout confirmation says what will happen', () {
     final source = File('lib/features/admin/presentation/admin_payments_payouts_view.dart').readAsStringSync();
-    expect(source, contains("'admin.payout.confirm_paid' : 'admin.payout.confirm_reject'"));
+    expect(source, contains("en['admin.payout.confirm_paid']"));
+    expect(source, contains("en['admin.payout.confirm_reject']"));
     expect(commonStrings['en']!['admin.payout.confirm_paid'], 'Mark this payout as paid? Check the amount and name first.');
     expect(commonStrings['en']!['admin.payout.confirm_reject'], 'Reject this payout?');
   });
