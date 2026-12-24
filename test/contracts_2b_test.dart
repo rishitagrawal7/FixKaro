@@ -192,7 +192,7 @@ void main() {
     await server((req) {
       if (req.url.path.endsWith('/price-adjust')) return ok({'id': 'adj_1', 'status': 'PENDING', 'adjustedTotalPaise': 85050});
       if (req.url.path.endsWith('/bookings-center/bk_1')) {
-        return ok({...booking, 'moneyBreakdown': {'totalPaise': 100000, 'totalRupees': 1000}});
+        return ok({...booking, 'payments': <Object>[], 'moneyBreakdown': {'totalPaise': 100000, 'totalRupees': 1000}});
       }
       if (req.url.path.endsWith('/bookings-center')) return ok([booking]);
       return null;
@@ -209,6 +209,37 @@ void main() {
     final body = jsonDecode(seen.firstWhere((r) => r.method == 'POST').body);
     expect(body, {'adjustedTotalPaise': 85050, 'reason': 'part not used'});
   });
+
+  // Review F1: the price-adjust route records no refund owed, so a paid bill must not be lowered
+  for (final c in <({String name, Object? payments, String amount, int posts})>[
+    (name: 'UPI-paid, lowered', payments: [{'status': 'CAPTURED', 'gatewayOrderId': 'youpi_1'}], amount: '850', posts: 0),
+    (name: 'UPI sent but unconfirmed, lowered', payments: [{'status': 'PENDING', 'gatewayOrderId': 'youpi_1'}], amount: '850', posts: 0),
+    (name: 'card-paid, lowered', payments: [{'status': 'CAPTURED', 'gatewayOrderId': 'order_1'}], amount: '850', posts: 0),
+    (name: 'payments unknown, lowered', payments: null, amount: '850', posts: 0),
+    (name: 'UPI-paid, raised', payments: [{'status': 'CAPTURED', 'gatewayOrderId': 'youpi_1'}], amount: '1200', posts: 1),
+    (name: 'unpaid cash, lowered', payments: [{'status': 'PENDING', 'gatewayOrderId': 'cash_1'}], amount: '850', posts: 1),
+  ]) {
+    testWidgets('F1: price adjust, ${c.name}', (tester) async {
+      final seen = <http.Request>[];
+      const booking = {'id': 'bk_1', 'bookingReference': 'FK-1', 'status': 'CONFIRMED', 'totalPaise': 100000};
+      await server((req) {
+        if (req.url.path.endsWith('/price-adjust')) return ok({'id': 'adj_1', 'status': 'APPROVED'});
+        if (req.url.path.endsWith('/bookings-center/bk_1')) return ok({...booking, 'payments': ?c.payments});
+        if (req.url.path.endsWith('/bookings-center')) return ok([booking]);
+        return null;
+      }, () async {
+        await show(tester, AdminBookingsCenterView(repository: AdminBookingsCenterRepository()));
+        await tapOn(tester, find.byKey(const Key('details_bk_1')));
+        await tapOn(tester, find.text('Money'));
+        await tapOn(tester, find.text('Price Adjust / Credit'));
+        await tester.enterText(find.byKey(const Key('price_adjust_amount')), c.amount);
+        await tester.enterText(find.byKey(const Key('price_adjust_reason')), 'part not used');
+        await tapOn(tester, find.text('Submit'));
+        expect(find.textContaining('Not saved'), c.posts == 0 ? findsOneWidget : findsNothing);
+      }, seen);
+      expect(seen.where((r) => r.method == 'POST').length, c.posts);
+    });
+  }
 
   testWidgets('a price override held for approval is not "Price adjusted"', (tester) async {
     await server((req) {
