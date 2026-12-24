@@ -1,3 +1,4 @@
+import { isOldEnough, maskPhone, underAgeError } from '../services/privacy.service.js';
 import { revokeRefreshTokensById } from './auth.controller.js';
 import { storableDocumentNumber, publicKycDocument } from '../utils/kyc-number.js';
 import { eraseAccount } from '../services/account-erasure.service.js';
@@ -223,7 +224,7 @@ export async function requestWorkerOtpHandler(request: FastifyRequest, reply: Fa
     });
   }
 
-  request.log.info({ phone, requestId: request.id }, 'Worker OTP verification record generated');
+  request.log.info({ phone: maskPhone(phone), requestId: request.id }, 'Worker OTP verification record generated');
 
   return reply.status(200).send({
     success: true,
@@ -551,6 +552,7 @@ export async function completeWorkerOnboardingHandler(request: FastifyRequest, r
     });
   }
 
+  if (dateOfBirth && !isOldEnough(dateOfBirth)) return reply.status(400).send(underAgeError(request.id));
   const parsedDob = dateOfBirth ? new Date(dateOfBirth) : null;
 
   // Upsert WorkerProfile
@@ -810,6 +812,10 @@ export async function updateWorkerProfileHandler(request: FastifyRequest, reply:
         requestId: request.id
       }
     });
+  }
+
+  if (parseResult.data.dateOfBirth && !isOldEnough(parseResult.data.dateOfBirth)) {
+    return reply.status(400).send(underAgeError(request.id));
   }
 
   const dataToUpdate: any = {};
