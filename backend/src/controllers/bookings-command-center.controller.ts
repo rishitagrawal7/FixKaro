@@ -1,5 +1,5 @@
 import { notifyBookingStatus } from '../services/booking-state.service.js';
-import { sendFcmNotificationToWorker } from './worker.controller.js';
+import { claimedJobIds, sendFcmNotificationToWorker } from './worker.controller.js';
 import { bookingUsedUpi } from '../services/youpi.service.js';
 import { createWithUniqueReference } from '../services/booking-reference.service.js';
 import { refundView } from './pilot-ops.controller.js';
@@ -614,7 +614,9 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       }
       // Not once work has started, and not before the booking is confirmed
       // A booking the founder made on a customer's behalf stays CREATED until someone is assigned to it
-      const madeByFounder = booking.status === 'CREATED' && (!isStored || Boolean(await (prisma as any).auditLog?.findFirst?.({ where: { entityId: booking.id, action: 'BOOKING_CREATED_ON_BEHALF' } })));
+      const madeByFounder = booking.status === 'CREATED' && (!isStored || Boolean(await (prisma as any).auditLog?.findFirst?.({ where: { entityId: booking.id, action: 'BOOKING_CREATED_ON_BEHALF' } })
+        // Founder bookings made earlier have only the timeline entry
+        || await (prisma as any).bookingTimeline?.findFirst?.({ where: { bookingId: booking.id, action: 'CREATED_ON_BEHALF' } })));
       if (!madeByFounder && !['CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE'].includes(booking.status)) {
         return reply.status(400).send({
           success: false,
@@ -704,6 +706,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           return reply.status(outcome.error.status).send({ success: false, error: { code: outcome.error.code, message: outcome.error.message } });
         }
         updated = outcome.saved;
+        claimedJobIds.delete(updated.id);
         const data = { type: 'JOB_ASSIGNED', bookingId: updated.id };
         void sendFcmNotificationToWorker(worker.userId, { title: 'New job assigned', body: 'A job has been assigned to you. Tap to view.', data });
         if (oldWorkerId && oldWorkerId !== workerId) {

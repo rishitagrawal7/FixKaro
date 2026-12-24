@@ -8,6 +8,7 @@ import { signJwt } from '../src/utils/crypto.js';
 import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
 import * as workerController from '../src/controllers/worker.controller.js';
 import { reassignBookingToNextCandidate } from '../src/services/worker-dispatch.service.js';
+import { getBookingWorkerLocationAndEta } from '../src/services/location-distance.service.js';
 import { cleanupCreatedPhones, uniquePhone } from './helpers/unique-values.js';
 
 /** V2 (C-T01..C-T04): unassign works; a founder reassign is checked, announced and not undone. */
@@ -20,6 +21,7 @@ describe('fix v2', () => {
   let customerId = '';
   let addressId = '';
   let founder = '';
+  let founderId = '';
   let seq = 0;
 
   const call = (url: string, payload: object) =>
@@ -50,6 +52,7 @@ describe('fix v2', () => {
     app = buildApp(prisma);
     await app.ready();
     const adminId = await makeUser('ADMIN');
+    founderId = adminId;
     const role = await prisma.role.upsert({ where: { name: 'SUPER_ADMIN' }, update: {}, create: { name: 'SUPER_ADMIN', description: 'founder' } });
     const profile = await prisma.adminUser.create({ data: { userId: adminId, fullName: 'V2 Founder', department: 'V2' } });
     await prisma.adminUserRole.create({ data: { adminUserId: profile.id, roleId: role.id } });
@@ -74,6 +77,26 @@ describe('fix v2', () => {
     expect(await read(id)).toMatchObject({ status: 'ASSIGNING_WORKER', workerId: null });
     expect(push.mock.calls.map((c) => c[0])).toEqual([worker.userId]);
     push.mockRestore();
+  });
+
+  it('after an unassign the job is open again and the removed professional is off it', async () => {
+    const worker = await makeWorker();
+    const id = await makeBooking('WORKER_EN_ROUTE', worker.id);
+    await prisma.auditLog.create({ data: { actorId: worker.userId, action: 'WORKER_ACCEPTED_JOB', entityType: 'Booking', entityId: id, newState: { workerUserId: worker.userId } } });
+    workerController.claimedJobIds.add(id);
+    expect((await call(`/api/v1/admin/bookings/${id}/unassign`, {})).statusCode).toBe(200);
+    expect(workerController.claimedJobIds.has(id)).toBe(false);
+    const tracking = await getBookingWorkerLocationAndEta(prisma, id, founderId, 'ADMIN');
+    expect(JSON.stringify(tracking)).not.toContain(worker.userId);
+    expect(tracking).toMatchObject({ isAssigned: false });
+  });
+
+  it('a founder booking made before the audit record was saved can still be assigned', async () => {
+    const worker = await makeWorker();
+    const id = await makeBooking('CREATED', null);
+    await prisma.bookingTimeline.create({ data: { bookingId: id, status: 'CREATED', actorName: 'Founder', action: 'CREATED_ON_BEHALF' } as any });
+    const res = await reassign(id, worker.id);
+    expect(res.statusCode, res.body).toBe(200);
   });
 
   it('does not unassign once work has started', async () => {

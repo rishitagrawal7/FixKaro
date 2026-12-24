@@ -4,7 +4,7 @@ import { findPendingRefundApproval } from '../services/refund-approval.service.j
 import { revokeRefreshTokensById } from './auth.controller.js';
 import { publicKycDocument } from '../utils/kyc-number.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
-import { sendFcmNotificationToWorker } from './worker.controller.js';
+import { claimedJobIds, sendFcmNotificationToWorker } from './worker.controller.js';
 import { isYoupiPayment } from '../services/youpi.service.js';
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
 import { getEffectivePermissions, getPresetPermissions, checkIsSuperAdmin, hasPermission } from '../utils/rbac.helper.js';
@@ -628,7 +628,7 @@ export async function adminUnassignWorkerHandler(request: FastifyRequest, reply:
       oldWorkerUserId = current.assignedWorker?.userId;
       // Back to the queue: CONFIRMED is not reachable from an assigned booking
       await transitionBookingStatus(tx as any, bookingId, BookingStatus.ASSIGNING_WORKER, request.user!.userId, reason || 'Admin Unassigned Worker');
-      const b = await tx.booking.update({ where: { id: bookingId }, data: { workerId: null, ...CLEARED_JOB_CODES } });
+      const b = await tx.booking.update({ where: { id: bookingId }, data: { workerId: null, ...CLEARED_JOB_CODES }, include: { customer: true } });
 
       await tx.auditLog.create({
         data: {
@@ -659,6 +659,9 @@ export async function adminUnassignWorkerHandler(request: FastifyRequest, reply:
       error: { code: 'INVALID_STATE_TRANSITION', message: 'Only a booking with a professional who has not started work can be unassigned.', requestId: request.id }
     });
   }
+  // Otherwise the job stays hidden from every professional's list as already claimed
+  claimedJobIds.delete(bookingId);
+  void notifyBookingStatus(prisma, updated, bookingId, BookingStatus.ASSIGNING_WORKER);
   if (oldWorkerUserId) {
     void sendFcmNotificationToWorker(oldWorkerUserId, { title: 'Job removed', body: 'A job is no longer assigned to you.', data: { type: 'JOB_REMOVED', bookingId } });
   }
