@@ -10,7 +10,12 @@ const minimumAge = () => Number(process.env.MINIMUM_AGE) || 18;
 export function maskUrlForLog(url: string): string {
   const at = url.indexOf('?');
   if (at < 0) return url;
-  return url.slice(0, at) + url.slice(at).replace(/\d{8,}/g, (digits) => maskPhone(digits));
+  const query = url
+    .slice(at)
+    // Search text can be a phone number typed any way (spaces, +91, dashes) or a name: drop all of it
+    .replace(/([?&](?:search|q|query|phone|mobile)=)[^&]*/gi, '$1[masked]')
+    .replace(/\d{8,}/g, (digits) => maskPhone(digits));
+  return url.slice(0, at) + query;
 }
 
 /** True when the date of birth is a real date of someone at least MINIMUM_AGE (default 18) years old. */

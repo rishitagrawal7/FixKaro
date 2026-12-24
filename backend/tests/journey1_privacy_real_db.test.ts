@@ -40,7 +40,9 @@ describe('journey 1 privacy', () => {
   });
 
   it('masks a phone number searched in a URL, and leaves ids alone', () => {
-    expect(maskUrlForLog('/api/v1/admin/customers-360?search=9876543210&page=1')).toBe('/api/v1/admin/customers-360?search=********10&page=1');
+    expect(maskUrlForLog('/api/v1/admin/customers-360?search=9876543210&page=1')).toBe('/api/v1/admin/customers-360?search=[masked]&page=1');
+    expect(maskUrlForLog('/x?q=%2B91%2098765%2043210')).toBe('/x?q=[masked]');
+    expect(maskUrlForLog('/x?ref=9876543210')).toBe('/x?ref=********10');
     expect(maskUrlForLog('/api/v1/bookings/12345678-0000-4000-a000-000000000000')).toBe('/api/v1/bookings/12345678-0000-4000-a000-000000000000');
   });
 
