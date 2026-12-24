@@ -18,10 +18,12 @@ export function busyForBooking(
 ): Prisma.BookingWhereInput {
   const { scheduledStartTime: start, scheduledEndTime: end } = booking;
   if (!start || !end) return {};
-  const overlap = {
-    scheduledStartTime: { lt: new Date(end.getTime() + bufferMs) },
-    scheduledEndTime: { gt: new Date(start.getTime() - bufferMs) }
-  };
+  const from = new Date(start.getTime() - bufferMs);
+  const to = new Date(end.getTime() + bufferMs);
+  // With travel time, a gap of exactly the buffer clashes (as accept treats it); without, back to back is free
+  const overlap = bufferMs > 0
+    ? { scheduledStartTime: { lte: to }, scheduledEndTime: { gte: from } }
+    : { scheduledStartTime: { lt: to }, scheduledEndTime: { gt: from } };
   if (start.getTime() > Date.now() + 3 * HOUR_MS) return overlap;
   return {
     OR: [

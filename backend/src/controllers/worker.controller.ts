@@ -1238,10 +1238,23 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
     select: { id: true, workerId: true }
   });
 
+  // booking.workerId is authoritative (a reassigned job has no accept or assign log)
+  const holdsActiveJob = activeBookings.some((b: any) => b.workerId === workerProfile.id);
+  if (holdsActiveJob) {
+    return reply.status(409).send({
+      success: false,
+      error: {
+        code: 'WORKER_ALREADY_BUSY',
+        message: 'Worker already has an active ongoing job. Complete your current job before accepting a new one.',
+        requestId: request.id
+      }
+    });
+  }
+
   if (activeBookings.length > 0 && typeof (prisma.auditLog as any)?.findMany === 'function') {
     // Skip jobs since moved to another worker: their old assignment logs must not block this one
     const activeBookingIds = activeBookings
-      .filter((b: any) => !b.workerId || b.workerId === workerProfile.id)
+      .filter((b: any) => !b.workerId)
       .map((b: any) => b.id);
     const existingActiveLogs = await prisma.auditLog.findMany({
       where: {

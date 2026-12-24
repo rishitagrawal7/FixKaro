@@ -126,5 +126,11 @@ describe('fix v3', () => {
     expect(first.statusCode, first.body).toBe(200);
     const second = await accept(await makeBooking({ scheduledStartTime: new Date(today.getTime() + 30 * MINUTE) }));
     expect(second.statusCode, second.body).toBe(409);
+
+    // A reassigned job still running past its slot has only workerId to show for it
+    await prisma.booking.deleteMany({ where: { workerId: worker.id } });
+    await makeBooking({ scheduledStartTime: new Date(Date.now() - 240 * MINUTE), status: 'WORK_IN_PROGRESS', workerId: worker.id });
+    const whileOverrunning = await accept(await makeBooking({ scheduledStartTime: new Date(Date.now() + 90 * MINUTE) }));
+    expect(whileOverrunning.statusCode, whileOverrunning.body).toBe(409);
   });
 });
