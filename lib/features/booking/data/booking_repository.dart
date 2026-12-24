@@ -878,41 +878,27 @@ class BookingRepository {
     return getAddresses();
   }
 
+  /// Throws when the server did not save it: an address kept only on the phone cannot be booked (A-03).
   Future<UserAddress?> createAddressOnBackend(UserAddress address) async {
-    try {
-      final res = await ApiClient().post(
-        ApiConfig.customerAddresses,
-        body: address.toJson(),
-      );
-      // res is already the created address data map (unwrapped by ApiClient)
-      if (res is Map<String, dynamic>) {
-        final created = UserAddress.fromJson(res);
-        addAddress(created);
-        return created;
-      }
-    } catch (e) {
-      debugPrint('BookingRepository: createAddressOnBackend failed: $e');
-    }
-    addAddress(address);
-    return address;
+    final res = await ApiClient().post(
+      ApiConfig.customerAddresses,
+      body: address.toJson(),
+    );
+    // res is already the created address data map (unwrapped by ApiClient)
+    final created = UserAddress.fromJson(res as Map<String, dynamic>);
+    addAddress(created);
+    return created;
   }
 
+  /// Throws when the server did not save it, and leaves the phone's copy as it was (A-03).
   Future<UserAddress?> updateAddressOnBackend(UserAddress address) async {
-    try {
-      final res = await ApiClient().patch(
-        ApiConfig.customerAddressById(address.id),
-        body: address.toJson(),
-      );
-      if (res is Map<String, dynamic>) {
-        final updated = UserAddress.fromJson(res);
-        updateAddress(updated);
-        return updated;
-      }
-    } catch (e) {
-      debugPrint('BookingRepository: updateAddressOnBackend failed: $e');
-    }
-    updateAddress(address);
-    return address;
+    final res = await ApiClient().patch(
+      ApiConfig.customerAddressById(address.id),
+      body: address.toJson(),
+    );
+    final updated = UserAddress.fromJson(res as Map<String, dynamic>);
+    updateAddress(updated);
+    return updated;
   }
 
   Future<bool> deleteAddressOnBackend(String addressId) async {

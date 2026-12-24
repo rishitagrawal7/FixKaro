@@ -137,6 +137,8 @@ class WorkerRepository {
     if (error != null) return false;
 
     final formatted = WorkerValidators.formatMobile(phone);
+    lastLoginErrorCode = null;
+    lastLoginError = null;
 
     try {
       await _api.requestOtp(formatted);
@@ -144,6 +146,8 @@ class WorkerRepository {
       return true;
     } on ApiException catch (e) {
       debugPrint('WorkerRepository: requestOtp failed: $e');
+      lastLoginErrorCode = e.code;
+      lastLoginError = e;
       return false;
     }
   }
@@ -1059,6 +1063,20 @@ class WorkerRepository {
       return true;
     } finally {
       _inFlightActions.remove(lockKey);
+    }
+  }
+
+  /// Tells the server the work is finished, so the customer's app can offer "confirm" (B-04). The server
+  /// cannot take it back and the customer's confirm completes the job, so call it only on an explicit tap.
+  /// False when it did not go through; the job still completes with the customer's PIN.
+  Future<bool> markReadyForCompletion(String taskId) async {
+    if (!isLoggedInNotifier.value) return false;
+    try {
+      await _api.updateJobProgress(taskId, 'READY_FOR_COMPLETION');
+      return true;
+    } catch (e) {
+      debugPrint('WorkerRepository: markReadyForCompletion failed: $e');
+      return false;
     }
   }
 

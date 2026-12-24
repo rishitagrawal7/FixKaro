@@ -44,6 +44,7 @@ const _known = {
   'TOO_MANY_REQUESTS': 'err_too_many_tries',
   'RATE_LIMIT_EXCEEDED': 'err_too_many_tries',
   'OTP_SEND_FAILED': 'err_otp_not_sent',
+  'DAILY_OTP_LIMIT': 'err_daily_otp_limit',
   'ACTIVE_BOOKINGS_EXIST': 'err_active_bookings',
   'OPEN_COMPLAINT': 'err_open_complaint',
   'REFUND_PENDING': 'err_refund_pending',

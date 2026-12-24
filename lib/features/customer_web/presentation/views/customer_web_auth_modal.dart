@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/auth_repository.dart';
+import '../../../../core/network/user_message.dart';
 import '../../../auth/qr/web_qr_login_panel.dart';
 import '../../../../core/theme/fixkaro_theme.dart';
 import '../widgets/customer_web_responsive_container.dart';
@@ -87,12 +88,9 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
       });
     } catch (e) {
       if (!mounted) return;
-      final msg = e.toString().toLowerCase();
       setState(() {
         _isLoading = false;
-        _errorMessage = msg.contains('rate') || msg.contains('many')
-            ? tr('web.auth.too_many_attempts_please_wait')
-            : tr('web.auth.unable_to_send_otp_please');
+        _errorMessage = userMessage(e, fallbackKey: 'web.auth.unable_to_send_otp_please');
       });
     }
   }
@@ -118,12 +116,9 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      final msg = e.toString().toLowerCase();
       setState(() {
         _isLoading = false;
-        _errorMessage = msg.contains('timeout') || msg.contains('socket') || msg.contains('connection')
-            ? tr('web.auth.network_timeout_during_verification_please')
-            : tr('web.auth.invalid_or_expired_otp_code');
+        _errorMessage = userMessage(e, fallbackKey: 'web.auth.invalid_or_expired_otp_code');
       });
     }
   }

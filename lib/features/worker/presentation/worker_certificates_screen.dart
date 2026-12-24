@@ -35,6 +35,8 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
     if (mounted) setState(() => _isLoading = false);
   }
 
+  static String _day(DateTime date) => date.toIso8601String().split('T').first;
+
   void _showAddCertificateSheet() {
     final titleController = TextEditingController();
     final authorityController = TextEditingController();
@@ -49,6 +51,7 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
       builder: (ctx) {
         var saving = false;
         String? error;
+        DateTime? issueDate;
         return StatefulBuilder(builder: (ctx, setSheetState) => Padding(
         padding: EdgeInsets.only(
           left: 20,
@@ -89,6 +92,25 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
                 hintText: tr('worker.certificates.e_g_nsdc_2024'),
               ),
             ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const Key('worker_certificate_issue_date'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              icon: const Icon(Icons.event_rounded, size: 18),
+              label: Text(issueDate == null
+                  ? tr('worker.certificates.issue_date')
+                  : '${tr('worker.certificates.issue_date')}: ${_day(issueDate!)}'),
+              onPressed: () async {
+                final now = DateTime.now();
+                final picked = await showDatePicker(
+                  context: ctx,
+                  initialDate: issueDate ?? now,
+                  firstDate: DateTime(1970),
+                  lastDate: now,
+                );
+                if (picked != null && ctx.mounted) setSheetState(() => issueDate = picked);
+              },
+            ),
             if (error != null) ...[
               const SizedBox(height: 12),
               Text(error!, key: const Key('worker_certificate_error'),
@@ -106,6 +128,10 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
                           setSheetState(() => error = tr('form.fill_certificate_title'));
                           return;
                         }
+                        if (authorityController.text.trim().isEmpty || issueDate == null) {
+                          setSheetState(() => error = tr('form.fill_certificate_issuer'));
+                          return;
+                        }
                         setSheetState(() {
                           saving = true;
                           error = null;
@@ -114,9 +140,11 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
                         Map<String, dynamic>? saved;
                         try {
                           saved = await _repository.createCertificate({
-                            'title': titleController.text.trim(),
+                            // The server has no `title`: the name typed above is its certificateType (B-07)
+                            'certificateType': titleController.text.trim(),
                             'issuingAuthority': authorityController.text.trim(),
                             'certificateNumber': certNumController.text.trim(),
+                            'issueDate': _day(issueDate!),
                           });
                         } catch (_) {
                           saved = null;
@@ -191,11 +219,11 @@ class _WorkerCertificatesScreenState extends State<WorkerCertificatesScreen> {
                       margin: const EdgeInsets.only(bottom: 12),
                       child: ListTile(
                         leading: const Icon(Icons.verified_rounded, color: FixKaroTheme.softFawn),
-                        title: Text(c['title'] ?? 'Trade Certificate'),
+                        title: Text(c['certificateType']?.toString() ?? 'Trade Certificate'),
                         subtitle: Text(tr('worker.common.pair_dot', {'a': c['issuingAuthority'] ?? '', 'b': c['certificateNumber'] ?? ''})),
                         trailing: Chip(
                           label: Text(
-                            c['verificationStatus'] ?? 'PENDING',
+                            c['status']?.toString() ?? 'PENDING',
                             style: const TextStyle(fontSize: 10),
                           ),
                         ),

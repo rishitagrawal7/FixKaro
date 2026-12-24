@@ -106,16 +106,12 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.auth.invalid_or_expired_otp_code':
         'Invalid or expired OTP code. Please check and retry.',
     'web.auth.mobile_phone_number': 'Mobile Phone Number',
-    'web.auth.network_timeout_during_verification_please':
-        'Network timeout during verification. Please retry.',
     'web.auth.please_enter_a_valid_6': 'Please enter a valid 6-digit OTP code.',
     'web.auth.please_enter_your_mobile_number':
         'Please enter your mobile number.',
     'web.auth.resend_otp': 'Resend OTP',
     'web.auth.secure_otp_authentication': 'Secure OTP authentication',
     'web.auth.send_otp': 'Send OTP',
-    'web.auth.too_many_attempts_please_wait':
-        'Too many attempts. Please wait a minute and retry.',
     'web.auth.unable_to_send_otp_please':
         'Unable to send OTP. Please check your connection and retry.',
     'web.auth.verify_log_in': 'Verify & Log In',
@@ -1050,15 +1046,11 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.auth.invalid_or_expired_otp_code':
         'OTP गलत है या पुराना हो गया है। कृपया जांचकर दोबारा कोशिश करें।',
     'web.auth.mobile_phone_number': 'मोबाइल नंबर',
-    'web.auth.network_timeout_during_verification_please':
-        'वेरिफिकेशन के दौरान नेटवर्क टाइमआउट हुआ। कृपया दोबारा कोशिश करें।',
     'web.auth.please_enter_a_valid_6': 'कृपया 6 अंकों का सही OTP डालें।',
     'web.auth.please_enter_your_mobile_number': 'कृपया अपना मोबाइल नंबर डालें।',
     'web.auth.resend_otp': 'OTP दोबारा भेजें',
     'web.auth.secure_otp_authentication': 'सुरक्षित OTP से पहचान',
     'web.auth.send_otp': 'OTP भेजें',
-    'web.auth.too_many_attempts_please_wait':
-        'इस ऑर्डर पर बहुत ज़्यादा कोशिशें हुईं। कृपया एक मिनट रुककर दोबारा कोशिश करें।',
     'web.auth.unable_to_send_otp_please':
         'OTP नहीं भेजा जा सका। कृपया इंटरनेट जांचें और दोबारा कोशिश करें।',
     'web.auth.verify_log_in': 'वेरिफाई करें और लॉग इन करें',

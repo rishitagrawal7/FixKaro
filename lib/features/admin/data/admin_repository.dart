@@ -8551,9 +8551,7 @@ class AdminRepository {
   Future<List<Map<String, dynamic>>> fetchAdminFeatureFlags() async {
     try {
       final res = await ApiClient().get('${ApiConfig.baseUrl}/api/v1/admin/feature-flags');
-      if (res is Map<String, dynamic> && apiData(res) is List) {
-        return (apiData(res) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      }
+      return _unwrapList(res);
     } catch (e) {
       debugPrint('AdminRepository: fetchAdminFeatureFlags failed: $e');
     }

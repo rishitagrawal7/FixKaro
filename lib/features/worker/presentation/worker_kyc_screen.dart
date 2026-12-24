@@ -387,7 +387,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                               decoration: InputDecoration(labelText: tr('worker.kyc.document_type')),
                               items: [
                                 DropdownMenuItem(value: 'AADHAAR', child: Text(tr('worker.kyc.aadhaar_card'))),
-                                DropdownMenuItem(value: 'PAN_CARD', child: Text(tr('worker.kyc.pan_card'))),
+                                DropdownMenuItem(value: 'PAN', child: Text(tr('worker.kyc.pan_card'))),
                                 DropdownMenuItem(value: 'DRIVING_LICENSE', child: Text(tr('worker.kyc.driving_license'))),
                                 DropdownMenuItem(value: 'VOTER_ID', child: Text(tr('worker.kyc.voter_id'))),
                               ],
@@ -401,7 +401,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                                 labelText: tr('worker.kyc.document_number'),
                                 hintText: _selectedDocType == 'AADHAAR'
                                     ? '12-digit Aadhaar Number'
-                                    : _selectedDocType == 'PAN_CARD'
+                                    : _selectedDocType == 'PAN'
                                         ? '10-character PAN (e.g. ABCDE1234F)'
                                         : tr('worker.kyc.valid_document_registration_number'),
                               ),
@@ -410,7 +410,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                                 if (_selectedDocType == 'AADHAAR' && val.replaceAll(RegExp(r'\D'), '').length != 12) {
                                   return tr('worker.kyc.aadhaar_must_be_12');
                                 }
-                                if (_selectedDocType == 'PAN_CARD' && val.trim().length != 10) {
+                                if (_selectedDocType == 'PAN' && val.trim().length != 10) {
                                   return tr('worker.kyc.pan_card_must_be');
                                 }
                                 return null;

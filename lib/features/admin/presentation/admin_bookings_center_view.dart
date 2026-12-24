@@ -49,7 +49,8 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     'Actions',
   };
 
-  final List<String> _statuses = ['ALL', 'CREATED', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
+  // BookingStatus values: anything else makes the server's filter fail
+  final List<String> _statuses = ['ALL', 'CREATED', 'CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 
   @override
   void initState() {

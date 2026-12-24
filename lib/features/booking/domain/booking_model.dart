@@ -123,7 +123,8 @@ extension BookingStatusX on BookingStatus {
       }
     }
     if (clean == 'confirmed') return BookingStatus.confirmed;
-    if (clean == 'completed') return BookingStatus.serviceCompleted;
+    // Only a finished job can be disputed (server: COMPLETED -> DISPUTED), so it is not upcoming (B-15)
+    if (clean == 'completed' || clean == 'disputed') return BookingStatus.serviceCompleted;
     if (clean == 'cancelled') return BookingStatus.cancelled;
     if (clean == 'in-progress' || clean == 'in progress' || clean == 'work_in_progress' || clean == 'workinprogress') {
       return BookingStatus.serviceStarted;

@@ -487,7 +487,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                   items: const [
                     DropdownMenuItem(value: null, child: Text('All Statuses')),
                     DropdownMenuItem(value: 'CAPTURED', child: Text('Captured')),
-                    DropdownMenuItem(value: 'PENDING', child: Text('Pending')),
+                    // PaymentStatus has no PENDING: an unpaid payment is CREATED
+                    DropdownMenuItem(value: 'CREATED', child: Text('Pending')),
                     DropdownMenuItem(value: 'FAILED', child: Text('Failed')),
                   ],
                   onChanged: (v) {

@@ -13,13 +13,15 @@ import 'worker_registration_screen.dart';
 import '../../../core/services/localization_service.dart';
 
 /// Why a worker's OTP sign-in failed, in their language (TG-29): not every failure is a wrong code.
-String otpFailureMessage(String? code, int? statusCode) {
+String otpFailureMessage(String? code, int? statusCode, {String fallback = 'worker.otp.invalid_otp_please_try'}) {
   if (code == 'PHONE_REGISTERED_AS_CUSTOMER') return tr('worker.otp.registered_as_customer');
+  // Today's cap: waiting a few minutes does not help, so say "tomorrow"
+  if (code == 'DAILY_OTP_LIMIT') return tr('worker.otp.daily_limit');
   if (statusCode == 429 || const {'TOO_MANY_REQUESTS', 'RATE_LIMIT_EXCEEDED', 'MAX_ATTEMPTS_EXCEEDED'}.contains(code)) {
     return tr('worker.otp.too_many_tries');
   }
   if (statusCode == 0 || statusCode == 408) return tr('worker.otp.no_internet');
-  return tr('worker.otp.invalid_otp_please_try');
+  return tr(fallback);
 }
 
 class WorkerOtpScreen extends StatefulWidget {
@@ -126,7 +128,8 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
       _errorMessage = null;
     });
 
-    final sent = await (widget.repository ?? WorkerRepository.instance).resendOtp(widget.phone);
+    final repo = widget.repository ?? WorkerRepository.instance;
+    final sent = await repo.resendOtp(widget.phone);
 
     if (!mounted) return;
 
@@ -136,7 +139,9 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         key: Key(sent ? 'otp_resent' : 'otp_resend_failed'),
-        content: Text(tr(sent ? 'worker.otp.otp_sent_again_to' : 'worker.otp.resend_failed')),
+        content: Text(sent
+            ? tr('worker.otp.otp_sent_again_to')
+            : otpFailureMessage(repo.lastLoginErrorCode, repo.lastLoginError?.statusCode, fallback: 'worker.otp.resend_failed')),
         duration: const Duration(seconds: 3),
       ),
     );
