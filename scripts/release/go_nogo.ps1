@@ -8,6 +8,8 @@
     1. release preflight (scripts/release/preflight_release.ps1): local release files, server env file, public flags;
     2. scripts/staging/smoke.ps1: TLS and http->https redirect, /health, /ready, security headers, CORS, public config
        and flags, protected routes refuse an unauthenticated caller, web app shell and MIME/cache headers;
+    2b. launch_gates.ps1: the launch gates a URL or this checkout can answer; the rest are listed as MANUAL
+       (docs/pilot-ops/LAUNCH_GATES.md). Add -AskAdminToken, or the two admin gates are NOT CHECKED and there is no GO;
     3. the server backup-restore date you pass with -ServerRestoreTested.
   It does not log in, create a customer, book, or touch the SMS stand-in. A GO in this mode lists what it did NOT verify.
 
@@ -25,7 +27,7 @@
 .EXAMPLE
   # live server, read-only (the normal pre-launch check)
   powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://api.example.in `
-    -WebUrl https://app.example.in -AdminUrl https://admin.example.in -ServerEnvChecked -ServerRestoreTested 2026-12-20
+    -WebUrl https://app.example.in -AdminUrl https://admin.example.in -ServerEnvChecked -ServerRestoreTested 2026-12-20 -AskAdminToken
 
   # staging, with the booking run
   powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.example.in `
@@ -50,10 +52,21 @@ param(
   [ValidateSet('pilot', 'staging')][string]$ExpectMode = 'pilot',
   # Only if the admin web is deliberately not deployed: otherwise -AdminUrl is required
   [switch]$NoAdminSite,
+  # Admin authenticator and STAFF/OPS gates: prompts (hidden) for an admin web access token; used for GET requests only
+  [switch]$AskAdminToken,
+  # Only after the Truecaller button was tested on a real phone
+  [switch]$TruecallerPhoneTested,
   [int]$CheckTimeoutSeconds = 900
 )
 
 $ErrorActionPreference = 'Stop'
+# Held here and handed to the launch-gate check only: no other child process sees it
+$adminToken = $env:FIXKARO_ADMIN_TOKEN
+Remove-Item Env:FIXKARO_ADMIN_TOKEN -ErrorAction SilentlyContinue
+if ($AskAdminToken) {
+  . (Join-Path $PSScriptRoot '..\ops\ops_common.ps1')
+  $adminToken = Get-AdminToken ''
+}
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $results = [ordered]@{}
 $reasons = [System.Collections.Generic.List[string]]::new()
@@ -109,7 +122,7 @@ if ($ServerEnvChecked) {
   $preflight += '-ServerEnvChecked', '-ExpectMode', $ExpectMode
   if ($ServerSshKey) { $preflight += '-ServerSshKey', $ServerSshKey }
 }
-[void](Invoke-Check 'release preflight' (Join-Path $PSScriptRoot 'preflight_release.ps1') $preflight)
+$preflightStatus = Invoke-Check 'release preflight' (Join-Path $PSScriptRoot 'preflight_release.ps1') $preflight
 
 # ---- 2. Read-only check of the deployed site -----------------------------------------------------------------------
 if (-not $ApiBaseUrl) {
@@ -166,6 +179,20 @@ if (-not $AllowWrites) {
   }
 }
 
+# ---- 3b. Launch gates (read-only: GET and OPTIONS) ------------------------------------------------------------------
+$gates = @('-ExpectMode', $ExpectMode)
+if ($ApiBaseUrl) { $gates += '-ApiBaseUrl', $ApiBaseUrl }
+if ($AdminUrl) { $gates += '-AdminUrl', $AdminUrl }
+if ($NoAdminSite) { $gates += '-NoAdminSite' }
+if ($TruecallerPhoneTested) { $gates += '-TruecallerPhoneTested' }
+if ($ServerEnvChecked -and $preflightStatus -eq 'PASS') { $gates += '-ServerEnvPassed' }
+# A local run cannot check everything and is never a GO anyway: only a real failure counts there
+$gateCodes = if ($kind -eq 'local') { @(0, 2) } else { @(0) }
+try {
+  if ($adminToken) { $env:FIXKARO_ADMIN_TOKEN = $adminToken }
+  [void](Invoke-Check 'launch gates' (Join-Path $PSScriptRoot 'launch_gates.ps1') $gates $gateCodes)
+} finally { Remove-Item Env:FIXKARO_ADMIN_TOKEN -ErrorAction SilentlyContinue }
+
 # ---- 4. Local database backup (optional) and the server restore date ------------------------------------------------
 if ($IncludeLocalBackup) {
   [void](Invoke-Check 'backup and restore (local database)' (Join-Path $repo 'backend\scripts\backup_now.ps1') @())
@@ -205,6 +232,7 @@ if (-not $AllowWrites -and $kind -ne 'local') {
   foreach ($n in @(
       'Logging in: OTP delivery by the live SMS provider, Truecaller one-tap, step-up checks.',
       'Creating, assigning, completing and cancelling a booking, and worker job flows.',
+      'The launch gates marked MANUAL above (docs/pilot-ops/LAUNCH_GATES.md).',
       'Payments: a live Razorpay payment and refund, cash collection and payout figures.',
       'Push notifications, GPS, camera and QR sign-in on real phones (Jio, Airtel, Vi).',
       'That the database schema is current: /ready only runs SELECT 1 (run ./migrate.sh --dry-run on the server).',
