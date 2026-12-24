@@ -1,0 +1,116 @@
+import crypto from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { PrismaClient } from '@prisma/client';
+import { FastifyInstance } from 'fastify';
+import { buildApp } from '../src/app.js';
+import { getEnv } from '../src/config/env.js';
+import { signJwt } from '../src/utils/crypto.js';
+import { assertAllowedTestDatabase } from '../src/utils/test-db-guard.js';
+import * as workerController from '../src/controllers/worker.controller.js';
+import { reassignBookingToNextCandidate } from '../src/services/worker-dispatch.service.js';
+import { cleanupCreatedPhones, uniquePhone } from './helpers/unique-values.js';
+
+/** V2 (C-T01..C-T04): unassign works; a founder reassign is checked, announced and not undone. */
+describe('fix v2', () => {
+  assertAllowedTestDatabase(process.env.DATABASE_URL ?? '');
+  const prisma = new PrismaClient();
+  const tag = String(Date.now()).slice(-7);
+  const userIds: string[] = [];
+  let app: FastifyInstance;
+  let customerId = '';
+  let addressId = '';
+  let founder = '';
+  let seq = 0;
+
+  const call = (url: string, payload: object) =>
+    app.inject({ method: 'POST', url, payload, headers: { authorization: `Bearer ${founder}`, 'x-forwarded-for': `10.${crypto.randomInt(255)}.${crypto.randomInt(255)}.11` } });
+  const makeUser = async (role: any) => {
+    const user = await prisma.user.create({ data: { phone: uniquePhone(), role, isActive: true } });
+    userIds.push(user.id);
+    return user.id;
+  };
+  const makeWorker = async () => {
+    const userId = await makeUser('WORKER');
+    const profile = await prisma.workerProfile.create({ data: { userId, fullName: 'V2 Worker', verificationStatus: 'VERIFIED', accountStatus: 'ACTIVE' } as any });
+    return { id: profile.id, userId };
+  };
+  // Each booking has its own day, so one test's jobs never collide with another's
+  const makeBooking = async (status: any, workerId: string | null, day = ++seq) => {
+    const start = new Date(Date.now() + day * 86400_000);
+    const booking = await prisma.booking.create({
+      data: { bookingReference: `V2-${tag}-${++seq}`, customerId, addressId, workerId, status, scheduledStartTime: start,
+        scheduledEndTime: new Date(start.getTime() + 3600_000), subtotalPaise: 50000n, totalPaise: 50000n },
+    });
+    return booking.id;
+  };
+  const read = (id: string) => prisma.booking.findUniqueOrThrow({ where: { id } });
+  const reassign = (id: string, workerId: string) => call(`/api/v1/admin/bookings-center/${id}/reassign`, { workerId, reason: 'v2 test' });
+
+  beforeAll(async () => {
+    app = buildApp(prisma);
+    await app.ready();
+    const adminId = await makeUser('ADMIN');
+    const role = await prisma.role.upsert({ where: { name: 'SUPER_ADMIN' }, update: {}, create: { name: 'SUPER_ADMIN', description: 'founder' } });
+    const profile = await prisma.adminUser.create({ data: { userId: adminId, fullName: 'V2 Founder', department: 'V2' } });
+    await prisma.adminUserRole.create({ data: { adminUserId: profile.id, roleId: role.id } });
+    founder = signJwt({ userId: adminId, role: 'SUPER_ADMIN', isSuperAdmin: true } as any, getEnv().JWT_SECRET, 3600);
+    const userId = await makeUser('CUSTOMER');
+    customerId = (await prisma.customerProfile.create({ data: { userId, fullName: 'V2 Customer', referralCode: `V2${tag}` } })).id;
+    addressId = (await prisma.address.create({ data: { customerId, houseFlat: '1', streetArea: 'V2 Road', city: 'Gwalior', pincode: '474001' } })).id;
+  });
+
+  afterAll(async () => {
+    await cleanupCreatedPhones(prisma);
+    await app.close();
+    await prisma.$disconnect();
+  });
+
+  it.each(['ASSIGNED', 'WORKER_EN_ROUTE'])('unassigns a %s booking and tells the professional', async (status) => {
+    const worker = await makeWorker();
+    const id = await makeBooking(status, worker.id);
+    const push = vi.spyOn(workerController, 'sendFcmNotificationToWorker').mockResolvedValue(undefined as any);
+    const res = await call(`/api/v1/admin/bookings/${id}/unassign`, { reason: 'v2 test' });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await read(id)).toMatchObject({ status: 'ASSIGNING_WORKER', workerId: null });
+    expect(push.mock.calls.map((c) => c[0])).toEqual([worker.userId]);
+    push.mockRestore();
+  });
+
+  it('does not unassign once work has started', async () => {
+    const worker = await makeWorker();
+    const id = await makeBooking('WORK_IN_PROGRESS', worker.id);
+    expect((await call(`/api/v1/admin/bookings/${id}/unassign`, {})).statusCode).toBe(409);
+    expect((await read(id)).workerId).toBe(worker.id);
+  });
+
+  it('reassign notifies both professionals and the offer timer does not undo it', async () => {
+    const [first, second] = [await makeWorker(), await makeWorker()];
+    const id = await makeBooking('ASSIGNED', first.id);
+    // The first professional only had an offer, which the timer would otherwise move on
+    await prisma.auditLog.create({ data: { action: 'WORKER_DISPATCH_ASSIGNED', entityType: 'Booking', entityId: id, newState: {} } });
+    const push = vi.spyOn(workerController, 'sendFcmNotificationToWorker').mockResolvedValue(undefined as any);
+    const res = await reassign(id, second.id);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(push.mock.calls.map((c) => c[0]).sort()).toEqual([first.userId, second.userId].sort());
+    push.mockRestore();
+    await reassignBookingToNextCandidate(prisma, id, 'ASSIGNMENT_TIMEOUT');
+    expect(await read(id)).toMatchObject({ status: 'ASSIGNED', workerId: second.id });
+  });
+
+  it.each(['WORK_IN_PROGRESS', 'PENDING_PAYMENT', 'CREATED'])('refuses to reassign a %s booking', async (status) => {
+    const [first, second] = [await makeWorker(), await makeWorker()];
+    const id = await makeBooking(status, first.id);
+    expect((await reassign(id, second.id)).statusCode).toBe(400);
+    expect((await read(id)).workerId).toBe(first.id);
+  });
+
+  it('refuses a professional who is busy at that time', async () => {
+    const [first, second] = [await makeWorker(), await makeWorker()];
+    await prisma.workerProfile.update({ where: { id: second.id }, data: { maxConcurrentJobs: 1 } });
+    const id = await makeBooking('ASSIGNED', first.id, 40);
+    await makeBooking('ASSIGNED', second.id, 40);
+    const res = await reassign(id, second.id);
+    expect(res.statusCode, res.body).toBe(409);
+    expect((await read(id)).workerId).toBe(first.id);
+  });
+});

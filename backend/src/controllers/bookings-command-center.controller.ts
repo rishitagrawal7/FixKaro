@@ -1,3 +1,5 @@
+import { notifyBookingStatus } from '../services/booking-state.service.js';
+import { sendFcmNotificationToWorker } from './worker.controller.js';
 import { bookingUsedUpi } from '../services/youpi.service.js';
 import { createWithUniqueReference } from '../services/booking-reference.service.js';
 import { refundView } from './pilot-ops.controller.js';
@@ -407,8 +409,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           action: 'BOOKING_CREATED_ON_BEHALF',
           entityType: 'Booking',
           entityId: booking.id,
-          reason,
-          newState: { bookingReference: booking.bookingReference, totalPaise: Number(totalPaise) },
+          newState: { reason, bookingReference: booking.bookingReference, totalPaise: Number(totalPaise) },
         },
       }).catch(() => {});
 
@@ -611,6 +612,15 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           error: { code: 'TERMINAL_STATE', message: 'Cannot assign worker to terminal booking' },
         });
       }
+      // Not once work has started, and not before the booking is confirmed
+      // A booking the founder made on a customer's behalf stays CREATED until someone is assigned to it
+      const madeByFounder = booking.status === 'CREATED' && (!isStored || Boolean(await (prisma as any).auditLog?.findFirst?.({ where: { entityId: booking.id, action: 'BOOKING_CREATED_ON_BEHALF' } })));
+      if (!madeByFounder && !['CONFIRMED', 'ASSIGNING_WORKER', 'ASSIGNED', 'WORKER_EN_ROUTE'].includes(booking.status)) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'BOOKING_NOT_ASSIGNABLE', message: 'Booking is not in an assignable state.' },
+        });
+      }
 
       // Enforce worker eligibility: active, KYC approved, not suspended/banned, serves area/service
       const worker = await prisma.workerProfile.findUnique({
@@ -648,27 +658,62 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       }
 
       const oldWorkerId = booking.workerId;
-      const updated = await prisma.booking.update({
-        where: { id },
+      const audit = {
         data: {
-          status: 'ASSIGNED',
-          workerId,
-          ...CLEARED_JOB_CODES,
+          actorId: (req as any).user?.userId,
+          action: 'BOOKING_WORKER_REASSIGNED',
+          entityType: 'Booking',
+          entityId: id,
+          oldState: { status: booking.status, workerId: oldWorkerId },
+          newState: { reason, workerId, status: 'ASSIGNED' },
         },
-      });
-
-      // Log notification delivery for customer & worker
-      try {
-        await (prisma as any).notificationDeliveryAttempt?.create?.({
-          data: {
-            channel: 'PUSH',
-            recipient: booking.customerId || 'customer',
-            templateKey: 'BOOKING_WORKER_REASSIGNED',
-            status: 'DELIVERED',
-            payload: { bookingId: id, workerId, reason },
-          },
+      };
+      let updated: any;
+      if (!isStored) {
+        updated = await prisma.booking.update({ where: { id }, data: { status: 'ASSIGNED', workerId, ...CLEARED_JOB_CODES } });
+      } else {
+        // Same checks as POST /admin/bookings/:id/assign, under the same locks
+        const outcome = await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM worker_profiles WHERE id = ${workerId}::uuid FOR UPDATE`;
+          await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
+          const current = await tx.booking.findUnique({ where: { id: booking.id } });
+          if (!current || current.status !== booking.status || current.workerId !== oldWorkerId) {
+            return { error: { status: 409, code: 'BOOKING_CHANGED', message: 'Booking changed while assignment was being processed.' } };
+          }
+          const target = await tx.workerProfile.findUnique({ where: { id: workerId } });
+          if (!target || target.verificationStatus !== 'VERIFIED' || target.accountStatus !== 'ACTIVE') {
+            return { error: { status: 400, code: 'WORKER_NOT_ELIGIBLE', message: 'Selected worker is no longer eligible for assignment.' } };
+          }
+          const overlapping = await tx.booking.count({
+            where: {
+              workerId, id: { not: current.id }, status: { in: ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS'] },
+              scheduledStartTime: { lt: current.scheduledEndTime }, scheduledEndTime: { gt: current.scheduledStartTime },
+            },
+          });
+          if (overlapping >= target.maxConcurrentJobs) {
+            return { error: { status: 409, code: 'ASSIGNMENT_CONFLICT', message: 'Technician has no capacity for this time slot.' } };
+          }
+          const saved = await tx.booking.update({
+            where: { id: current.id },
+            data: { status: 'ASSIGNED', workerId, ...(oldWorkerId === workerId ? {} : CLEARED_JOB_CODES) },
+          });
+          await tx.auditLog.create({ ...audit, data: { ...audit.data, entityId: current.id } });
+          return { saved };
         });
-      } catch {}
+        if (outcome.error) {
+          return reply.status(outcome.error.status).send({ success: false, error: { code: outcome.error.code, message: outcome.error.message } });
+        }
+        updated = outcome.saved;
+        const data = { type: 'JOB_ASSIGNED', bookingId: updated.id };
+        void sendFcmNotificationToWorker(worker.userId, { title: 'New job assigned', body: 'A job has been assigned to you. Tap to view.', data });
+        if (oldWorkerId && oldWorkerId !== workerId) {
+          const previous = await prisma.workerProfile.findUnique({ where: { id: oldWorkerId }, select: { userId: true } });
+          if (previous) {
+            void sendFcmNotificationToWorker(previous.userId, { title: 'Job removed', body: 'A job is no longer assigned to you.', data: { ...data, type: 'JOB_REMOVED' } });
+          }
+        }
+        void notifyBookingStatus(prisma, updated, updated.id, 'ASSIGNED');
+      }
 
       try {
         await (prisma as any).bookingTimeline.create({
@@ -682,16 +727,6 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           },
         });
       } catch {}
-
-      await (prisma as any).auditLog.create({
-        data: {
-          actorId: (req as any).user?.userId,
-          action: 'BOOKING_WORKER_REASSIGNED',
-          entityType: 'Booking',
-          entityId: id,
-          newState: { reason, workerId, status: 'ASSIGNED' },
-        },
-      }).catch(() => {});
 
       await dispatchTemplateNotification(prisma, 'worker_assigned', booking.customerId || id, {
         customerName: booking.customer?.fullName || 'Customer',
