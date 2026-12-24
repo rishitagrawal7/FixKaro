@@ -193,12 +193,13 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
       // Allow requests with no origin (mobile apps, curl, server-to-server)
       if (!origin) return cb(null, true);
 
-      // In dev/test, always allow any localhost or 127.0.0.1 port
+      // In dev/test only, allow any localhost port. Production allows exactly what CORS_ORIGINS lists (never '*')
       const isLocalhost =
-        origin.startsWith('http://localhost:') ||
-        origin.startsWith('http://127.0.0.1:') ||
-        origin === 'http://localhost' ||
-        origin === 'http://127.0.0.1';
+        env.NODE_ENV !== 'production' &&
+        (origin.startsWith('http://localhost:') ||
+          origin.startsWith('http://127.0.0.1:') ||
+          origin === 'http://localhost' ||
+          origin === 'http://127.0.0.1');
 
       if (isLocalhost) {
         return cb(null, true);
@@ -220,6 +221,10 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
       'idempotency-key',
       'x-idempotency-key',
       'x-razorpay-signature',
+      // The web apps send these from their own host; without them the browser blocks every API call
+      'x-device-id',
+      'x-device-label',
+      'x-step-up-proof',
       'x-razorpay-event-id',
       'x-test-rate-limit',
       'Access-Control-Request-Private-Network'

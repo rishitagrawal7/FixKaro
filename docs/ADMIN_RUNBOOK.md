@@ -144,3 +144,12 @@ Every action needs a reason. Reopen the record afterwards and check the change a
 - **Hinglish:** App ka SOS khud kisi ko alert **nahi** karta. Khatre mein seedha **112** par call karo. SOS dabane par 3 button aate hain: **Call 112**, **Call FixKaro support**, **Share my location (WhatsApp / SMS)**. Call aur message khud karna / bhejna padta hai.
 - ऑफ़िस हेल्पलाइन: ______________ (सुबह 8 से रात 9 बजे)
 
+## First admin on a new database
+
+On the server, in the backend folder, after the build (needs the server environment):
+
+```
+npm run admin:first
+```
+
+It asks for the mobile number, name and a password (12+ characters), shows an authenticator key once, and saves only after the 6-digit code is right. It refuses if an admin can already sign in; `npm run admin:first -- --add-another` adds one more founder on purpose. There is no web or API way to do this. Lost phone: `npm run admin:reset-2fa`.
