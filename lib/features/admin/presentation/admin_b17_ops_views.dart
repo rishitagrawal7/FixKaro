@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 Widget _b17ErrorBox(String err, VoidCallback onRetry) {
   return Center(
@@ -649,26 +650,27 @@ class _AdminEarningsWithdrawalsViewState extends State<AdminEarningsWithdrawalsV
   }
 
   Future<void> _reviewWithdrawal(String id, String action) async {
-    final reasonCtrl = TextEditingController();
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('$action Withdrawal'),
-        content: TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason (required)')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              if (reasonCtrl.text.trim().isEmpty) return;
-              await widget.repository.reviewB17Withdrawal(id, action, reasonCtrl.text.trim(), idempotencyKey: 'wd-$id-$action');
-              if (ctx.mounted) Navigator.pop(ctx);
-              _load();
-            },
-            child: const Text('Confirm'),
-          ),
-        ],
-      ),
+    final reason = await askAdminReason(context, title: '$action Withdrawal');
+    if (reason == null || !mounted) return;
+    await runAdminAction(
+      context,
+      () => widget.repository.reviewB17Withdrawal(id, action, reason, idempotencyKey: 'wd-$id-$action'),
+      failure: 'Withdrawal not updated',
+      success: 'Withdrawal updated',
     );
+    if (mounted) _load();
+  }
+
+  Future<void> _reviewBankChange(String id, String action) async {
+    final reason = await askAdminReason(context, title: action == 'APPROVE' ? 'Approve bank change?' : 'Reject bank change?');
+    if (reason == null || !mounted) return;
+    await runAdminAction(
+      context,
+      () => widget.repository.reviewB17BankChangeRequest(id, action, reason),
+      failure: 'Bank change not updated',
+      success: 'Bank change updated',
+    );
+    if (mounted) _load();
   }
 
   Widget _buildBankChanges() {
@@ -684,8 +686,8 @@ class _AdminEarningsWithdrawalsViewState extends State<AdminEarningsWithdrawalsV
             subtitle: Text('Status: ${b['status']} | Cooling until: ${b['cooling_expires_at'] ?? 'N/A'}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
             trailing: b['status'] == 'PENDING'
                 ? Wrap(spacing: 6, children: [
-                    TextButton(onPressed: () async { await widget.repository.reviewB17BankChangeRequest(b['id'].toString(), 'APPROVE', 'Verified'); _load(); }, child: const Text('Approve')),
-                    TextButton(onPressed: () async { await widget.repository.reviewB17BankChangeRequest(b['id'].toString(), 'REJECT', 'Mismatch'); _load(); }, child: const Text('Reject', style: TextStyle(color: Colors.redAccent))),
+                    TextButton(onPressed: () => _reviewBankChange(b['id'].toString(), 'APPROVE'), child: const Text('Approve')),
+                    TextButton(onPressed: () => _reviewBankChange(b['id'].toString(), 'REJECT'), child: const Text('Reject', style: TextStyle(color: Colors.redAccent))),
                   ])
                 : null,
           ),

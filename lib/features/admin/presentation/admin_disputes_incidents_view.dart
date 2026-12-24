@@ -6,6 +6,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 import 'unsaved_tool_gate.dart';
+import 'admin_action_dialog.dart';
 
 class AdminDisputesIncidentsView extends StatefulWidget {
   const AdminDisputesIncidentsView({
@@ -163,28 +164,17 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
 
     final note = notesController.text.trim();
     // The real tickets; the old "dispute action" call only knew two built-in samples
-    final success = await _repository.updateDisputeStatus(
-      disputeId,
-      status: newStatus == 'ACTION_REQUIRED' ? 'IN_PROGRESS' : newStatus,
-      resolutionNotes: note,
+    await runAdminAction(
+      context,
+      () => _repository.updateDisputeStatus(
+        disputeId,
+        status: newStatus == 'ACTION_REQUIRED' ? 'IN_PROGRESS' : newStatus,
+        resolutionNotes: note,
+      ),
+      failure: 'Dispute not updated',
+      success: 'Dispute marked as $newStatus.',
     );
-
-    if (!mounted) return;
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Dispute marked as $newStatus.'),
-          backgroundColor: newStatus == 'RESOLVED' ? FixKaroDesignSystem.successGreen : const Color(0xFF2563EB),
-        ),
-      );
-      _loadData();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update the dispute. Please try again.'), backgroundColor: FixKaroDesignSystem.errorRose),
-      );
-      _loadData();
-    }
+    if (mounted) _loadData();
   }
 
   Future<void> _handleAddInternalNote(String disputeId) async {

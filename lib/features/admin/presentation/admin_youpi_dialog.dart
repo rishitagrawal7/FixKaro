@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_money_hub_repository.dart';
+import 'admin_action_dialog.dart';
 
 String _rupees(dynamic paise) => '₹${(((paise as num?) ?? 0) / 100).toStringAsFixed(2)}';
 String _today() => DateTime.now().toIso8601String().split('T').first;
@@ -87,7 +88,7 @@ class _AdminYoupiDialogState extends State<AdminYoupiDialog> {
     try {
       await action();
     } catch (e) {
-      if (mounted) setState(() => _message = e.toString());
+      if (mounted) setState(() => _message = adminErrorText(e));
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -227,7 +228,7 @@ class _ConfirmFormState extends State<_ConfirmForm> {
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) setState(() { _saving = false; _error = e.toString(); });
+      if (mounted) setState(() { _saving = false; _error = adminErrorText(e); });
     }
   }
 

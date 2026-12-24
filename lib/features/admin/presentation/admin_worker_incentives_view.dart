@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminWorkerIncentivesView extends StatefulWidget {
   const AdminWorkerIncentivesView({super.key});
@@ -144,8 +145,13 @@ class _AdminWorkerIncentivesViewState extends State<AdminWorkerIncentivesView> {
                 if (isQualified && status == 'PENDING')
                   ElevatedButton(
                     onPressed: () async {
-                      final success = await _repository.approveWorkerIncentiveReward(wp['id']);
-                      if (success) _loadData();
+                      await runAdminAction(
+                        context,
+                        () => _repository.approveWorkerIncentiveReward(wp['id']),
+                        failure: 'Reward not approved',
+                        success: 'Reward approved.',
+                      );
+                      if (mounted) _loadData();
                     },
                     child: const Text('Approve Reward'),
                   )

@@ -2,6 +2,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminWarrantyView extends StatefulWidget {
   const AdminWarrantyView({super.key});
@@ -93,23 +94,13 @@ class _AdminWarrantyViewState extends State<AdminWarrantyView> {
 
     if (!mounted) return;
 
-    final success = await _repository.updateWarrantyClaimStatus(
-      claimId,
-      status: 'APPROVED',
-      workerId: selectedWorkerId,
+    await runAdminAction(
+      context,
+      () => _repository.updateWarrantyClaimStatus(claimId, status: 'APPROVED', workerId: selectedWorkerId),
+      failure: 'Warranty claim not approved',
+      success: 'Warranty rework claim approved.',
     );
-
-    if (!mounted) return;
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Warranty rework claim approved.'),
-          backgroundColor: FixKaroDesignSystem.successGreen,
-        ),
-      );
-      _loadData();
-    }
+    if (mounted) _loadData();
   }
 
   Future<void> _handleRejectClaim(String claimId) async {
@@ -152,23 +143,17 @@ class _AdminWarrantyViewState extends State<AdminWarrantyView> {
 
     if (reason == null || !mounted) return;
 
-    final success = await _repository.updateWarrantyClaimStatus(
+    await runAdminAction(
+      context,
+      () => _repository.updateWarrantyClaimStatus(
       claimId,
       status: 'REJECTED',
       resolutionNotes: reason,
+    ),
+      failure: 'Warranty claim not rejected',
+      success: 'Warranty claim rejected.',
     );
-
-    if (!mounted) return;
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Warranty claim rejected.'),
-          backgroundColor: FixKaroDesignSystem.errorRose,
-        ),
-      );
-      _loadData();
-    }
+    if (mounted) _loadData();
   }
 
   @override
