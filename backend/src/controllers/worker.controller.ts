@@ -3571,37 +3571,8 @@ async function isWorkerAssignedToBooking(
   booking: any,
   workerUserId: string
 ): Promise<boolean> {
-  if (booking.assignedWorkerId === workerUserId) return true;
-  if (booking.workerId && typeof prisma.workerProfile?.findUnique === 'function') {
-    const profile = await prisma.workerProfile.findUnique({
-      where: { userId: workerUserId },
-      select: { id: true }
-    });
-    if (profile && booking.workerId === profile.id) return true;
-  }
-  if (typeof prisma.auditLog?.findFirst === 'function') {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: booking.id,
-        action: {
-          in: [
-            'WORKER_ACCEPTED_JOB',
-            'ADMIN_WORKER_ASSIGNED',
-            'WORKER_DISPATCH_ASSIGNED',
-            'WORKER_REASSIGNED'
-          ]
-        }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-    if (assignmentLog) {
-      const newState = assignmentLog.newState as any;
-      if (assignmentLog.actorId === workerUserId || newState?.workerUserId === workerUserId) {
-        return true;
-      }
-    }
-  }
-  return false;
+  // booking.workerId decides: an older accept record must not keep a removed professional on the job
+  return booking.assignedWorkerId === workerUserId || isBookingHeldBy(prisma, booking, workerUserId);
 }
 
 // 1. Worker Job Expense & Material Cost Tracking
@@ -4037,6 +4008,10 @@ export async function createWorkerRatingHandler(request: FastifyRequest, reply: 
   }
 
   let assignedWorkerId = (booking as any).assignedWorkerId;
+  if (!assignedWorkerId && booking.workerId) {
+    const holder = await prisma.workerProfile?.findUnique?.({ where: { id: booking.workerId }, select: { userId: true } });
+    assignedWorkerId = holder?.userId ?? null;
+  }
   if (!assignedWorkerId && (prisma as any).auditLog) {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {

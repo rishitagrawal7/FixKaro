@@ -6,6 +6,7 @@ import { registerPilotOpsRoutes } from '../controllers/pilot-ops.controller.js';
 import { registerYoupiAdminRoutes } from '../controllers/youpi-admin.controller.js';
 import crypto from 'node:crypto';
 import { isCashConfirmed } from '../services/worker-balance.service.js';
+import { notifyAssignedWorker } from '../services/worker-notify.service.js';
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
 import { adminConfirmYoupiPaymentHandler } from '../controllers/youpi.controller.js';
 import { registerAnalyticsRoutes } from '../controllers/analytics.controller.js';
@@ -4849,6 +4850,12 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
         newState: { ...newState, reason }
       }
     });
+
+    if (action === 'CANCEL') await notifyAssignedWorker(prisma, booking.workerId, 'cancelled', bookingId);
+    if (action === 'REASSIGN_WORKER' && booking.workerId !== newState.assignedWorkerId) {
+      await notifyAssignedWorker(prisma, booking.workerId, 'removed', bookingId);
+      await notifyAssignedWorker(prisma, newState.assignedWorkerId, 'assigned', bookingId);
+    }
 
     return reply.status(200).send({
       success: true,
