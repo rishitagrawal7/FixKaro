@@ -1,7 +1,24 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/services/localization_service.dart';
 import '../data/admin_repository.dart';
+
+/// Money approvals (refund, payout, price) need a real amount: missing, zero, not a number, or rupees and
+/// paise from the server that disagree all block Approve. Returns null when the request may be approved.
+String? approvalAmountProblem(Map<String, dynamic> req) {
+  final kind = '${req['entityType'] ?? ''} ${req['actionType'] ?? ''}'.toUpperCase();
+  final isMoney = RegExp('REFUND|PAYOUT|PRICE|COMPENSATION|WALLET|CREDIT').hasMatch(kind);
+  if (!isMoney) return null;
+  num? asNum(Object? v) => v is num ? v : num.tryParse('${v ?? ''}'.trim());
+  final rupees = asNum(req['amountRupees']);
+  final paise = asNum(req['amountPaise']);
+  if (rupees == null && paise == null) return 'missing';
+  final value = rupees ?? paise! / 100;
+  if (!value.isFinite || value <= 0) return 'missing';
+  if (rupees != null && paise != null && (rupees * 100).round() != paise.round()) return 'mismatch';
+  return null;
+}
 
 class AdminApprovalEngineView extends StatefulWidget {
   const AdminApprovalEngineView({super.key});
@@ -107,6 +124,11 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
   }
 
   Future<void> _processRequest(String id, String decision) async {
+    // Never send an approve for a money request whose amount is missing or inconsistent
+    if (decision == 'APPROVED') {
+      final req = _approvalRequests.firstWhere((r) => r['id']?.toString() == id, orElse: () => const {});
+      if (req.isEmpty || approvalAmountProblem(req) != null) return;
+    }
     final reasonCtrl = TextEditingController();
 
     if (decision == 'REJECTED') {
@@ -242,6 +264,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                   final action = req['actionType']?.toString() ?? '';
                                   final amt = req['amountRupees'] ?? 0;
                                   final reason = req['reason']?.toString() ?? '';
+                                  final amountProblem = approvalAmountProblem(req);
 
                                   return FixKaroSectionCard(
                                     padding: const EdgeInsets.all(16),
@@ -256,6 +279,12 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                               Text('Action: $action • Amount: ₹$amt', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                               const SizedBox(height: 2),
                                               Text('Reason: $reason', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
+                                              if (amountProblem != null)
+                                                Text(
+                                                  tr('approval.amount_missing'),
+                                                  key: Key('approval_amount_blocked_$id'),
+                                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: FixKaroDesignSystem.errorRose),
+                                                ),
                                             ],
                                           ),
                                         ),
@@ -263,7 +292,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                           style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.successGreen, foregroundColor: Colors.white),
                                           icon: const Icon(Icons.check_rounded, size: 16),
                                           label: const Text('Approve'),
-                                          onPressed: () => _processRequest(id, 'APPROVED'),
+                                          onPressed: amountProblem != null ? null : () => _processRequest(id, 'APPROVED'),
                                         ),
                                         const SizedBox(width: 8),
                                         ElevatedButton.icon(

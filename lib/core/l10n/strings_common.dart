@@ -495,6 +495,7 @@ const commonStrings = <String, Map<String, String>>{
     'err_open_complaint': 'A complaint, warranty claim or safety alert of yours is still open. You can delete your account after it is closed.',
     'err_refund_pending': 'A refund to you is still being processed. You can delete your account after you receive it.',
     'err_cash_due': 'A payment on one of your bookings is still due or not confirmed. Please settle it first.',
+    'approval.amount_missing': 'Amount missing or does not match: do not approve. Check the request first.',
   },
   'hi': {
     'truecaller.button': 'Truecaller से जारी रखें',
@@ -989,5 +990,6 @@ const commonStrings = <String, Map<String, String>>{
     'err_open_complaint': 'आपकी कोई शिकायत, वारंटी दावा या सुरक्षा अलर्ट अभी खुला है। उसके बंद होने के बाद आप खाता हटा सकते हैं।',
     'err_refund_pending': 'आपका रिफ़ंड अभी प्रोसेस हो रहा है। रिफ़ंड मिलने के बाद आप खाता हटा सकते हैं।',
     'err_cash_due': 'आपकी किसी बुकिंग का भुगतान अभी बाकी है या पक्का नहीं हुआ। कृपया पहले उसे निपटाएं।',
+    'approval.amount_missing': 'राशि नहीं है या मेल नहीं खाती: मंज़ूर न करें। पहले अनुरोध जांचें।',
   },
 };

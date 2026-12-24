@@ -82,6 +82,59 @@ void main() {
     });
   });
 
+  group('Approval amount guard: no Approve for a money request without a real amount', () {
+    test('which requests are blocked', () {
+      expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND'}), 'missing');
+      expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 0}), 'missing');
+      expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 'abc'}), 'missing');
+      expect(approvalAmountProblem({'entityType': 'PAYOUT', 'amountRupees': -50}), 'missing');
+      expect(approvalAmountProblem({'actionType': 'PRICE_ADJUSTMENT', 'amountRupees': 1200, 'amountPaise': 100000}), 'mismatch');
+      expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 1200}), isNull);
+      expect(approvalAmountProblem({'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': '1200', 'amountPaise': 120000}), isNull);
+      expect(approvalAmountProblem({'actionType': 'KYC_OVERRIDE', 'amountRupees': 0}), isNull, reason: 'not a money request');
+    });
+
+    testWidgets('a blocked request shows the warning, Approve is disabled, and no approve is sent', (tester) async {
+      tester.view.physicalSize = const Size(1400, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final posts = <String>[];
+      final rows = <Map<String, dynamic>>[
+        {'id': 'r-missing', 'status': 'PENDING_APPROVAL', 'entityType': 'REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'reason': 'no amount'},
+        {'id': 'r-zero', 'status': 'PENDING_APPROVAL', 'entityType': 'REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 0, 'reason': 'zero'},
+        {'id': 'r-mismatch', 'status': 'PENDING_APPROVAL', 'entityType': 'PAYOUT', 'actionType': 'PAYOUT_RELEASE', 'amountRupees': 1200, 'amountPaise': 100000, 'reason': 'mismatch'},
+        {'id': 'r-ok', 'status': 'PENDING_APPROVAL', 'entityType': 'REFUND', 'actionType': 'EXCEPTIONAL_REFUND', 'amountRupees': 500, 'reason': 'fine'},
+      ];
+      await withHandler((req) async {
+        if (req.method == 'POST') {
+          posts.add(req.url.path);
+          return json(200, {'success': true, 'data': {'status': 'APPROVED'}});
+        }
+        if (req.url.path.endsWith('/approvals/requests')) return json(200, {'success': true, 'data': rows});
+        return json(200, {'success': true, 'data': <Object>[]});
+      }, () async {
+        await tester.pumpWidget(const MaterialApp(home: Scaffold(body: AdminApprovalEngineView())));
+        await tester.pumpAndSettle();
+        for (final id in ['r-missing', 'r-zero', 'r-mismatch']) {
+          expect(find.byKey(Key('approval_amount_blocked_$id')), findsOneWidget, reason: id);
+        }
+        expect(find.byKey(const Key('approval_amount_blocked_r-ok')), findsNothing);
+        final approves = find.widgetWithText(ElevatedButton, 'Approve');
+        expect(approves, findsNWidgets(4));
+        final enabled = tester.widgetList<ElevatedButton>(approves).where((b) => b.onPressed != null).length;
+        expect(enabled, 1, reason: 'only the request with a real amount can be approved');
+        for (var i = 0; i < 3; i++) {
+          await tester.tap(approves.at(i), warnIfMissed: false);
+          await tester.pumpAndSettle();
+        }
+        expect(posts, isEmpty, reason: 'no approve call from a blocked request');
+        await tester.tap(approves.at(3));
+        await tester.pumpAndSettle();
+        expect(posts, ['/api/v1/admin/approvals/requests/r-ok/process']);
+      });
+    });
+  });
+
   group('TG-27: admin cash refund dialog', () {
     Future<void> openOwedForm(WidgetTester tester, _FakeMoneyHub repo) async {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: AdminCashRefundsDialog(repository: repo))));
