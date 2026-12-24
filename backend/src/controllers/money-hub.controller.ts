@@ -1445,7 +1445,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
               amountPaise: target.amountPaise, description: `Customer Payment Captured via RAZORPAY (Order: ${target.gatewayOrderId})`,
             },
           });
-          booking = await confirmPaidBooking(tx, target.bookingId, id, getActorId(req), 'Payment verified with the gateway');
+          booking = await confirmPaidBooking(tx, target.bookingId, id, getActorId(req) ?? undefined, 'Payment verified with the gateway');
           await writeAuditLog(tx, req, 'PAYMENT_GATEWAY_VERIFIED', 'Payment', id, { gatewayPaymentId: found!.gatewayPaymentId, amountPaise: Number(target.amountPaise) });
         }
         return { updated: await tx.payment.findUniqueOrThrow({ where: { id } }), booking };

@@ -1,3 +1,4 @@
+import { bulkPriceDiffPaise } from '../services/bulk-price.service.js';
 import { getPilotHealthHandler, getCashReconciliationHandler } from '../controllers/pilot-health.controller.js';
 import { idempotent } from '../services/request-idempotency.service.js';
 import { oweUpiAfterOverride } from '../services/youpi.service.js';
@@ -238,6 +239,33 @@ export function resolveModuleAndAction(path: string, method: string): { module: 
   ) mod = 'content';
 
   return { module: mod, action };
+}
+
+/** One approval inbox row, in the shape of docs/pilot-ops/APPROVAL_AMOUNT_CONTRACT.md. */
+async function approvalRow(prisma: any, r: any) {
+  let c: any = {};
+  try { c = JSON.parse(r.conditionJson); } catch (_) {}
+  // Bulk price requests made before diffPaise was stored: work it out from the current prices
+  if (c.entityType === 'SERVICE_BULK_PRICE_CHANGE' && !c.diffPaise) {
+    const services = await prisma.service.findMany({ where: { id: { in: c.serviceIds ?? [] } } });
+    c.diffPaise = bulkPriceDiffPaise(services, c.percent, c.direction);
+  }
+  // The paise figure the request stores, flat and unchanged
+  const paise: Record<string, number> = {};
+  for (const key of ['amountPaise', 'differencePaise', 'diffPaise']) {
+    if (c[key] !== undefined && c[key] !== null) paise[key] = Number(c[key]);
+  }
+  return {
+    id: r.ruleId,
+    entityType: c.entityType || 'REFUND',
+    actionType: c.actionType || c.type || c.entityType || 'EXCEPTIONAL_REFUND',
+    reason: r.valueJson || '',
+    // 0 next to a paise field is ignored by the app, which shows the paise figure
+    amountRupees: Object.keys(paise).length ? 0 : Number(c.amountRupees ?? 0),
+    ...paise,
+    status: r.approvalStatus,
+    createdAt: r.createdAt
+  };
 }
 
 export async function adminRoutes(fastify: FastifyInstance) {
@@ -1353,19 +1381,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
           where: { category: 'APPROVAL_REQUEST', approvalStatus: 'PENDING_APPROVAL' },
           orderBy: { createdAt: 'desc' }
         });
-        const mapped = rows.map((r: any) => {
-          let c: any = {};
-          try { c = JSON.parse(r.conditionJson); } catch (_) {}
-          return {
-            id: r.ruleId,
-            entityType: c.entityType || 'REFUND',
-            actionType: c.actionType || 'EXCEPTIONAL_REFUND',
-            reason: r.valueJson || '',
-            amountRupees: c.amountRupees || 0,
-            status: r.approvalStatus,
-            createdAt: r.createdAt
-          };
-        });
+        const mapped = await Promise.all(rows.map((r: any) => approvalRow(prisma, r)));
         return reply.send({ success: true, data: mapped.length > 0 ? mapped : approvalRequestsStore.filter(a => a.status === 'PENDING_APPROVAL') });
       } catch (_) {}
     }
@@ -1380,21 +1396,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
           where: { category: 'APPROVAL_REQUEST' },
           orderBy: { createdAt: 'desc' }
         });
-        const mapped = rows.map((r: any) => {
-          let c: any = {};
-          try { c = JSON.parse(r.conditionJson); } catch (_) {}
-          return {
-            id: r.ruleId,
-            entityType: c.entityType || 'REFUND',
-            actionType: c.actionType || c.type || c.entityType || 'EXCEPTIONAL_REFUND',
-            reason: r.valueJson || '',
-            // Requests made by the money flows carry paise; the approver must see exactly what will move
-            amountRupees: c.amountRupees ?? Number(c.amountPaise ?? c.newTotalPaise ?? c.newPricePaise ?? 0) / 100,
-            amountPaise: Number(c.amountPaise ?? c.newTotalPaise ?? c.newPricePaise ?? Math.round(Number(c.amountRupees ?? 0) * 100)),
-            status: r.approvalStatus,
-            createdAt: r.createdAt
-          };
-        });
+        const mapped = await Promise.all(rows.map((r: any) => approvalRow(prisma, r)));
         return reply.send({ success: true, data: mapped.length > 0 ? mapped : approvalRequestsStore });
       } catch (_) {}
     }

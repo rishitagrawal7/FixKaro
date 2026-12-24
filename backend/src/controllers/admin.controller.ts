@@ -1,3 +1,4 @@
+import { bulkPriceDiffPaise } from '../services/bulk-price.service.js';
 import { isOutcomeUnknown, markRefundUnknown, PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
 import { isFeatureEnabled } from '../services/feature-flag.service.js';
 import { findPendingRefundApproval } from '../services/refund-approval.service.js';
@@ -1765,6 +1766,7 @@ export async function bulkUpdateServicePriceHandler(request: FastifyRequest, rep
   // Maker-checker threshold check for non-SUPER_ADMIN: percent > 25% or bulk count > 5 requires approval
   if (!isSuper && (percent > 25 || serviceIds.length > 5)) {
     const approvalId = `APR-BULK-PRICE-${Date.now()}`;
+    const targets = await prisma.service.findMany({ where: { id: { in: serviceIds } } });
     const approvalPayload = {
       id: approvalId,
       entityType: 'SERVICE_BULK_PRICE_CHANGE',
@@ -1772,6 +1774,7 @@ export async function bulkUpdateServicePriceHandler(request: FastifyRequest, rep
       serviceCount: serviceIds.length,
       percent,
       direction,
+      diffPaise: bulkPriceDiffPaise(targets, percent, direction),
       reason: reason.trim(),
       requesterId: (request.user as any)?.userId || (request.user as any)?.id,
       status: 'PENDING_APPROVAL',
@@ -1779,7 +1782,6 @@ export async function bulkUpdateServicePriceHandler(request: FastifyRequest, rep
     };
 
     if ((prisma as any).platformRuleDefinition?.create) {
-      try {
         await (prisma as any).platformRuleDefinition.create({
           data: {
             ruleId: approvalId,
@@ -1793,7 +1795,6 @@ export async function bulkUpdateServicePriceHandler(request: FastifyRequest, rep
             approvedBy: (request.user as any)?.userId || (request.user as any)?.id
           }
         });
-      } catch (_) {}
     }
 
     if ((prisma as any).auditLog?.create) {
