@@ -26,7 +26,7 @@ String? approvalAmountProblem(Map<String, dynamic> req) {
   // Its list still sends amountRupees: 0 for them until the backend adds the paise figure (Agent 2).
   final rawRupees = asNum(req['amountRupees']);
   final paise = asNum(req['amountPaise']) ?? asNum(req['differencePaise'])?.abs() ?? asNum(req['diffPaise'])?.abs();
-  // The server acts only on the paise figure (payload.amountPaise || 0): without one, approving records Rs 0
+  // The server acts on paise (refund/payout: payload.amountPaise || 0; ADJUST_PRICE: newTotalPaise): rupees alone would record Rs 0
   if (paise == null) return 'missing';
   // A 0 next to a real paise figure is the mapper's default, not a second amount
   final rupees = rawRupees == 0 ? null : rawRupees;

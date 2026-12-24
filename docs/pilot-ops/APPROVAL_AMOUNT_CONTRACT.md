@@ -25,7 +25,7 @@ A real row carries one paise field: `amountPaise` (refund / payout adjustment), 
 - Paise field, first one present wins: `amountPaise` → `differencePaise` (absolute) → `diffPaise` (absolute).
   Numbers or numeric strings. Integer paise.
 - `amountRupees: 0` next to a paise field is ignored (mapper default).
-- Blocked as **missing**: no paise field (rupees alone is not enough: the server acts only on `amountPaise`), or zero, negative, or not a number.
+- Blocked as **missing**: no paise field (rupees alone is not enough: the server acts on paise, `amountPaise` for refund/payout; ADJUST_PRICE uses `newTotalPaise`), or zero, negative, or not a number.
 - Blocked as **mismatch**: `amountRupees` (non-zero) × 100 ≠ paise.
 
 ## Backend fix needed (Agent 2)
@@ -40,6 +40,8 @@ No schema change needed.
 Also for Agent 2:
 - `SERVICE_BULK_PRICE_CHANGE` has no money field (only percent/count), so it stays blocked by the PRICE match
   even after the fix. Send a paise figure for it, or tell the app to exclude it on purpose.
+- The approval process handler (admin.routes.ts ~1500-1620) has no `SERVICE_PRICE_CHANGE` branch. Once `diffPaise`
+  unblocks those rows, Approve may only change the status without applying the price: check this before sending `diffPaise`.
 - The list defaults a missing `actionType` to `EXCEPTIONAL_REFUND`, so a non-money row stored without one
   is treated as money and blocked (safe-fail).
 
