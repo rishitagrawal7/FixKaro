@@ -68,7 +68,7 @@ void main() {
           await reachReview(tester);
           backend.down.add('/api/v1$path'.replaceFirst('/api/v1', ''));
           await tapOn(tester, find.text('Confirm & Request Specialist'));
-          expect(find.text('Booking received!'), findsNothing);
+          expect(find.text('Booking Confirmed!'), findsNothing);
           expect(backend.bookings, isEmpty);
           expect(BookingRepository.instance.bookingsNotifier.value, isEmpty);
           expect(find.text('Confirm & Request Specialist'), findsOneWidget, reason: 'still on the review step');

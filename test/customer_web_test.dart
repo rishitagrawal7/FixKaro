@@ -244,7 +244,7 @@ void main() {
     await tester.tap(find.text('Confirm & Request Specialist'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Booking received!'), findsOneWidget);
+    expect(find.text('Booking Confirmed!'), findsOneWidget);
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
@@ -398,7 +398,7 @@ void main() {
     // 8. Confirm Booking
     await tester.tap(find.text('Confirm & Request Specialist'));
     await tester.pumpAndSettle();
-    expect(find.text('Booking received!'), findsOneWidget);
+    expect(find.text('Booking Confirmed!'), findsOneWidget);
 
     // 9. View in My Bookings
     await tester.tap(find.text('View in My Bookings'));
@@ -593,7 +593,7 @@ void main() {
     await tester.tap(find.text('Confirm & Request Specialist'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Booking received!'), findsOneWidget);
+    expect(find.text('Booking Confirmed!'), findsOneWidget);
     expect(find.text('View in My Bookings'), findsOneWidget);
 
     await tester.tap(find.text('View in My Bookings'));
