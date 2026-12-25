@@ -265,7 +265,7 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
               onPressed: () async {
                 Navigator.pop(ctx);
                 await runAdminAction(context, () => _repository.revokeApiKey(app['id']),
-                    failure: 'Key NOT revoked, it is still live', success: 'Key revoked');
+                    failure: 'Key revoke failed', success: 'Key revoked');
                 if (mounted) _loadApplications();
               },
               child: const Text('Revoke Key'),
