@@ -4705,6 +4705,9 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
       }
       newState.assignedWorkerId = newWorkerId;
       newState.status = status;
+      await prisma.auditLog.create({
+        data: { actorId: request.user?.userId, action: 'BOOKING_WORKER_REASSIGNED', entityType: 'Booking', entityId: bookingId, newState: { workerProfileId: newWorkerId, workerUserId: target.userId } }
+      });
     } else if (action === 'ADJUST_PRICE') {
       const newTotalPaise = payload?.newTotalPaise;
       if (newTotalPaise === undefined || Number(newTotalPaise) < 0) {
@@ -4972,6 +4975,35 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
           message: `Worker document ${k.documentType} pending verification for over 24h.`,
           entityId: k.workerId,
           createdAt: k.submittedAt
+        });
+      }
+    } catch (_) {}
+
+    // Bookings nobody has claimed: no candidate left, or still waiting after UNCLAIMED_ALERT_MINUTES (default 15)
+    try {
+      const waitMinutes = Number(process.env.UNCLAIMED_ALERT_MINUTES ?? 15);
+      const unclaimed = await prisma.booking.findMany({
+        where: {
+          workerId: null,
+          scheduledStartTime: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+          OR: [
+            { status: 'ASSIGNING_WORKER' },
+            { status: 'CONFIRMED', createdAt: { lt: new Date(Date.now() - waitMinutes * 60 * 1000) } }
+          ]
+        },
+        take: 20,
+        orderBy: { scheduledStartTime: 'asc' }
+      });
+      for (const b of unclaimed) {
+        alerts.push({
+          id: `ALT-UNCLAIMED-${b.id}`,
+          type: 'BOOKING_UNCLAIMED',
+          severity: 'CRITICAL',
+          title: `No professional for booking ${b.bookingReference}`,
+          message: 'Nobody has taken this booking. Assign a professional in Bookings.',
+          entityId: b.id,
+          bookingId: b.id,
+          createdAt: b.createdAt
         });
       }
     } catch (_) {}

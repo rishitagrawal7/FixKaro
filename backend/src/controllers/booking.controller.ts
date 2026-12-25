@@ -1957,6 +1957,7 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     throw error;
   }
 
+  await notifyAssignedWorker(prisma, booking.workerId, 'cancelled', booking.id);
   const otherRefundedPaise = await sendRefunds(prisma, refundContext, otherRefunds);
   let refundData: Awaited<ReturnType<typeof prisma.paymentRefund.update>> | null = null;
   if (capturedPayment && pendingRefundRecord) {
@@ -2054,7 +2055,6 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
   if (idempotencyKey) {
     await saveIdempotencyRecord(prisma, idempotencyKey, `/api/v1/bookings/${bookingId}/cancel`, 200, cancelPayload, request.user?.userId);
   }
-  await notifyAssignedWorker(prisma, booking.workerId, 'cancelled', booking.id);
 
   return reply.status(200).send(cancelPayload);
 }

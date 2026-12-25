@@ -22,6 +22,7 @@ import { getBusinessConfig } from '../config/businessRules.config.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { estimateWorkerEarningPaise, recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
+import { busyForBooking } from '../services/worker-dispatch.service.js';
 import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBalance, isInPayoutBatch, auditPayoutHold, PAYOUT_HOLD_TICKET, lockWorker, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { confirmCashCollection } from './cash-collection.controller.js';
@@ -954,7 +955,7 @@ function firstNameOf(fullName?: string | null): string | null {
 }
 
 /** The cash a worker may hold before new jobs are blocked: the admin-set limit (Rs 5,000 if unset). */
-async function workerCashLimitPaise(prisma: any): Promise<number> {
+export async function workerCashLimitPaise(prisma: any): Promise<number> {
   const controls = await getPlatformControls(prisma);
   const limit = Number(controls.cashInHandRiskLimitPaise ?? 500000);
   return Number.isFinite(limit) && limit > 0 ? limit : 500000;
@@ -1136,7 +1137,7 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
       const assignmentLog = await prisma.auditLog.findFirst({
         where: {
           entityId: bookingId,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+          action: { in: ASSIGN_ACTIONS }
         },
         orderBy: { createdAt: 'desc' }
       });
@@ -1235,15 +1236,31 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
   const activeBookings = await prisma.booking.findMany({
     where: {
       status: { in: [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] },
-      OR: [{ workerId: null }, { workerId: workerProfile.id }]
+      OR: [{ workerId: null }, { workerId: workerProfile.id }],
+      id: { not: bookingId },
+      // Only a job at the same time, or one still running, makes the professional busy
+      AND: [busyForBooking(booking)]
     },
     select: { id: true, workerId: true }
   });
 
+  // booking.workerId is authoritative (a reassigned job has no accept or assign log)
+  const holdsActiveJob = activeBookings.some((b: any) => b.workerId === workerProfile.id);
+  if (holdsActiveJob) {
+    return reply.status(409).send({
+      success: false,
+      error: {
+        code: 'WORKER_ALREADY_BUSY',
+        message: 'Worker already has an active ongoing job. Complete your current job before accepting a new one.',
+        requestId: request.id
+      }
+    });
+  }
+
   if (activeBookings.length > 0 && typeof (prisma.auditLog as any)?.findMany === 'function') {
     // Skip jobs since moved to another worker: their old assignment logs must not block this one
     const activeBookingIds = activeBookings
-      .filter((b: any) => !b.workerId || b.workerId === workerProfile.id)
+      .filter((b: any) => !b.workerId)
       .map((b: any) => b.id);
     const existingActiveLogs = await prisma.auditLog.findMany({
       where: {
@@ -1912,11 +1929,17 @@ export async function declineJobHandler(request: FastifyRequest, reply: FastifyR
   }
 
   // Verify that the worker declining is the assigned worker
+  if (booking.workerId && booking.workerId !== workerProfile.id) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. You cannot decline a job assigned to another worker.', requestId: request.id }
+    });
+  }
   if (typeof (prisma.auditLog as any)?.findFirst === 'function') {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
         entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+        action: { in: ASSIGN_ACTIONS }
       },
       orderBy: { createdAt: 'desc' }
     });

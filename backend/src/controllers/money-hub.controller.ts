@@ -1398,8 +1398,11 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     if (!reason || reason.length < 5) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Mandatory reason required' } });
     }
-    const target = await prisma.payment.findUnique({ where: { id }, select: { bookingId: true } }).catch(() => null);
+    const target = await prisma.payment.findUnique({ where: { id }, select: { bookingId: true, gateway: true, gatewayPaymentId: true, status: true } }).catch(() => null);
     if (target && (await bookingUsedUpi(prisma, target.bookingId))) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
+    if (target?.status === 'REFUNDED' || (target?.gateway === 'RAZORPAY' && target.gatewayPaymentId && target.status === 'CAPTURED')) {
+      return reply.status(400).send({ success: false, error: { code: 'GATEWAY_PAYMENT_CAPTURED', message: 'This money was received. Refund it instead of marking it failed.' } });
+    }
     try {
       const result = await prisma.$transaction(async (tx) => {
         const replay = await checkIdempotency(tx, idempotencyKey, 'PAYMENT_MARK_FAILED');
@@ -1411,7 +1414,8 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
           const payment = await tx.payment.findUnique({ where: { id } });
           return { payment, replay: true as const };
         }
-        const payment = await tx.payment.update({ where: { id }, data: { status: 'FAILED' } });
+        // Only from the status checked above: a capture landing meanwhile is not overwritten
+        const payment = await tx.payment.update({ where: { id, ...(target ? { status: target.status } : {}) }, data: { status: 'FAILED' } });
         await linkIdempotencyKey(tx, idempotencyKey, id);
         await writeAuditLog(tx, req, 'PAYMENT_MARKED_FAILED', 'Payment', id, { reason, idempotencyKey });
         return { payment, replay: false as const };

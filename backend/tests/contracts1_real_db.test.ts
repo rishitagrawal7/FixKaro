@@ -90,6 +90,8 @@ describe('contracts 1', () => {
     for (const table of [prisma.financialLedger, prisma.paymentRefund, prisma.cashRefund, prisma.payment] as any[]) {
       await table.deleteMany({ where: { bookingId: { in: bookingIds } } });
     }
+    // Leftover bookings would be picked up by the scheduled jobs of later test runs
+    await prisma.booking.deleteMany({ where: { id: { in: bookingIds } } }).catch(() => undefined);
     await prisma.platformRuleDefinition.deleteMany({ where: { ruleId: { in: approvalIds } } });
     await prisma.servicePriceHistory.deleteMany({ where: { serviceId: { in: serviceIds } } });
     await prisma.service.deleteMany({ where: { id: { in: serviceIds } } });
