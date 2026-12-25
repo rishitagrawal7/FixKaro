@@ -2,6 +2,8 @@
 
 In order. **[go_nogo]** = `scripts\release\go_nogo.ps1` stays **NO-GO** until this is done.
 Commands marked (PC) are PowerShell from `C:\FixKaro\fixkaro_app`; (server) are on the Lightsail box.
+Never run a server before? Follow `pilot-ops/LIGHTSAIL_FIRST_RUN_GUIDE.md`: every command, what you should see and what
+to do otherwise.
 
 ## 0. Right now, on your PC
 - [ ] Apply this release's database migration to your local database (it only adds columns and tables):
@@ -46,6 +48,14 @@ bash bootstrap_server.sh --domain <your-domain> --email <your-email> --mode stag
 cd ~/fixkaro/deploy/staging && ./backup.sh && ./restore-test.sh    # must end with RESTORE TEST PASSED
 ```
 
+- [ ] **7a. First admin with two-step login** (server): `docker compose --env-file staging.env exec -it backend npm run admin:first`,
+  then add pincode `474001` in the admin panel (guide step 8).
+- [ ] **7b. Docker smoke** (server, quiet hour): guide step 10. It must end `LOCAL CHECK DONE`.
+- [ ] **7c. Optional keys** (guide step 9): `FIREBASE_*` in `staging.env`; for real users `BACKUP_AGE_RECIPIENT` in `backup.env`
+  (keep the private key file offline).
+- [ ] **7d. Database roles:** waits for PR #129 (blocked until Agent 2 removes `ensureConfigLifecycleTable`). After it
+  merges, a server already set up needs the one-time upgrade in guide step 12.
+
 ## 3. Android
 - [ ] **8. Release keystore** — **[go_nogo]**. (PC), then back up the file and passwords twice (`RELEASE_KEYSTORE.md`):
 ```powershell
@@ -77,7 +87,7 @@ powershell -ExecutionPolicy Bypass -File scripts\release\make_keystore.ps1 -Writ
   details in the app, KYC approval in admin, one practice booking each.
 
 ## 6. Go or no-go
-- [ ] **18. Run it** — **[go_nogo]**. On your PC. The server's settings are checked **live over SSH** by the script itself:
+- [ ] **18. Run it** (order: server env check, restore test, admin and pincode, smoke, then this; guide step 11) — **[go_nogo]**. On your PC. The server's settings are checked **live over SSH** by the script itself:
   it runs `deploy/staging/server_env_check.sh` on the server with a one-time code. No `staging.env` is copied to the PC.
   Once: connect by hand using the server's API name, so SSH records its host key (answer `yes` after checking it). If your
   key has a passphrase, ssh asks for it here and again during step 18 (type it within 3 minutes):
