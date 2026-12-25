@@ -76,7 +76,7 @@ gen JWT_SECRET "$(openssl rand -hex 32)"
 SMS_KEY="$(openssl rand -hex 16)"; gen SMS_API_KEY "${SMS_KEY}"; gen SMS_STUB_API_KEY "${SMS_KEY}"
 gen DATA_ENCRYPTION_KEY "$(openssl rand -base64 32)"
 
-# Compose fills in POSTGRES_PASSWORD itself: the heredoc writes a literal ${POSTGRES_PASSWORD}
+# Compose fills in the password itself: the heredoc writes a literal ${DB_APP_PASSWORD}
 DOLLAR='$'
 cat > "${WORK}/override.yml" <<EOF
 services:
@@ -89,7 +89,7 @@ services:
     # Own image tag: never replaces fixkaro-backend:staging if this is run on the server by mistake (LA-12)
     image: fixkaro-backend:localcheck
     environment:
-      DATABASE_URL: postgresql://fixkaro:${DOLLAR}{POSTGRES_PASSWORD}@postgres:5432/${DB}?sslmode=require&schema=public
+      DATABASE_URL: postgresql://fixkaro_app:${DOLLAR}{DB_APP_PASSWORD}@postgres:5432/${DB}?sslmode=require&schema=public
     ports:
       - "127.0.0.1:${PORT}:3000"
   caddy:
@@ -104,8 +104,14 @@ for i in $(seq 1 60); do
   [ "${i}" -lt 60 ] || { echo "FAIL: postgres not healthy"; exit 1; }; sleep 2
 done
 echo "== prisma migrate deploy (throwaway database ${DB})"
-"${DC[@]}" run --rm --no-deps --entrypoint npx backend prisma migrate deploy
-"${DC[@]}" run --rm --no-deps --entrypoint npx backend prisma migrate status
+# Same roles as the server: migrations as the owner, the backend as the app role (db_roles.sh reaches this stack)
+export FIXKARO_DB="${DB}" COMPOSE_PROJECT_NAME="${PROJECT}" COMPOSE_PATH_SEPARATOR=: COMPOSE_FILE="docker-compose.yml:${WORK}/override.yml"
+bash ./db_roles.sh
+OWNER_PW="$(awk 'index($0, "DB_OWNER_PASSWORD=")==1 { print substr($0, 19); exit }' staging.env)"
+as_owner() { DATABASE_URL="postgresql://fixkaro_owner:${OWNER_PW}@postgres:5432/${DB}?sslmode=require&schema=public" "${DC[@]}" run --rm --no-deps -e DATABASE_URL --entrypoint npx backend prisma migrate "$@"; }
+as_owner deploy
+as_owner status
+bash ./db_roles.sh
 echo "PASS  migrations: prisma migrate deploy applied all, migrate status reports none pending"
 echo "== start backend"; "${DC[@]}" up -d backend
 for i in $(seq 1 60); do

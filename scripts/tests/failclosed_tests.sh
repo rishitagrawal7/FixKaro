@@ -66,8 +66,9 @@ fi
 if want local; then
   B="${T}/lc/bin"; R="${T}/lc/repo"
   mkdir -p "${R}/deploy/staging" "${R}/scripts/staging"
-  cp "${ROOT}"/deploy/staging/{local_check.sh,image_checks.sh,staging.env.example,docker-compose.yml} "${R}/deploy/staging/"
-  shim "${B}/docker" 'case "$1" in inspect) echo healthy;; compose) case "$*" in *" ps -q"*) echo cid;; esac;; esac; exit 0'
+  cp "${ROOT}"/deploy/staging/{local_check.sh,image_checks.sh,db_roles.sh,staging.env.example,docker-compose.yml} "${R}/deploy/staging/"
+  shim "${B}/docker" 'case "$1" in inspect) echo healthy;; compose) case "$*" in *" ps -q"*) echo cid;; *"psql -X"*) cat >/dev/null;; esac;; esac; exit 0'
+  shim "${B}/stat" 'case "$*" in *%a*) echo 600;; *) /usr/bin/stat "$@";; esac'
   shim "${B}/curl" 'case "$*" in *ready*) echo "{\"database\":\"connected\"}";; *health*) echo "{\"status\":\"ok\"}";; esac'
   printf '#!/usr/bin/env bash\necho "PASS  /health"\nexit 1\n' > "${R}/scripts/staging/smoke.sh"
   run env PATH="${B}:${PATH}" bash "${R}/deploy/staging/local_check.sh"
@@ -97,6 +98,16 @@ if want hardening; then
   holds 'hardening: the API site has HSTS, CSP and frame headers' 'api | grep -q Strict-Transport-Security && api | grep -q "?Content-Security-Policy" && api | grep -q "X-Frame-Options \"DENY\""'
   holds 'hardening: the edge caps the request body' 'api | grep -q "max_size 6MB"'
   holds 'hardening: the edge times slow clients out' 'grep -q "read_header 10s" "${Y}" && grep -q "read_body 60s" "${Y}"'
+  holds 'hardening: the backend connects as the app role, not the superuser' 'svc backend | grep -q "DATABASE_URL: postgresql://fixkaro_app:" && ! svc backend | grep -q "postgresql://fixkaro:"'
+  holds 'hardening: the backend is not given the superuser or owner password' 'svc backend | grep -q "POSTGRES_PASSWORD: \"\"" && svc backend | grep -q "DB_OWNER_PASSWORD: \"\""'
+  for s in bootstrap_server deploy_update; do holds "hardening: ${s}.sh sets the database roles up" 'grep -qE "^[^#]*bash \./db_roles\.sh" "${ROOT}/deploy/staging/${s}.sh"'; done
+  DF="${ROOT}/backend/Dockerfile"
+  runner() { awk '{sub(/\r$/,"")} /^FROM .* AS runner$/{f=1} f' "${DF}"; }
+  holds 'hardening: every base image of the backend is pinned by digest' '[ "$(grep -c "^FROM " "${DF}")" = 2 ] && ! grep "^FROM " "${DF}" | grep -qv "@sha256:[0-9a-f]\{64\}"'
+  holds 'hardening: the backend image runs as a non-root user' 'runner | grep -q "^USER fastify"'
+  holds 'hardening: the runtime has production dependencies only' 'runner | grep -q "npm ci --omit=dev && rm -rf node_modules/typescript" && ! runner | grep -qE "^COPY --from=builder /app/(node_modules |src |scripts )|^RUN npm ci *$"'
+  holds 'hardening: the image has a healthcheck' 'runner | grep -q "^HEALTHCHECK" && runner | grep -q "localhost:3000/ready"'
+  holds 'hardening: env files, keys and dumps stay out of the build context' '[ "$(tr -d "\r" < "${ROOT}/backend/.dockerignore" | grep -cxF -e "**/.env*" -e "*.pem" -e "*.key" -e "*.dump" -e google-services.json)" = 5 ]'
   N="${ROOT}/backend/deployment/nginx.conf"
   holds 'hardening: the old stack logs no query string and sends HSTS' 'grep -q "\$request_method \$uri" "${N}" && ! grep -qF "\"\$request\"" "${N}" && ! grep -qF "http_referer\"" "${N}" && grep -q "add_header Strict-Transport-Security" "${N}"'
 fi
@@ -112,6 +123,7 @@ if want env; then
     echo "JWT_SECRET=$(printf 'j%.0s' $(seq 40))"
     echo "POSTGRES_PASSWORD=$(printf 'b%.0s' $(seq 40))"
     echo 'CORS_ORIGINS=https://staging.fake.in'
+    echo "DB_OWNER_PASSWORD=$(printf 'c%.0s' $(seq 40))"; echo "DB_APP_PASSWORD=$(printf 'd%.0s' $(seq 40))"
   } > "${E}/st/staging.env"; : > "${E}/st/backup.env"
   run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
   expect 'server_env_check: no mode file is a failure, not "staging"' 1 --has 'deploy mode unknown' --not 'SERVER ENV OK'
@@ -119,6 +131,10 @@ if want env; then
   run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
   expect 'server_env_check: good staging env passes (control)' 0 --has 'SERVER ENV OK'
   cp "${E}/st/staging.env" "${E}/good.env"
+  sed -i 's/^DB_APP_PASSWORD=.*/DB_APP_PASSWORD=CHANGE_ME/' "${E}/st/staging.env"
+  run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
+  expect 'server_env_check: no app database password is refused' 1 --has 'FAIL  the app and migration database roles'
+  cp "${E}/good.env" "${E}/st/staging.env"
   for extra in 'AUTO_MIGRATE_ON_BOOT=true # temp' 'export AUTO_MIGRATE_ON_BOOT=true' ' YOUPI_X=1' 'DEV_SKIP_OTP=true' 'RAZORPAY_KEY_ID=rzp_live_abc' $'AUTO_MIGRATE_ON_BOOT=true\r'; do
     { cat "${E}/good.env"; printf '%s\n' "${extra}"; } > "${E}/st/staging.env"
     run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"

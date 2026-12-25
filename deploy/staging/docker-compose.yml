@@ -132,7 +132,11 @@ services:
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: "3000"
-      DATABASE_URL: postgresql://fixkaro:${POSTGRES_PASSWORD}@postgres:5432/fixkaro?sslmode=require&schema=public
+      # Data access only (db_roles.sh): no create, alter or drop. Migrations use fixkaro_owner through migrate.sh
+      DATABASE_URL: postgresql://fixkaro_app:${DB_APP_PASSWORD:-run-db_roles.sh}@postgres:5432/fixkaro?sslmode=require&schema=public
+      # env_file hands over all of staging.env: the stronger database passwords are blanked for the app
+      POSTGRES_PASSWORD: ""
+      DB_OWNER_PASSWORD: ""
       REDIS_URL: redis://redis:6379
       TRUST_PROXY: "1"
       DEV_SKIP_OTP: "false"

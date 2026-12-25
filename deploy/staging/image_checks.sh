@@ -31,11 +31,17 @@ if [ "${tests_rc}" -ne 0 ]; then fail "test-file scan did not run (docker exit $
 elif [ -z "${tests}" ]; then pass "no test folders, fixtures or *.test files in /app"
 else fail "test files in the image: $(echo "${tests}" | head -5 | paste -sd ' ' -)"; fi
 
+# 2b. Production dependencies only
+dev_rc=0; dev="$(in_image 'for p in typescript vitest tsx puppeteer-core autocannon; do [ ! -e "/app/node_modules/$p" ] || echo "$p"; done')" || dev_rc=$?
+if [ "${dev_rc}" -ne 0 ]; then fail "dev-dependency check did not run (docker exit ${dev_rc})"
+elif [ -z "${dev}" ]; then pass "no dev dependencies in the image"
+else fail "dev dependencies in the image: $(echo "${dev}" | paste -sd ' ' -)"; fi
+
 # 3. Files the app needs are readable by the image user (LAUNCH_AUTOMATION_REVIEW LA-01)
 # Note: CI checkouts are 0644, so this proves the image layout, not the server umask case (git_pub covers that)
-un_rc=0; unreadable="$(in_image 'for f in $(find /app/dist /app/prisma /app/scripts /app/src /app/package.json /app/entrypoint.sh -type f 2>/dev/null); do [ -r "$f" ] || echo "$f"; done; [ -r /app/prisma/schema.prisma ] || echo /app/prisma/schema.prisma; [ -x /app/entrypoint.sh ] || echo "/app/entrypoint.sh (not executable)"')" || un_rc=$?
+un_rc=0; unreadable="$(in_image 'for f in $(find /app/dist /app/prisma /app/ops /app/package.json /app/entrypoint.sh -type f 2>/dev/null); do [ -r "$f" ] || echo "$f"; done; [ -r /app/prisma/schema.prisma ] || echo /app/prisma/schema.prisma; [ -x /app/entrypoint.sh ] || echo "/app/entrypoint.sh (not executable)"')" || un_rc=$?
 if [ "${un_rc}" -ne 0 ]; then fail "readability check did not run (docker exit ${un_rc})"
-elif [ -z "${unreadable}" ]; then pass "dist, prisma, scripts, src, package.json and entrypoint are readable by the image user"
+elif [ -z "${unreadable}" ]; then pass "dist, prisma, ops, package.json and entrypoint are readable by the image user"
 else fail "not readable by the image user: $(echo "${unreadable}" | head -5 | paste -sd ' ' -)"; fi
 wr_rc=0; writable="$(in_image 'find /app -path /app/node_modules -prune -o -type f -perm -o+w -print 2>/dev/null')" || wr_rc=$?
 writable="$(printf '%s' "${writable}" | head -5)"

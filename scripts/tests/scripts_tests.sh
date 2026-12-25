@@ -7,7 +7,7 @@
 set -uo pipefail
 # shellcheck source=scripts/tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-GROUPS_WANTED="${*:-syntax bootstrap backup offsite migrate rollback lightsail secrets killswitch release install}"
+GROUPS_WANTED="${*:-syntax bootstrap backup offsite migrate dbroles rollback lightsail secrets killswitch release install}"
 
 # ---------------------------------------------------------------------------------------------------------------
 if want syntax; then
@@ -106,7 +106,7 @@ fi
 # a staging folder with a fake docker that plays postgres and the aws-cli container
 stack() {  # stack DIR
   local d="$1"; mkdir -p "${d}/bin" "${d}/st/backups" "${d}/home"
-  cp "${ROOT}"/deploy/staging/{backup.sh,restore-test.sh,migrate.sh,backup_offsite.sh} "${d}/st/"
+  cp "${ROOT}"/deploy/staging/{backup.sh,restore-test.sh,migrate.sh,db_roles.sh,backup_offsite.sh} "${d}/st/"
   printf 'POSTGRES_PASSWORD=x\n' > "${d}/st/staging.env"
   printf 'BACKUP_BUCKET=b\nBACKUP_REGION=ap-south-1\nAWS_ACCESS_KEY_ID=AKIAFAKE\nAWS_SECRET_ACCESS_KEY=zzBUCKETSECRETzz\nBACKUP_KEEP_MONTHLY=1\n' > "${d}/st/backup.env"
   shim "${d}/bin/stat" 'case "$*" in *%a*) echo "${FAKE_MODE:-600}";; *) /usr/bin/stat "$@";; esac'
@@ -120,7 +120,8 @@ case "$*" in
   *"s3 cp s3://"*) [ -z "${DOWNLOAD_FAILS:-}" ] || exit 1; case "$*" in *restore-test.age*) echo "${AGE_HEAD:-age-encryption.org/v1}" > backups/restore-test.age;; *) echo PGDMP > backups/restore-test.dump;; esac;;
   *"s3 rm"*) echo "RM ${@: -2:1}" >> "${SIM}/rm.log";;
   *"migrate status"*) [ -n "${DB_DOWN:-}" ] && { echo "Error: P1001 can not reach database"; exit 1; }; echo "1 migration not yet been applied"; [ -z "${PENDING_NAME:-}" ] || echo "${PENDING_NAME}"; exit 1;;
-  *"migrate deploy"*) echo "applied";;
+  *"migrate deploy"*) echo "deploy-as ${DATABASE_URL%%:[0-9a-f]*@*}" >> "${SIM}/calls.log"; echo "applied";;
+  *"psql -X"*) cat >> "${SIM}/sql.log"; [ -z "${ROLES_FAIL:-}" ] || exit 1;;
   *psql*) case "$*" in *_prisma_migrations*) echo "${MIGRATIONS:-43}|1|1|1";; *) :;; esac;;
 esac
 exit 0'
@@ -223,9 +224,41 @@ if want migrate; then
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
+if want dbroles; then
+  D="${T}/dr"; stack "${D}"; E="${D}/st/staging.env"
+  printf 'POSTGRES_PASSWORD=x\nDB_OWNER_PASSWORD=CHANGE_ME\nSTAGING_DOMAIN=fixkaro-sim.in\n' > "${E}"
+  pw() { awk -v k="$1" 'index($0,k"=")==1{print substr($0,length(k)+2)}' "${E}"; }
+  st "${D}" db_roles.sh X=1; expect 'dbroles: first run sets the roles up' 0 --has 'data access only'
+  check 'dbroles: two different hex passwords are generated, the other lines stay' '[[ "$(pw DB_OWNER_PASSWORD)" =~ ^[0-9a-f]{48}$ ]] && [[ "$(pw DB_APP_PASSWORD)" =~ ^[0-9a-f]{48}$ ]] && [ "$(pw DB_OWNER_PASSWORD)" != "$(pw DB_APP_PASSWORD)" ] && grep -qx "STAGING_DOMAIN=fixkaro-sim.in" "${E}" && [ "$(grep -c ^DB_OWNER_PASSWORD= "${E}")" = 1 ]'
+  check 'dbroles: no password is printed or passed as an argument' '! grep -qF -e "$(pw DB_OWNER_PASSWORD)" -e "$(pw DB_APP_PASSWORD)" "${T}/out" "${D}/calls.log"'
+  check 'dbroles: the passwords reach psql on stdin' 'grep -qF "set app_pw '\''$(pw DB_APP_PASSWORD)'\''" "${D}/sql.log" && grep -qF "set owner_pw '\''$(pw DB_OWNER_PASSWORD)'\''" "${D}/sql.log"'
+  for r in owner app; do check "dbroles: fixkaro_${r} is no superuser and cannot create roles or databases" 'grep -q "^ALTER ROLE fixkaro_${r} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS" "${D}/sql.log"'; done
+  check 'dbroles: the app gets row rights only, never create or ownership' 'grep -q "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO fixkaro_app" "${D}/sql.log" && grep -q "REVOKE ALL ON SCHEMA public FROM PUBLIC" "${D}/sql.log" && ! grep -qE "GRANT (ALL|CREATE|[A-Z, ]*TRUNCATE).*fixkaro_app|TO fixkaro_app WITH|OWNER TO fixkaro_app" "${D}/sql.log"'
+  check 'dbroles: the app cannot rewrite the migration history' 'grep -q "REVOKE INSERT, UPDATE, DELETE ON public._prisma_migrations FROM fixkaro_app" "${D}/sql.log"'
+  check 'dbroles: a failing statement cannot log a password' 'grep -q "log_min_error_statement = .panic." "${D}/sql.log" && grep -q "log_statement = .none." "${D}/sql.log"'
+  cp "${E}" "${D}/first.env"; st "${D}" db_roles.sh X=1
+  check 'dbroles: a second run changes nothing in staging.env' '[ "${RC}" = 0 ] && cmp -s "${D}/first.env" "${E}"'
+  st "${D}" db_roles.sh ROLES_FAIL=1; expect 'dbroles: a failing psql is a failure' 1 --has 'could not set up' --not 'data access only'
+  st "${D}" db_roles.sh FAKE_MODE=644; expect 'dbroles: a world-readable env file is refused' 1 --has 'chmod 600'
+  sed -i "s/^DB_APP_PASSWORD=.*/DB_APP_PASSWORD=it's-not-hex/" "${E}"; : > "${D}/sql.log"; st "${D}" db_roles.sh X=1
+  check 'dbroles: a password that is not hex never reaches SQL' '[ "${RC}" != 0 ] && [ ! -s "${D}/sql.log" ]'
+  sed -i "s/^DB_APP_PASSWORD=.*/DB_APP_PASSWORD=$(pw DB_OWNER_PASSWORD)/" "${E}"; st "${D}" db_roles.sh X=1
+  expect 'dbroles: app and owner sharing a password is refused' 1 --has 'must all differ'
+  # ---- migrate.sh uses the owner role and sets the grants again afterwards
+  cp "${D}/first.env" "${E}"; echo PGDMP > "${D}/st/backups/fixkaro-staging-20260101T000000Z.dump"; : > "${D}/st/backups/fixkaro-staging-20260101T000000Z.dump.uploaded"
+  : > "${D}/calls.log"; st "${D}" migrate.sh X=1
+  check 'dbroles: migrations are applied as the owner role' '[ "${RC}" = 0 ] && grep -qx "deploy-as postgresql://fixkaro_owner" "${D}/calls.log" && grep -q "run --rm --no-deps -e DATABASE_URL --entrypoint npx backend prisma migrate deploy" "${D}/calls.log"'
+  check 'dbroles: ... without the password on the command line or screen' '! grep -qF "$(pw DB_OWNER_PASSWORD)" "${D}/calls.log" "${T}/out"'
+  check 'dbroles: roles are set before the migration and granted again after it' '[ "$(grep -n "psql -X" "${D}/calls.log" | head -1 | cut -d: -f1)" -lt "$(grep -n "migrate deploy" "${D}/calls.log" | head -1 | cut -d: -f1)" ] && [ "$(grep -n "psql -X" "${D}/calls.log" | tail -1 | cut -d: -f1)" -gt "$(grep -n "migrate deploy" "${D}/calls.log" | tail -1 | cut -d: -f1)" ]'
+  : > "${D}/calls.log"; ARGS=--dry-run st "${D}" migrate.sh X=1
+  check 'dbroles: --dry-run changes no role' '[ "${RC}" = 0 ] && ! grep -q "psql -X" "${D}/calls.log"'
+fi
+
+# ---------------------------------------------------------------------------------------------------------------
 if want rollback; then
   R="${T}/rb"; mkdir -p "${R}/bin" "${R}/fake" "${R}/state"
   shim "${R}/bin/flock" 'exit 0'
+  shim "${R}/bin/stat" 'case "$*" in *%a*) echo 600;; *) /usr/bin/stat "$@";; esac'
   shim "${R}/bin/docker" 'F="${FAKE}"; tag() { echo "$F/tag_$(echo "$1" | tr ":/" "__")"; }
 echo "$*" >> "$F/calls.log"
 case "$1" in info) exit 0;; image) case "$2" in inspect) cat "$(tag "${@: -1}")" 2>/dev/null || exit 1;; ls) :;; esac;;
@@ -234,12 +267,12 @@ case "$1" in info) exit 0;; image) case "$2" in inspect) cat "$(tag "${@: -1}")"
  compose) shift; while [ "$1" = --env-file ]; do shift 2; done
    case "$1" in ps) echo cid;; up) [ -z "${UPFAIL:-}" ] || exit 1; cat "$(tag fixkaro-backend:staging)" > "$F/container";; build) echo sha256:rebuilt > "$(tag fixkaro-backend:staging)";; exec) shift; [ "$1" = -T ] && shift; svc="$1"; shift
      if [ "$svc" = backend ]; then echo "{\"database\":\"connected\"}"; elif [[ "$*" == pg_dump* ]]; then echo PGDMP; elif [[ "$*" == pg_restore* ]]; then cat >/dev/null; [ -z "${BAD_DUMP:-}" ] || exit 1
-     elif [[ "$*" == *psql* ]]; then case "${@: -1}" in *to_regclass*) echo t;; *count*) echo 0;; esac; fi;; esac;; esac; exit 0'
+     elif [[ "$*" == *"psql -X"* ]]; then cat >/dev/null; elif [[ "$*" == *psql* ]]; then case "${@: -1}" in *to_regclass*) echo t;; *count*) echo 0;; esac; fi;; esac;; esac; exit 0'
   fake_clock "${R}/bin"
   git -c init.defaultBranch=main init -q "${R}/app"; A="${R}/app"
   git -C "${A}" config core.autocrlf false; git -C "${A}" config user.email t@t; git -C "${A}" config user.name t
   mkdir -p "${A}/deploy/staging" "${A}/scripts/staging" "${A}/backend/prisma/migrations"
-  cp "${ROOT}"/deploy/staging/{rollback.sh,ops_lib.sh,Caddyfile} "${A}/deploy/staging/"
+  cp "${ROOT}"/deploy/staging/{rollback.sh,ops_lib.sh,db_roles.sh,Caddyfile} "${A}/deploy/staging/"
   printf 'deploy/staging/staging.env\ndeploy/staging/backups/\n' > "${A}/.gitignore"
   git -C "${A}" add -A; git -C "${A}" commit -qm v1; V1="$(git -C "${A}" rev-parse HEAD)"
   echo x > "${A}/v2"; git -C "${A}" add -A; git -C "${A}" commit -qm v2; V2="$(git -C "${A}" rev-parse HEAD)"
@@ -260,7 +293,8 @@ case "$1" in info) exit 0;; image) case "$2" in inspect) cat "$(tag "${@: -1}")"
   check 'rollback: ... and no database was touched' '! grep -qiE "CREATE DATABASE|RENAME TO|stop backend" "${R}/fake/calls.log"'
   : > "${R}/fake/calls.log"; EXTRA=BAD_DUMP=1; rb --restore-db backups/d.dump --yes --i-understand-data-loss; EXTRA=
   check 'rollback: an unreadable dump is refused before anything stops' '[ "${RC}" != 0 ] && grep -q "not a readable pg_dump file" "${T}/out" && ! grep -qE "stop backend|RENAME TO" "${R}/fake/calls.log"'
-  rb --restore-db backups/d.dump --yes --i-understand-data-loss; expect 'rollback: a good dump restores (control)' 0 --has 'RESTORED from'
+  : > "${R}/fake/calls.log"; rb --restore-db backups/d.dump --yes --i-understand-data-loss; expect 'rollback: a good dump restores (control)' 0 --has 'RESTORED from'
+  check 'rollback: a restored database gets its roles back before the backend starts' 'r="$(grep -n "psql -X" "${R}/fake/calls.log" | head -1 | cut -d: -f1)"; s="$(grep -n "start backend" "${R}/fake/calls.log" | tail -1 | cut -d: -f1)"; [ -n "${r}" ] && [ -n "${s}" ] && [ "${r}" -lt "${s}" ]'
   git -C "${A}" checkout -q --detach "${V2}"; rm -f "${R}/state/running.env"; echo sha256:new > "${R}/fake/container"; echo sha256:new > "${R}/fake/tag_fixkaro-backend_staging"
   EXTRA=UPFAIL=1; rb --yes; EXTRA=
   expect 'rollback: a healthy container still on another image is a failure' 1 --has 'another image' --not 'ROLLED BACK to'

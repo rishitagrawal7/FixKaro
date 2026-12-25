@@ -33,7 +33,7 @@ Configure the following environment variables in your server environment or secr
 
 ### One-time setup before launch
 
-1. **Admin passwords** (phone OTP no longer opens the admin console): run `docker exec -it fixkaro_backend_prod npm run admin:set-password` (or `npm run admin:set-password` in `backend`) for every admin and staff member.
+1. **Admin passwords** (phone OTP no longer opens the admin console): run `docker exec -it fixkaro_backend_prod node ops/scripts/set-admin-password.js` (or `npm run admin:set-password` in `backend`) for every admin and staff member.
 2. **Firebase service account**: Firebase console -> Project settings -> Service accounts -> Generate new private key. Put the values above in the server's secrets, never in git. The account needs permission to send FCM messages and write to the Storage bucket.
 3. **Crash reporting**: Firebase console -> Crashlytics -> enable it for the customer and worker Android apps.
 4. **Razorpay webhook**: point it at `https://api.fixkaro.in/api/v1/payments/razorpay/webhook` with events `payment.captured`, `payment.failed`, `order.paid` and `refund.processed`.

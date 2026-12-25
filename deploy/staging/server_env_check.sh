@@ -45,6 +45,7 @@ check "no live Razorpay key" '! grep -q "rzp_live_" staging.env'
 check "DATA_ENCRYPTION_KEY is 32 bytes" 'k="$(get DATA_ENCRYPTION_KEY)"; [[ "${k}" =~ ^[0-9a-fA-F]{64}$ ]] || [ "$(printf %s "${k}" | tr "_-" "/+" | base64 -d 2>/dev/null | wc -c)" -eq 32 ]'
 check "JWT_SECRET is at least 32 characters" '[ "$(get JWT_SECRET | tr -d "\n" | wc -c)" -ge 32 ]'
 check "POSTGRES_PASSWORD is hex (it sits in a URL)" '[[ "$(get POSTGRES_PASSWORD)" =~ ^[0-9a-f]{32,}$ ]]'
+check "the app and migration database roles have their own passwords (db_roles.sh)" '[[ "$(get DB_APP_PASSWORD)" =~ ^[0-9a-f]{32,}$ ]] && [[ "$(get DB_OWNER_PASSWORD)" =~ ^[0-9a-f]{32,}$ ]] && [ "$(get DB_APP_PASSWORD)" != "$(get DB_OWNER_PASSWORD)" ] && [ "$(get DB_APP_PASSWORD)" != "$(get POSTGRES_PASSWORD)" ]'
 check "CORS_ORIGINS is set and has no wildcard" 'c="$(get CORS_ORIGINS)"; [ -n "${c}" ] && [[ "${c}" != *"*"* ]] && [[ "${c}" != *CHANGE_ME* ]]'
 adapter="$(get SMS_ADAPTER)"; mode_file="${HOME}/.fixkaro-deploy/mode"
 deploy_mode="$(cat "${mode_file}" 2>/dev/null || true)"

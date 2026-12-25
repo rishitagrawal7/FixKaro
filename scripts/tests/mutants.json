@@ -137,5 +137,21 @@
   ["hard: no body cap at the edge", "deploy/staging/Caddyfile", "max_size 6MB", "max_size 600MB", "hardening", "caps the request body"],
   ["hard: nginx logs full request", "backend/deployment/nginx.conf", "$request_method $uri $server_protocol", "$request", "hardening", "logs no query string"],
   ["hard: reboot flag ignored", "deploy/staging/monitoring/monitor.sh", "[ -f \"${REBOOT_FILE:-/var/run/reboot-required}\" ]", "false", "monitor", "pending reboot"],
-  ["hard: go_nogo confirms only production", "scripts/release/go_nogo.ps1", "needs the confirmation\n  if ($kind -ne 'local') {", "needs the confirmation\n  if ($kind -eq 'production') {", "gonogo", "host confirmed"]
+  ["hard: go_nogo confirms only production", "scripts/release/go_nogo.ps1", "needs the confirmation\n  if ($kind -ne 'local') {", "needs the confirmation\n  if ($kind -eq 'production') {", "gonogo", "host confirmed"],
+  ["roles: app is a superuser", "deploy/staging/db_roles.sh", "ALTER ROLE fixkaro_app WITH LOGIN NOSUPERUSER", "ALTER ROLE fixkaro_app WITH LOGIN SUPERUSER", "dbroles", "fixkaro_app is no superuser"],
+  ["roles: app may create in the schema", "deploy/staging/db_roles.sh", "GRANT USAGE ON SCHEMA public TO fixkaro_app;", "GRANT CREATE, USAGE ON SCHEMA public TO fixkaro_app;", "dbroles", "never create or ownership"],
+  ["roles: password on the command line", "deploy/staging/db_roles.sh", "-U fixkaro -d \"${DB}\" -v ON_ERROR_STOP=1", "-U fixkaro -d \"${DB}\" -v app_pw=\"${APP_PW}\" -v ON_ERROR_STOP=1", "dbroles", "passed as an argument"],
+  ["roles: new password on every run", "deploy/staging/db_roles.sh", "if [ -z \"${v}\" ] || [ \"${v}\" = CHANGE_ME ]; then", "if true; then", "dbroles", "second run changes nothing"],
+  ["roles: migration history writable", "deploy/staging/db_roles.sh", "SELECT 'REVOKE INSERT, UPDATE, DELETE ON public._prisma_migrations FROM fixkaro_app'", "SELECT 'SELECT 1'", "dbroles", "migration history"],
+  ["roles: any password reaches SQL", "deploy/staging/db_roles.sh", "=~ ^[0-9a-f]{32,}$ ]] ||", "=~ . ]] ||", "dbroles", "never reaches SQL"],
+  ["roles: migrate runs as the app", "deploy/staging/migrate.sh", "STATUS_OUT=\"$(prisma_migrate status 2>&1)\"\n", "STATUS_OUT=\"$(prisma_migrate status 2>&1)\"\nOWNER_PW=\"\"\n", "dbroles", "applied as the owner role"],
+  ["roles: no grants after migrating", "deploy/staging/migrate.sh", "bash ./db_roles.sh   # grants", "true   # grants", "dbroles", "granted again after it"],
+  ["roles: restore leaves no grants", "deploy/staging/rollback.sh", "if [ -f db_roles.sh ]; then", "if false; then", "rollback", "roles back"],
+  ["roles: backend connects as superuser", "deploy/staging/docker-compose.yml", "postgresql://fixkaro_app:${DB_APP_PASSWORD:-run-db_roles.sh}", "postgresql://fixkaro:${POSTGRES_PASSWORD}", "hardening", "app role, not the superuser"],
+  ["roles: backend gets the owner password", "deploy/staging/docker-compose.yml", "      DB_OWNER_PASSWORD: \"\"\n", "", "hardening", "superuser or owner password"],
+  ["roles: env check accepts no password", "deploy/staging/server_env_check.sh", "check \"the app and migration database roles have their own passwords (db_roles.sh)\" '", "check \"the app and migration database roles have their own passwords (db_roles.sh)\" 'true || ", "env", "app database password"],
+  ["image: unpinned base", "backend/Dockerfile", "AS runner", "AS runner\nFROM node:22-alpine", "hardening", "pinned by digest"],
+  ["image: runs as root", "backend/Dockerfile", "USER fastify", "USER root", "hardening", "non-root user"],
+  ["image: dev dependencies kept", "backend/Dockerfile", "npm ci --omit=dev && rm", "npm ci && rm", "hardening", "production dependencies only"],
+  ["image: env files baked", "backend/.dockerignore", "**/.env*\n", "", "hardening", "out of the build context"]
 ]
