@@ -497,7 +497,15 @@ describe('Item 1 – Pilot-Critical Admin Mutations Smoke Tests (Real DB)', () =
     });
     expect(failRes.statusCode).toBe(200);
 
-    // Retry (PROCESSING) -> Mark Paid (PAID)
+    // A failed payout stays failed; the retry is a new request
+    const revived = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/admin/payouts/${PAYOUT_ID}/status`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { status: 'PROCESSING', reason: 'Retry payout' },
+    });
+    expect(revived.statusCode).toBe(409);
+    await prisma.workerPayout.update({ where: { id: PAYOUT_ID }, data: { status: 'REQUESTED' } });
     const retryRes = await app.inject({
       method: 'PATCH',
       url: `/api/v1/admin/payouts/${PAYOUT_ID}/status`,
@@ -510,7 +518,7 @@ describe('Item 1 – Pilot-Critical Admin Mutations Smoke Tests (Real DB)', () =
       method: 'PATCH',
       url: `/api/v1/admin/payouts/${PAYOUT_ID}/status`,
       headers: { authorization: `Bearer ${adminToken}` },
-      payload: { status: 'PAID', reason: 'UTR settled' },
+      payload: { status: 'PAID', reason: 'UTR settled', utrNumber: 'UTR-ITEM1-1' },
     });
     expect(paidRes.statusCode).toBe(200);
 

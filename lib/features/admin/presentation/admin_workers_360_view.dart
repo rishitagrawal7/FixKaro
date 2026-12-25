@@ -140,11 +140,12 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
             ElevatedButton(
               onPressed: () async {
                 if (reasonController.text.trim().isEmpty) return;
+                if (!adminNumbersOk(ctx, decimal: {'Dispatch radius': radiusController}, whole: {'Accept timeout': timeoutController, 'Max concurrent jobs': maxJobsController})) return;
                 Navigator.pop(ctx);
                 await _repository.updateAppControls({
-                  'dispatchRadiusKm': double.tryParse(radiusController.text) ?? 15.0,
-                  'acceptTimeoutSeconds': int.tryParse(timeoutController.text) ?? 45,
-                  'maxConcurrentJobs': int.tryParse(maxJobsController.text) ?? 2,
+                  'dispatchRadiusKm': double.parse(radiusController.text.trim()),
+                  'acceptTimeoutSeconds': int.parse(timeoutController.text.trim()),
+                  'maxConcurrentJobs': int.parse(maxJobsController.text.trim()),
                   'autoAssignEnabled': autoAssign,
                   'reason': reasonController.text.trim(),
                 });

@@ -1,3 +1,4 @@
+import { wasReopened } from './booking-admin-guard.service.js';
 import { isOutcomeUnknown, markRefundUnknown } from './refund-outcome.js';
 import { recordCashLateFee } from './late-fee.service.js';
 import { BookingStatus, Prisma, PrismaClient } from '@prisma/client';
@@ -134,13 +135,15 @@ export async function cancelBookingWithRefund(
   }
 ) {
   const { bookingId, actorUserId, reason } = opts;
+  // A finished job that was reopened is never refunded by the cancel itself
+  const refund = opts.refund !== false && !(await wasReopened(prisma, bookingId));
   let cancelled = false;
   let pending: PendingRefund[] = [];
   const booking = await transitionBookingStatus(
     prisma, bookingId, BookingStatus.CANCELLED, actorUserId, reason,
     async (tx) => {
       cancelled = true;
-      if (opts.refund !== false) pending = await reserveRefunds(tx, opts, { feePaise: opts.feePaise });
+      if (refund) pending = await reserveRefunds(tx, opts, { feePaise: opts.feePaise });
       if (typeof (tx as any).cashCollection?.updateMany === 'function') {
         await tx.cashCollection.updateMany({ where: { bookingId, status: 'PENDING_CONFIRMATION' }, data: { status: 'CANCELLED' } });
       }

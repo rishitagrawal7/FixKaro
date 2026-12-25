@@ -84,9 +84,10 @@ class _AdminSubscriptionManagementViewState extends State<AdminSubscriptionManag
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
             onPressed: () async {
               if (nameCtrl.text.isEmpty || priceCtrl.text.isEmpty) return;
+              if (!adminNumbersOk(context, decimal: {'Price': priceCtrl})) return;
               final ok = await _repository.createMembershipPlan(
                 name: nameCtrl.text.trim(),
-                priceRupees: num.tryParse(priceCtrl.text) ?? 999,
+                priceRupees: num.parse(priceCtrl.text.trim()),
                 description: descCtrl.text.trim(),
               );
               if (ctx.mounted && ok) {

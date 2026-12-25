@@ -2,6 +2,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminWorkerTrainingView extends StatefulWidget {
   const AdminWorkerTrainingView({super.key});
@@ -88,12 +89,13 @@ class _AdminWorkerTrainingViewState extends State<AdminWorkerTrainingView> {
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
               onPressed: () async {
                 if (nameCtrl.text.isEmpty) return;
+                if (!adminNumbersOk(context, decimal: {'Duration (Hours)': durCtrl})) return;
                 final ok = await _repository.createTrainingCourse(
                   courseName: nameCtrl.text.trim(),
                   category: catCtrl.text.trim(),
                   description: descCtrl.text.trim(),
                   required: req,
-                  durationHours: num.tryParse(durCtrl.text) ?? 4,
+                  durationHours: num.parse(durCtrl.text.trim()),
                 );
                 if (ctx.mounted && ok) {
                   Navigator.of(ctx).pop();
