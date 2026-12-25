@@ -301,14 +301,15 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              Row(
+                                              Wrap(
+                                                spacing: 8,
+                                                runSpacing: 8,
                                                 children: [
                                                   if (_currentService.rating > 0) ...[
                                                     FixKaroStatusBadge(
                                                       label: tr('service_details.fmt_rating', {'rating': _currentService.rating.toStringAsFixed(1)}),
                                                       color: FixKaroDesignSystem.warningAmber,
                                                     ),
-                                                    const SizedBox(width: 8),
                                                   ],
                                                   FixKaroStatusBadge(
                                                     label:

@@ -25,6 +25,7 @@ import '../services/worker_language_voice_service.dart';
 import 'package:geolocator/geolocator.dart';
 import 'widgets/worker_emergency_sheet.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/network/user_message.dart';
 import '../../../core/network/api_client.dart';
 
 
@@ -528,22 +529,38 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             ),
           ],
           const Divider(height: 24),
-          Row(
-            children: [
-              const Icon(Icons.event_rounded, size: 18, color: FixKaroTheme.mutedText),
-              const SizedBox(width: 8),
-              Text(
-                tr('worker.task_details.date_day_month_year', {'day': task.scheduledDate.day, 'month': task.scheduledDate.month, 'year': task.scheduledDate.year}),
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-              const Spacer(),
-              const Icon(Icons.access_time_rounded, size: 18, color: FixKaroTheme.mutedText),
-              const SizedBox(width: 8),
-              Text(
-                task.timeSlot,
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-            ],
+          // The time moves under the date when both do not fit
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.event_rounded, size: 18, color: FixKaroTheme.mutedText),
+                    const SizedBox(width: 8),
+                    Text(
+                      tr('worker.task_details.date_day_month_year', {'day': task.scheduledDate.day, 'month': task.scheduledDate.month, 'year': task.scheduledDate.year}),
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.access_time_rounded, size: 18, color: FixKaroTheme.mutedText),
+                    const SizedBox(width: 8),
+                    Text(
+                      task.timeSlot,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           if (task.rejectReason != null) ...[
             const Divider(height: 24),
@@ -1655,7 +1672,9 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     if (received != true) return;
     final ok = await _repository.confirmCashCollection(task.id, duePaise);
     notify(
-      ok ? tr('worker.task_details.amount_cash_recorded', {'amount': amount}) : tr('worker.task_details.cash_was_not_recorded'),
+      ok
+          ? tr('worker.task_details.amount_cash_recorded', {'amount': amount})
+          : (_repository.lastActionError ?? tr('worker.task_details.cash_was_not_recorded')),
       isError: !ok,
     );
   }
@@ -1762,7 +1781,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                               } else {
                                 scaffoldMessenger.showSnackBar(
                                   SnackBar(
-                                    content: Text(tr('worker.task_details.failed_to_add_material')),
+                                    content: Text(_repository.lastActionError ?? tr('worker.task_details.failed_to_add_material')),
                                     backgroundColor: FixKaroDesignSystem.errorRose,
                                   ),
                                 );
@@ -2007,12 +2026,20 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
           Future<void> pickAndUpload(ImageSource source) async {
             if (pickedFiles.length >= 3) return;
             final picker = ImagePicker();
-            final XFile? file = await picker.pickImage(
-              source: source,
-              imageQuality: 75,
-              maxWidth: 1280,
-            );
-            if (file == null) return;
+            final XFile? chosen;
+            try {
+              chosen = await picker.pickImage(
+                source: source,
+                imageQuality: 75,
+                maxWidth: 1280,
+                maxHeight: 1280,
+              );
+            } catch (_) {
+              setSheetState(() => uploadError = tr('err_photo_unreadable'));
+              return;
+            }
+            if (chosen == null) return;
+            final XFile file = chosen;
 
             setSheetState(() {
               isUploading = true;
@@ -2023,7 +2050,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             try {
               final url = await _repository.api.uploadFile(
                 'job-proof',
-                await WorkerPhotoService.bytesForUpload(file),
+                await WorkerPhotoService.bytesForUpload(file, kind: 'job-proof'),
                 bookingId: task.id,
               );
               // Save it on the job, so the office sees it too
@@ -2036,7 +2063,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               setSheetState(() {
                 pickedFiles.removeLast();
                 isUploading = false;
-                uploadError = tr('worker.kyc.upload_failed_please_retry');
+                uploadError = userMessage(e, fallbackKey: 'worker.kyc.upload_failed_please_retry');
               });
             }
           }

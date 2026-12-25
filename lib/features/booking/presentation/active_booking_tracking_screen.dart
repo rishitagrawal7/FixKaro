@@ -423,7 +423,7 @@ class _ActiveBookingTrackingScreenState
                                           final cancelled = await _bookingRepo.cancelBookingWithBackend(booking.id, reason: 'Customer cancelled pending payment');
                                           if (!cancelled && context.mounted) {
                                             ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(content: Text(tr('active_booking_tracking.could_not_cancel_the_booking'))),
+                                              SnackBar(content: Text(tr(_bookingRepo.cancelOutcomeUnknown ? 'err_result_unknown' : 'active_booking_tracking.could_not_cancel_the_booking'))),
                                             );
                                           }
                                         }
@@ -954,7 +954,7 @@ class _ActiveBookingTrackingScreenState
                                                 SnackBar(
                                                   content: Text(outcome == CashRecordOutcome.recorded
                                                       ? tr('active_booking_tracking.cash_payment_request_sent')
-                                                      : tr('active_booking_tracking.cash_payment_not_recorded')),
+                                                      : tr(outcome == CashRecordOutcome.unknown ? 'err_result_unknown' : 'active_booking_tracking.cash_payment_not_recorded')),
                                                   backgroundColor: outcome == CashRecordOutcome.recorded ? null : FixKaroDesignSystem.errorRose,
                                                 ),
                                               );

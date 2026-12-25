@@ -141,7 +141,9 @@ class _WorkerOtpScreenState extends State<WorkerOtpScreen> {
         key: Key(sent ? 'otp_resent' : 'otp_resend_failed'),
         content: Text(sent
             ? tr('worker.otp.otp_sent_again_to')
-            : otpFailureMessage(repo.lastLoginErrorCode, repo.lastLoginError?.statusCode, fallback: 'worker.otp.resend_failed')),
+            : repo.lastLoginError?.outcomeUnknown == true
+                ? tr('err_result_unknown')
+                : otpFailureMessage(repo.lastLoginErrorCode, repo.lastLoginError?.statusCode, fallback: 'worker.otp.resend_failed')),
         duration: const Duration(seconds: 3),
       ),
     );

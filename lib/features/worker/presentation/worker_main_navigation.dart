@@ -11,9 +11,12 @@ import '../services/worker_connectivity_service.dart';
 import '../services/worker_location_service.dart';
 import '../services/worker_job_poller.dart';
 import '../services/worker_offline_sync_service.dart';
+import '../services/worker_reliability_service.dart';
 import 'worker_task_details_screen.dart';
 import 'widgets/worker_emergency_sheet.dart';
 import 'widgets/worker_permission_dialog.dart';
+import 'widgets/worker_reliability_banner.dart';
+import 'worker_reliability_screen.dart';
 import 'worker_activity_view.dart';
 import 'worker_dashboard_view.dart';
 import 'worker_earnings_view.dart';
@@ -51,6 +54,17 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> with Widget
       _repository.refreshTasksFromBackend();
     }
     _poller.start();
+    _checkReliability();
+  }
+
+  /// First run on a phone that reports its limits: explain them once. The poll keeps running underneath.
+  Future<void> _checkReliability() async {
+    final service = WorkerReliabilityService.instance;
+    final status = await service.refresh();
+    if (status == null || service.guideSeen || !mounted) return;
+    await service.markGuideSeen();
+    if (!mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WorkerReliabilityScreen()));
   }
 
   @override
@@ -67,6 +81,8 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> with Widget
     if (state == AppLifecycleState.resumed) {
       _poller.start();
       _poller.tick();
+      // The worker may be coming back from the phone's settings
+      WorkerReliabilityService.instance.refresh();
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       _poller.stop();
     }
@@ -275,6 +291,7 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> with Widget
           ),
           // Actions saved offline and still waiting to reach the server (or refused by it), with Retry
           const WorkerPendingSyncBanner(),
+          const WorkerReliabilityBanner(),
           ValueListenableBuilder<WorkerGpsTelemetry>(
             valueListenable: WorkerLocationService.instance.telemetryNotifier,
             builder: (context, telemetry, _) {

@@ -52,6 +52,9 @@ const _known = {
   'ACCOUNT_DISABLED': 'err_account_blocked',
   'CUSTOMER_BLOCKED': 'err_account_blocked',
   'INVALID_FILE': 'err_bad_file',
+  'UNSUPPORTED_FILE': 'err_bad_file',
+  'FILE_TOO_LARGE': 'err_photo_too_large',
+  'PHOTO_UNREADABLE': 'err_photo_unreadable',
   'INVALID_FILE_TYPE': 'err_bad_file',
   'UNAUTHORIZED': 'err_signed_out',
   'INVALID_TOKEN': 'err_signed_out',
@@ -67,6 +70,8 @@ const _known = {
 String userMessage(Object error, {String fallbackKey = 'err_generic'}) {
   if (error is TimeoutException) return tr('err_offline');
   if (error is ApiException) {
+    // Never "try again" for something that may already have happened
+    if (error.outcomeUnknown) return tr('err_result_unknown');
     final key = _known[error.code];
     if (key != null) return tr(key);
     if (error.statusCode == 0 || error.statusCode == 408 || error.code == 'NETWORK_ERROR' || error.code == 'NO_INTERNET') {

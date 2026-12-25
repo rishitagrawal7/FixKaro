@@ -5,6 +5,7 @@ import '../../../../core/network/api_config.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 
 import '../../../../features/booking/data/booking_repository.dart';
+import '../../../booking/data/cash_payment_recorder.dart';
 import '../../../../features/booking/data/tracking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
 import '../../../../features/booking/presentation/booking_receipt_dialog.dart';
@@ -44,6 +45,12 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
   bool _isRefreshing = false;
   bool _isConfirming = false;
   String? _refreshError;
+
+  late final CashPaymentRecorder _cashRecorder = CashPaymentRecorder(
+    record: (id, amount, key) => _bookingRepository.recordCashPaymentOnBackend(id, amount, idempotencyKey: key),
+    // Settled is whatever the server says once the professional has confirmed: ask for it, do not assume it
+    onRecorded: (id) => unawaited(_bookingRepository.syncBookingsFromBackend()),
+  );
 
   Timer? _trackingPollingTimer;
   final ValueNotifier<int> _pollTick = ValueNotifier(0);
@@ -906,8 +913,15 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                           ),
                         ),
+                        if (_cashRecorder.hasRecorded(booking.id))
+                          Text(
+                            tr('active_booking_tracking.cash_waiting_confirm', {'totalPrice': booking.totalPrice.toStringAsFixed(2)}),
+                            key: const Key('web_tracking_cash_waiting'),
+                          )
+                        else
                         OutlinedButton.icon(
-                          onPressed: () async {
+                          onPressed: _cashRecorder.isRunning ? null : () async {
+                            final messenger = ScaffoldMessenger.of(context);
                             final confirmed = await showDialog<bool>(
                               context: context,
                               builder: (ctx) => AlertDialog(
@@ -924,13 +938,19 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                               ),
                             );
                             if (confirmed == true) {
-                              _bookingRepository.updatePaymentStatus(
-                                booking.id,
-                                paymentStatus: 'Settled in Cash',
-                                paymentMethod: 'Cash on Delivery',
-                              );
-                              _bookingRepository.recordCashPaymentOnBackend(booking.id, booking.totalPrice);
+                              final sending = _cashRecorder.submit(booking.id, booking.totalPrice);
                               if (mounted) setState(() {});
+                              final outcome = await sending;
+                              if (!mounted) return;
+                              setState(() {});
+                              if (outcome == CashRecordOutcome.alreadyRunning) return;
+                              messenger.showSnackBar(SnackBar(
+                                content: Text(tr(switch (outcome) {
+                                  CashRecordOutcome.recorded => 'active_booking_tracking.cash_payment_request_sent',
+                                  CashRecordOutcome.unknown => 'err_result_unknown',
+                                  _ => 'active_booking_tracking.cash_payment_not_recorded',
+                                })),
+                              ));
                             }
                           },
                           icon: const Icon(Icons.money_rounded, size: 16),
