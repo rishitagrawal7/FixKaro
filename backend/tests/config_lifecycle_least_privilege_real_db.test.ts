@@ -81,7 +81,9 @@ describe('Config lifecycle under a least-privilege database role', () => {
   });
 
   it('refuses a publish time that is not a date', async () => {
-    const bad = await call('PUT', `/${configKey}/draft`, { draftValues: { value: 3 }, scheduledPublishAt: 'next week' });
-    expect(bad.statusCode).toBe(400);
+    for (const scheduledPublishAt of ['next week', 'foo 2030', 5, '2030-13-45T99:00']) {
+      const bad = await call('PUT', `/${configKey}/draft`, { draftValues: { value: 3 }, scheduledPublishAt });
+      expect(bad.statusCode, String(scheduledPublishAt)).toBe(400);
+    }
   });
 });
