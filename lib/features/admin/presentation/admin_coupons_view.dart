@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminCouponsView extends StatefulWidget {
   const AdminCouponsView({super.key});
@@ -385,13 +386,14 @@ class _AdminCouponsViewState extends State<AdminCouponsView> {
                                   Switch(
                                     value: status == 'ACTIVE',
                                     onChanged: (active) async {
-                                      try {
-                                        await _repository.updateAdminCoupon(c['id'], {
-                                          'status': active ? 'ACTIVE' : 'INACTIVE',
-                                          'reason': 'Status toggled from Admin Console',
-                                        });
-                                        _loadCoupons();
-                                      } catch (_) {}
+                                      final why = await askAdminReason(context, title: active ? 'Activate coupon' : 'Deactivate coupon');
+                                      if (why == null || !context.mounted) return;
+                                      await runAdminAction(
+                                        context,
+                                        () => _repository.updateAdminCoupon(c['id'], {'status': active ? 'ACTIVE' : 'INACTIVE', 'reason': why}),
+                                        failure: 'Coupon not changed',
+                                      );
+                                      if (mounted) _loadCoupons();
                                     },
                                   ),
                                 ],

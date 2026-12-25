@@ -5,6 +5,22 @@ import '../../../core/services/storage_service.dart';
 
 enum AdminRole { admin, staff, superAdmin }
 
+/// 24-hour startTime and endTime of a slot typed as "09:00 AM - 11:00 AM", or null when it is not one.
+Map<String, String>? slotHours(String? slot) {
+  final m = RegExp(r'^\s*(\d{1,2}):([0-5]\d)\s*([AP]M)\s*-\s*(\d{1,2}):([0-5]\d)\s*([AP]M)\s*$', caseSensitive: false)
+      .firstMatch(slot ?? '');
+  if (m == null) return null;
+  String? at(int i) {
+    final h = int.parse(m.group(i)!);
+    if (h < 1 || h > 12) return null;
+    final hour = h % 12 + (m.group(i + 2)!.toUpperCase() == 'PM' ? 12 : 0);
+    return '${hour.toString().padLeft(2, '0')}:${m.group(i + 1)}';
+  }
+
+  final start = at(1), end = at(4);
+  return start == null || end == null ? null : {'startTime': start, 'endTime': end};
+}
+
 /// What the server sent under `data`. [ApiClient] already takes a reply out of its envelope, so
 /// looking for `res['data']` found nothing and left whole admin screens silently empty.
 @visibleForTesting
@@ -5515,7 +5531,8 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/worker-assets/$assetId/assign',
-        body: {'workerId': workerId, 'notes': ?notes},
+        // The route reads assignedWorker
+        body: {'assignedWorker': workerId, 'workerId': workerId, 'notes': ?notes},
       );
       return apiOk(res);
     } catch (e) {
@@ -5565,6 +5582,9 @@ class AdminRepository {
           'maxBookings': ?maxBookings,
           'date': ?date,
           'slotTime': ?slotTime,
+          // The route reads these, not slotTime: without them every slot was saved as 09:00-12:00
+          'slot': ?slotTime,
+          ...?slotHours(slotTime),
           'maxCapacity': ?maxCapacity,
         },
       );
@@ -5902,6 +5922,9 @@ class AdminRepository {
           'title': ?title,
           'bundlePrice': ?bundlePrice,
           'validityDays': ?validityDays,
+          // The route reads name and pricePaise: without them the bundle was saved free, as "Service Bundle"
+          if (name == null && title != null) 'name': title,
+          if (bundlePrice != null) 'pricePaise': (bundlePrice * 100).round(),
         },
       );
       return apiOk(res);
@@ -5973,6 +5996,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/releases/$releaseId/approval',
         body: {
           'approvalStatus': approvalStatus,
+          // The route reads action, and treats anything but APPROVE as a rejection
+          'action': approvalStatus == 'APPROVED' ? 'APPROVE' : 'REJECT',
           'notes': ?notes,
         },
       );
@@ -5994,7 +6019,8 @@ class AdminRepository {
         '${ApiConfig.baseUrl}/api/v1/admin/releases/$releaseId/status',
         body: {
           'status': status,
-          'notes': ?notes,
+          // The route keeps only notes, so the rollback reference travels there too
+          'notes': ?(notes ?? rollbackReference),
           'rollbackReference': ?rollbackReference,
         },
       );
@@ -9514,8 +9540,8 @@ class AdminRepository {
     return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
-  Future<Map<String, dynamic>?> updateCityLaunch(String cityName, bool isLive, String goLiveReason) async {
-    final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/cities/$cityName', body: {'isLive': isLive, 'goLiveReason': goLiveReason});
+  Future<Map<String, dynamic>?> updateCityLaunch(String cityName, bool isLive, String goLiveReason, {int? minWorkers}) async {
+    final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/cities/$cityName', body: {'isLive': isLive, 'goLiveReason': goLiveReason, 'minWorkers': ?minWorkers});
     return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 

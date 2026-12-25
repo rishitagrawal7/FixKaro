@@ -800,8 +800,10 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
   }
 
   void _exportData(String customerId) async {
+    final why = await askAdminReason(context, title: 'Export customer data', minLength: 5);
+    if (why == null) return;
     try {
-      await widget.repo.exportDpdpData(customerId, 'Admin-initiated DPDP data export');
+      await widget.repo.exportDpdpData(customerId, why);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Data export package generated (audited)')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
@@ -826,8 +828,10 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
     );
 
     if (confirmed != true || !mounted) return;
+    final why = await askAdminReason(context, title: 'Reason for erasure request', minLength: 5);
+    if (why == null) return;
     try {
-      await widget.repo.createDeleteRequest(customerId, requestType: 'DELETION', reason: 'Customer right to erasure request per DPDP Act');
+      await widget.repo.createDeleteRequest(customerId, requestType: 'DELETION', reason: why);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erasure request registered (30-day SLA)')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));

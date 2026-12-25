@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_support_safety_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminSupportSafetyView extends StatefulWidget {
   const AdminSupportSafetyView({super.key});
@@ -228,12 +229,12 @@ class _AdminSupportSafetyViewState extends State<AdminSupportSafetyView> with Si
                           icon: const Icon(Icons.send, size: 16),
                           label: const Text('Dispatch Responder'),
                           style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-                          onPressed: () => _respondSos(s['id'] as String, 'DISPATCHED_RESPONDER'),
+                          onPressed: () => _respondSos(s['id'] as String, 'DISPATCHED_RESPONDER', s['assignedResponder']?.toString()),
                         ),
                         const SizedBox(width: 8),
                         OutlinedButton(
                           child: const Text('Resolve'),
-                          onPressed: () => _respondSos(s['id'] as String, 'RESOLVED'),
+                          onPressed: () => _respondSos(s['id'] as String, 'RESOLVED', s['assignedResponder']?.toString()),
                         ),
                       ],
                     ),
@@ -396,8 +397,10 @@ class _AdminSupportSafetyViewState extends State<AdminSupportSafetyView> with Si
   }
 
   void _escalateTicket(String ticketId) async {
+    final why = await askAdminReason(context, title: 'Escalate ticket', minLength: 5);
+    if (why == null) return;
     try {
-      await _repo.escalateTicket(ticketId, reason: 'Escalated by supervisor for immediate response');
+      await _repo.escalateTicket(ticketId, reason: why);
       _loadAll();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
@@ -437,14 +440,18 @@ class _AdminSupportSafetyViewState extends State<AdminSupportSafetyView> with Si
     }
   }
 
-  void _respondSos(String id, String status) async {
+  /// The responder is whoever the admin names; on resolve the recorded one is sent back, because the
+  /// server clears it when it is left out.
+  void _respondSos(String id, String status, String? current) async {
+    var responder = current;
+    if (status == 'DISPATCHED_RESPONDER') {
+      responder = await askAdminReason(context, title: 'Dispatch responder', label: 'Responder name or unit', initial: current ?? '');
+      if (responder == null || !mounted) return;
+    }
+    final why = await askAdminReason(context, title: status == 'RESOLVED' ? 'Resolve SOS' : 'Dispatch reason', minLength: 5);
+    if (why == null) return;
     try {
-      await _repo.respondSosIncident(
-        id,
-        status: status,
-        assignedResponder: 'Emergency Response Vehicle Unit 1',
-        reason: 'Responder assigned and dispatched to GPS location',
-      );
+      await _repo.respondSosIncident(id, status: status, assignedResponder: responder, reason: why);
       _loadAll();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));

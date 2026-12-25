@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 // Shared helper widgets for consistent loading / error+Retry / empty states
 Widget _stateWrapper({
@@ -125,6 +126,14 @@ class _AdminServiceQualityOpsViewState extends State<AdminServiceQualityOpsView>
     );
   }
 
+  /// The reason goes to the audit log as the admin typed it.
+  Future<void> _rejectProof(String bookingId) async {
+    final why = await askAdminReason(context, title: 'Reject proof');
+    if (why == null || !mounted) return;
+    await runAdminAction(context, () => _repo.reviewProof(bookingId, 'REJECTED', reason: why), failure: 'Proof not rejected');
+    if (mounted) _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -178,7 +187,7 @@ class _AdminServiceQualityOpsViewState extends State<AdminServiceQualityOpsView>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             TextButton(onPressed: () async { await _repo.reviewProof(p['bookingId'].toString(), 'APPROVED', reason: 'Proof verified'); _load(); }, child: const Text('Approve', style: TextStyle(color: Colors.greenAccent))),
-                            TextButton(onPressed: () async { await _repo.reviewProof(p['bookingId'].toString(), 'REJECTED', reason: 'Blurry photo'); _load(); }, child: const Text('Reject', style: TextStyle(color: Colors.redAccent))),
+                            TextButton(onPressed: () => _rejectProof(p['bookingId'].toString()), child: const Text('Reject', style: TextStyle(color: Colors.redAccent))),
                           ],
                         ),
                       ),
@@ -247,11 +256,12 @@ class _AdminCancellationPolicyViewState extends State<AdminCancellationPolicyVie
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(onPressed: () async {
               if (nameCtrl.text.trim().isEmpty) { setS(() => err = 'Name required'); return; }
+              if (!adminNumbersOk(ctx, whole: {'Min Hours Before Slot': minHrsCtrl}, decimal: {'Customer Fee %': feeCtrl, 'Worker Compensation %': compCtrl})) return;
               await _repo.createCancellationPolicy({
                 'name': nameCtrl.text.trim(),
-                'minHoursBeforeSlot': int.tryParse(minHrsCtrl.text) ?? 0,
-                'customerFeePct': double.tryParse(feeCtrl.text) ?? 0,
-                'workerCompPct': double.tryParse(compCtrl.text) ?? 0,
+                'minHoursBeforeSlot': int.parse(minHrsCtrl.text.trim()),
+                'customerFeePct': double.parse(feeCtrl.text.trim()),
+                'workerCompPct': double.parse(compCtrl.text.trim()),
               });
               if (ctx.mounted) { Navigator.pop(ctx); _load(); }
             }, child: const Text('Create')),
@@ -374,11 +384,17 @@ class _AdminServiceAreaOpsViewState extends State<AdminServiceAreaOpsView> {
                     subtitle: Text('Surge: ${a['surgeMultiplier'] ?? 1}x · Capacity/Slot: ${a['capacityPerSlot'] ?? 10} · ${paused ? 'PAUSED: ${a['pauseReason']}' : 'ACTIVE'}', style: TextStyle(color: paused ? Colors.redAccent : Colors.white54, fontSize: 12)),
                     trailing: OutlinedButton(
                       onPressed: () async {
-                        await _repo.updateServiceAreaOps(a['id'].toString(), {
-                          'isPaused': !paused,
-                          if (!paused) 'pauseReason': 'Ops manual pause',
-                        });
-                        _load();
+                        String? why;
+                        if (!paused) {
+                          why = await askAdminReason(context, title: 'Pause ${a['pincode']}');
+                          if (why == null || !context.mounted) return;
+                        }
+                        await runAdminAction(
+                          context,
+                          () => _repo.updateServiceAreaOps(a['id'].toString(), {'isPaused': !paused, 'pauseReason': ?why}),
+                          failure: paused ? 'Area not resumed' : 'Area not paused',
+                        );
+                        if (mounted) _load();
                       },
                       child: Text(paused ? 'Resume' : 'Pause'),
                     ),
@@ -432,9 +448,10 @@ class _AdminPricingToolsViewState extends State<AdminPricingToolsView> {
               ElevatedButton(
                 onPressed: _loading ? null : () async {
                   if (_reasonCtrl.text.trim().isEmpty) { setState(() => _error = 'Reason is required'); return; }
+                  if (!adminNumbersOk(context, decimal: {'Adjustment %': _pctCtrl})) return;
                   setState(() { _loading = true; _error = null; });
                   try {
-                    final p = await _repo.bulkPricePreview({'adjustmentPct': double.tryParse(_pctCtrl.text) ?? 0, 'reason': _reasonCtrl.text.trim()});
+                    final p = await _repo.bulkPricePreview({'adjustmentPct': double.parse(_pctCtrl.text.trim()), 'reason': _reasonCtrl.text.trim()});
                     if (mounted) setState(() { _preview = p; _loading = false; });
                   } catch (e) {
                     if (mounted) setState(() { _error = e.toString(); _loading = false; });

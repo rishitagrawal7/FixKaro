@@ -399,11 +399,13 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
+      final why = await askAdminReason(context, title: 'Reason for disabling');
+      if (why == null) return;
       try {
         int disabledCount = 0;
         for (final id in _selectedStaffIds) {
-          await _repository.updateStaffStatus(id, false, reason: 'Bulk disable administrative action');
+          await _repository.updateStaffStatus(id, false, reason: why);
           disabledCount++;
         }
         if (!mounted) return;
@@ -439,9 +441,11 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
+      final why = await askAdminReason(context, title: 'Reason for force logout');
+      if (why == null) return;
       try {
-        await _repository.forceLogoutStaff(staffId, reason: 'Quick administrative session revocation');
+        await _repository.forceLogoutStaff(staffId, reason: why);
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Sessions revoked for $staffName.')),

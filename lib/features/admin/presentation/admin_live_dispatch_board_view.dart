@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
 import '../data/admin_workers_360_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminLiveDispatchBoardView extends StatefulWidget {
   const AdminLiveDispatchBoardView({super.key, this.repository});
@@ -221,13 +222,14 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                           setD(() => err = 'Reason required');
                           return;
                         }
+                        if (!adminNumbersOk(ctx, decimal: {'Dispatch radius': radiusCtrl, 'Surge multiplier': surgeCtrl}, whole: {'Accept timeout': timeoutCtrl, 'Max concurrent jobs': maxJobsCtrl})) return;
                         setD(() => saving = true);
                         try {
                           await controlsRepo.updateAppControls({
-                            'dispatchRadiusKm': double.tryParse(radiusCtrl.text) ?? 10,
-                            'acceptTimeoutSeconds': int.tryParse(timeoutCtrl.text) ?? 60,
-                            'maxConcurrentJobs': int.tryParse(maxJobsCtrl.text) ?? 2,
-                            'surgeMultiplier': double.tryParse(surgeCtrl.text) ?? 1.0,
+                            'dispatchRadiusKm': double.parse(radiusCtrl.text.trim()),
+                            'acceptTimeoutSeconds': int.parse(timeoutCtrl.text.trim()),
+                            'maxConcurrentJobs': int.parse(maxJobsCtrl.text.trim()),
+                            'surgeMultiplier': double.parse(surgeCtrl.text.trim()),
                             'reason': reasonCtrl.text.trim(),
                           });
                           if (ctx.mounted) Navigator.pop(ctx);

@@ -2,6 +2,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminRevenueLeakageView extends StatefulWidget {
   const AdminRevenueLeakageView({super.key});
@@ -47,13 +48,14 @@ class _AdminRevenueLeakageViewState extends State<AdminRevenueLeakageView> {
   }
 
   Future<void> _updateStatus(String id, String status) async {
-    final success = await _repository.updateFinancialExceptionStatus(
-      id,
-      status: status,
-      resolutionReason: 'Resolved by Admin via Revenue Leakage Console.',
-    );
+    final why = await askAdminReason(context, title: 'Mark exception $status');
+    if (why == null) return;
+    final success = await _repository.updateFinancialExceptionStatus(id, status: status, resolutionReason: why);
+    if (!mounted) return;
     if (success) {
       _loadLeakageData();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Status not changed'), backgroundColor: Colors.red));
     }
   }
 

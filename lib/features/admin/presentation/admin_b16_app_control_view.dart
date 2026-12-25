@@ -229,9 +229,10 @@ class _FeatureFlagsTabState extends State<_FeatureFlagsTab> {
             ScaffoldMessenger.of(ctx2).showSnackBar(const SnackBar(content: Text('Flag key and reason required')));
             return;
           }
+          if (!adminNumbersOk(ctx2, whole: {'Rollout %': pctCtrl})) return;
           Navigator.pop(ctx2);
           try {
-            await widget.repository.upsertFeatureFlagRuleParams(k, f['appTarget'] ?? 'ALL', enabled, int.tryParse(pctCtrl.text) ?? 100, reasonCtrl.text.trim());
+            await widget.repository.upsertFeatureFlagRuleParams(k, f['appTarget'] ?? 'ALL', enabled, int.parse(pctCtrl.text.trim()), reasonCtrl.text.trim());
             _load();
           } catch (e) {
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
@@ -1197,9 +1198,10 @@ class _AdminCityLaunchManagerViewState extends State<AdminCityLaunchManagerView>
             ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('City name required')));
             return;
           }
+          if (!adminNumbersOk(ctx, whole: {'Min Workers': minCtrl})) return;
           Navigator.pop(ctx);
           try {
-            await widget.repository.updateCityLaunch(nameCtrl.text.trim(), false, 'City added');
+            await widget.repository.updateCityLaunch(nameCtrl.text.trim(), false, 'City added', minWorkers: int.parse(minCtrl.text.trim()));
             _load();
           } catch (e) {
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
@@ -1371,10 +1373,11 @@ class _AdminDamageClaimsViewState extends State<AdminDamageClaimsView> {
             ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Reason required')));
             return;
           }
+          if (!adminNumbersOk(ctx, whole: {'Worker Liability (paise)': liabilityCtrl})) return;
           Navigator.pop(ctx);
           await runAdminAction(
             context,
-            () => widget.repository.approveDamageClaim(claim['id'], int.tryParse(liabilityCtrl.text) ?? 0, reasonCtrl.text.trim()),
+            () => widget.repository.approveDamageClaim(claim['id'], int.parse(liabilityCtrl.text.trim()), reasonCtrl.text.trim()),
             failure: 'Claim not approved',
             success: 'Claim approved',
           );

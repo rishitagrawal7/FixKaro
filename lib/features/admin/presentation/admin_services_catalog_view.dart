@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminServicesCatalogView extends StatefulWidget {
   const AdminServicesCatalogView({
@@ -1148,9 +1149,11 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
     );
 
     if (confirmed != true || !mounted) return;
+    // A blank or mistyped price used to be saved as Rs 0, and a duration as 60 minutes
+    if (!adminNumbersOk(context, decimal: {'Base price': priceCtrl}, whole: {'Duration (minutes)': durationCtrl})) return;
 
-    final priceRupees = double.tryParse(priceCtrl.text.trim()) ?? 0;
-    final duration = int.tryParse(durationCtrl.text.trim()) ?? 60;
+    final priceRupees = double.parse(priceCtrl.text.trim());
+    final duration = int.parse(durationCtrl.text.trim());
     final commission = double.tryParse(commissionCtrl.text.trim()) ?? 15.0;
     final newPaise = (priceRupees * 100).round();
 
@@ -1532,12 +1535,17 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                         return;
                       }
 
+                      final duration = int.tryParse(durationController.text.trim());
+                      if (duration == null) {
+                        setModalState(() => inlineError = 'Duration must be a whole number of minutes.');
+                        return;
+                      }
+
                       setModalState(() {
                         inlineError = null;
                         isSubmitting = true;
                       });
 
-                      final duration = int.tryParse(durationController.text.trim()) ?? 60;
                       final commission = double.tryParse(commissionController.text.trim()) ?? 15.0;
 
                       try {
@@ -2120,8 +2128,10 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                   if (parts.length >= 3) {
                     final title = parts[0];
                     final cat = parts[1];
-                    final price = double.tryParse(parts[2]) ?? 299;
-                    final dur = parts.length >= 4 ? (int.tryParse(parts[3]) ?? 60) : 60;
+                    final price = double.tryParse(parts[2]);
+                    final dur = parts.length >= 4 && parts[3].isNotEmpty ? int.tryParse(parts[3]) : 60;
+                    // A row with a mistyped number is skipped, not imported at a made-up one
+                    if (price == null || dur == null) continue;
                     final act = parts.length >= 5 ? parts[4].toLowerCase() != 'false' : true;
                     try {
                       await _repository.createService(
@@ -2138,7 +2148,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Imported $imported services from CSV.'), backgroundColor: FixKaroDesignSystem.successGreen),
+                    SnackBar(content: Text('Imported $imported of ${lines.length} rows from CSV.'), backgroundColor: FixKaroDesignSystem.successGreen),
                   );
                   _loadCatalog();
                 }
