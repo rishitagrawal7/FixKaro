@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/network/user_message.dart';
@@ -826,6 +827,14 @@ class _BookingsListViewState extends State<BookingsListView> {
                           ),
                         ],
                       ),
+                      if (statusEnum == BookingStatus.serviceCompleted) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          tr('bookings_list.payment_status', {'status': booking.paymentStatusLabel}),
+                          key: const Key('booking_payment_status'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                       const Divider(height: 20),
 
                       // Actions Row
@@ -862,7 +871,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                               icon: const Icon(Icons.replay_rounded, size: 16),
                               label: Text(tr('bookings_list.book_again')),
                             ),
-                          if (booking.paymentStatus == 'Payment Failed')
+                          if (booking.paymentStatus == 'Payment Failed' && FeatureFlagService.instance.offerOnlinePayment)
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: FixKaroDesignSystem.errorRose,

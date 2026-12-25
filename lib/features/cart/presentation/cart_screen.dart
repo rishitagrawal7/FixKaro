@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/profile/presentation/customer_auth_gate.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -428,7 +429,9 @@ class _CartScreenState extends State<CartScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: () {
+                              onPressed: () async {
+                                // Addresses and prices need an account: ask before checkout, not at the end of it
+                                if (!await ensureCustomerAuthenticated(context) || !context.mounted) return;
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
                                     builder: (_) => const CheckoutScreen(),
