@@ -309,9 +309,16 @@ class ApiClient {
     }
 
     // Process Error Payload
-    final errorObj = body['error'] as Map<String, dynamic>?;
+    // Most routes send {error: {code, message}}; a few send {error: 'CODE' or text} and/or {message}
+    final rawError = body['error'];
+    final errorObj = rawError is Map<String, dynamic> ? rawError : null;
     final code = errorObj?['code'] as String? ?? 'HTTP_${response.statusCode}';
-    String message = errorObj?['message'] as String? ?? 'Request failed with status code ${response.statusCode}';
+    // Only our own routes say success: false; a framework error page's text is not for the screen
+    final ours = body['success'] == false;
+    String message = errorObj?['message'] as String? ??
+        (ours && body['message'] is String ? body['message'] as String : null) ??
+        (ours && rawError is String ? rawError : null) ??
+        'Request failed with status code ${response.statusCode}';
     final requestId = errorObj?['requestId'] as String? ?? response.headers['x-request-id'];
 
     if (response.statusCode >= 500) {

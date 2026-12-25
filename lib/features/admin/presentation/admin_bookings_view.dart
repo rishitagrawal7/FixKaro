@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminBookingsView extends StatefulWidget {
   const AdminBookingsView({
@@ -478,22 +479,13 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
 
     if (confirmed != true || !mounted) return;
 
-    final success = await _repository.unassignWorkerFromBooking(bookingId, reason: 'Admin Re-dispatch');
-    if (!mounted) return;
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Worker unassigned. Booking returned to dispatch queue.'),
-          backgroundColor: FixKaroDesignSystem.successGreen,
-        ),
-      );
-      _loadBookings();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to unassign worker. Please retry.')),
-      );
-    }
+    await runAdminAction(
+      context,
+      () => _repository.unassignWorkerFromBooking(bookingId, reason: 'Admin Re-dispatch'),
+      failure: 'Unassign failed',
+      success: 'Worker unassigned. Booking returned to dispatch queue.',
+    );
+    if (mounted) _loadBookings();
   }
 
   Future<void> _handleAdminCancelBooking(String bookingId, String bookingRef) async {
@@ -565,29 +557,13 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
 
     if (confirmed != true || !mounted) return;
 
-    final success = await _repository.cancelBookingAsAdmin(
-      bookingId,
-      reason: reasonController.text.trim(),
-      refund: issueRefund,
+    await runAdminAction(
+      context,
+      () => _repository.cancelBookingAsAdmin(bookingId, reason: reasonController.text.trim(), refund: issueRefund),
+      failure: 'Booking not cancelled',
+      success: 'Booking $bookingRef successfully cancelled.',
     );
-    if (!mounted) return;
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Booking $bookingRef successfully cancelled.'),
-          backgroundColor: FixKaroDesignSystem.successGreen,
-        ),
-      );
-      _loadBookings();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Failed to cancel booking. It may already be completed or cancelled.'),
-          backgroundColor: FixKaroDesignSystem.errorRose,
-        ),
-      );
-    }
+    if (mounted) _loadBookings();
   }
 
 

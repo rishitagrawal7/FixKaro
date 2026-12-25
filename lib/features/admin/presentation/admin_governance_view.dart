@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/admin_governance_repository.dart';
 import 'admin_two_step_card.dart';
 import 'unsaved_tool_gate.dart';
+import 'admin_action_dialog.dart';
 
 class AdminGovernanceView extends StatefulWidget {
   final AdminGovernanceRepository? repository;
@@ -119,7 +120,7 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
                 messenger.showSnackBar(const SnackBar(content: Text('Role created')));
                 _loadAll();
               } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('Failed: $e')));
+                messenger.showSnackBar(SnackBar(content: Text('Failed: ${adminErrorText(e)}')));
               }
             },
             child: const Text('Create'),
@@ -172,7 +173,7 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
                 messenger.showSnackBar(const SnackBar(content: Text('IP allowlist entry added')));
                 _loadAll();
               } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('Failed: $e')));
+                messenger.showSnackBar(SnackBar(content: Text('Failed: ${adminErrorText(e)}')));
               }
             },
             child: const Text('Add'),
@@ -301,7 +302,7 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
                             messenger.showSnackBar(const SnackBar(content: Text('Approved')));
                             _loadAll();
                           } catch (e) {
-                            messenger.showSnackBar(SnackBar(content: Text('Failed: $e')));
+                            messenger.showSnackBar(SnackBar(content: Text('Failed: ${adminErrorText(e)}')));
                           }
                         },
                       ),
@@ -316,7 +317,7 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
                             messenger.showSnackBar(const SnackBar(content: Text('Rejected')));
                             _loadAll();
                           } catch (e) {
-                            messenger.showSnackBar(SnackBar(content: Text('Failed: $e')));
+                            messenger.showSnackBar(SnackBar(content: Text('Failed: ${adminErrorText(e)}')));
                           }
                         },
                       ),
@@ -363,7 +364,7 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
                     messenger.showSnackBar(const SnackBar(content: Text('Session terminated')));
                     _loadAll();
                   } catch (e) {
-                    messenger.showSnackBar(SnackBar(content: Text('Failed: $e')));
+                    messenger.showSnackBar(SnackBar(content: Text('Failed: ${adminErrorText(e)}')));
                   }
                 },
               ),
@@ -436,7 +437,7 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
                     messenger.showSnackBar(const SnackBar(content: Text('IP removed')));
                     _loadAll();
                   } catch (e) {
-                    messenger.showSnackBar(SnackBar(content: Text('Failed: $e')));
+                    messenger.showSnackBar(SnackBar(content: Text('Failed: ${adminErrorText(e)}')));
                   }
                 },
               ),

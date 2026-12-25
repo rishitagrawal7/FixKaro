@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_money_hub_repository.dart';
+import 'admin_action_dialog.dart';
 
 /// Money to hand back on bookings paid in cash: what is owed, who paid it and when.
 class AdminCashRefundsDialog extends StatefulWidget {
@@ -25,7 +26,7 @@ class _AdminCashRefundsDialogState extends State<AdminCashRefundsDialog> {
       final list = await widget.repository.fetchCashRefunds();
       if (mounted) setState(() { _refunds = list; _error = null; });
     } catch (e) {
-      if (mounted) setState(() { _refunds = const []; _error = e.toString(); });
+      if (mounted) setState(() { _refunds = const []; _error = adminErrorText(e); });
     }
   }
 
@@ -113,7 +114,7 @@ class _OwedFormState extends State<_OwedForm> {
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) setState(() { _saving = false; _error = e.toString(); });
+      if (mounted) setState(() { _saving = false; _error = adminErrorText(e); });
     }
   }
 
@@ -164,7 +165,7 @@ class _PaidFormState extends State<_PaidForm> {
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) setState(() { _saving = false; _error = e.toString(); });
+      if (mounted) setState(() { _saving = false; _error = adminErrorText(e); });
     }
   }
 

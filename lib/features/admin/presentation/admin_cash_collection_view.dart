@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 /// Worker cash-in-hand from pay-after-service jobs, and admin settlement of it.
 /// Every figure comes from /admin/cash-collection; nothing here is sample data.
@@ -166,7 +167,7 @@ class _AdminCashCollectionViewState extends State<AdminCashCollectionView> {
                       } catch (e) {
                         setDlgState(() {
                           saving = false;
-                          error = 'Settlement failed: $e';
+                          error = 'Settlement failed: ${adminErrorText(e)}';
                         });
                       }
                     },
