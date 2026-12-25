@@ -26,7 +26,7 @@ Do: `FOUNDER_STEP_BY_STEP.md` section 3 (`google-services.json` for the worker a
 
 ## 4. TOTP (2-step for admin)
 Do: admin web > Settings > Governance > Security > **Setup 2FA**; scan, confirm, save the recovery codes; sign in again. Every admin enrols; only then turn on `admin_totp_required`.
-**Done:** sign-in asks for the 6-digit code. Lost phone: `npm run admin:reset-2fa -- <phone>` on the server.
+**Done:** sign-in asks for the 6-digit code. Lost phone: `node ops/scripts/reset-admin-2fa.js <phone>` inside the server's backend container.
 
 ## 5. Legal fields
 Do: fill every `[[FILL]]` in `docs/legal/` (Privacy 16, Terms 13, Data deletion 8, others 3); get CA/lawyer answers (`PUBLIC_LAUNCH_FACTCHECK.md`, `docs/legal/OPEN_QUESTIONS.md`); publish the pages; create the support and privacy mailboxes.
