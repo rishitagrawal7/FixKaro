@@ -254,11 +254,8 @@ class _CustomerWebAddressModalState extends State<CustomerWebAddressModal> {
       return;
     }
 
-    final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-        WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-
     // Ensure customer is authenticated so the address can be persisted to backend
-    if (!isFlutterTest && !AuthRepository.instance.isAuthenticated) {
+    if (!AuthRepository.instance.isAuthenticated) {
       final loggedIn = await CustomerWebAuthModal.show(context);
       if (loggedIn != true && !AuthRepository.instance.isAuthenticated) {
         setState(() => _errorMessage = tr('web.address.please_sign_in_with_your'));

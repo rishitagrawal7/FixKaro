@@ -7,6 +7,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 import 'widgets/admin_pager.dart';
 import 'admin_user_sessions_dialog.dart';
+import 'admin_action_dialog.dart';
 
 class AdminWorkersView extends StatefulWidget {
   const AdminWorkersView({
@@ -306,27 +307,13 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
 
     if (confirmed != true) return;
 
-    final success = await _repository.updateWorkerAccountStatus(
-      workerId,
-      action: action,
-      reason: reason,
+    await runAdminAction(
+      context,
+      () => _repository.updateWorkerAccountStatus(workerId, action: action, reason: reason),
+      failure: 'Worker status not updated',
+      success: 'Worker $name has been ${action == 'SUSPEND' ? 'suspended' : 'reactivated'}.',
     );
-
-    if (!mounted) return;
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Worker $name has been ${action == 'SUSPEND' ? 'suspended' : 'reactivated'}.'),
-          backgroundColor: action == 'SUSPEND' ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.successGreen,
-        ),
-      );
-      _loadWorkers();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to update worker status. Please retry.')),
-      );
-    }
+    if (mounted) _loadWorkers();
   }
 
   Future<String?> _showSuspendReasonDialog(BuildContext context, String name) {

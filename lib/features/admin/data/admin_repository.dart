@@ -15,6 +15,18 @@ dynamic apiData(dynamic res) => res is Map && res.containsKey('data') ? res['dat
 @visibleForTesting
 bool apiOk(dynamic res) => !(res is Map && res['success'] == false);
 
+/// Throws, with the server's reason, when a 2xx answer still says the action failed.
+void ensureApiOk(dynamic res) {
+  if (apiOk(res)) return;
+  final error = (res as Map)['error'];
+  final message = error is Map ? error['message'] : res['message'] ?? error;
+  throw ApiException(
+    code: error is Map ? '${error['code']}' : 'REFUSED',
+    message: '${message ?? 'The server refused the request.'}',
+    statusCode: 200,
+  );
+}
+
 @visibleForTesting
 Map<String, dynamic>? decodeAdminTodaySummary(dynamic response) {
   if (response is! Map<String, dynamic>) return null;
@@ -584,23 +596,17 @@ class AdminRepository {
     }
   }
 
-  Future<bool> updateWorkerAccountStatus(
+  Future<void> updateWorkerAccountStatus(
     String workerId, {
     required String action,
     String? reason,
   }) async {
-    try {
-      final Map<String, dynamic> body = {'action': action};
-      if (reason != null) body['reason'] = reason;
-      final res = await ApiClient().patch(
-        '${ApiConfig.baseUrl}/api/v1/admin/workers/$workerId/account-status',
-        body: body,
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: updateWorkerAccountStatus failed: $e');
-      return false;
-    }
+    final Map<String, dynamic> body = {'action': action};
+    if (reason != null) body['reason'] = reason;
+    ensureApiOk(await ApiClient().patch(
+      '${ApiConfig.baseUrl}/api/v1/admin/workers/$workerId/account-status',
+      body: body,
+    ));
   }
 
   // Booking & Dispatch Management
@@ -667,39 +673,27 @@ class AdminRepository {
     }
   }
 
-  Future<bool> unassignWorkerFromBooking(
+  Future<void> unassignWorkerFromBooking(
     String bookingId, {
     String? reason,
   }) async {
-    try {
-      final Map<String, dynamic> body = {};
-      if (reason != null) body['reason'] = reason;
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/bookings/$bookingId/unassign',
-        body: body,
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: unassignWorkerFromBooking failed: $e');
-      return false;
-    }
+    final Map<String, dynamic> body = {};
+    if (reason != null) body['reason'] = reason;
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/bookings/$bookingId/unassign',
+      body: body,
+    ));
   }
 
-  Future<bool> cancelBookingAsAdmin(
+  Future<void> cancelBookingAsAdmin(
     String bookingId, {
     required String reason,
     bool refund = false,
   }) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/bookings/$bookingId/cancel',
-        body: {'reason': reason, 'refund': refund},
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: cancelBookingAsAdmin failed: $e');
-      return false;
-    }
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/bookings/$bookingId/cancel',
+      body: {'reason': reason, 'refund': refund},
+    ));
   }
 
   // Payment & Payout Financial Controls
@@ -721,21 +715,15 @@ class AdminRepository {
     return [];
   }
 
-  Future<bool> initiateRefund(
+  Future<void> initiateRefund(
     String paymentId, {
     required int amountPaise,
     required String reason,
   }) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/payments/$paymentId/refund',
-        body: {'amountPaise': amountPaise, 'reason': reason},
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: initiateRefund failed: $e');
-      return false;
-    }
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/payments/$paymentId/refund',
+      body: {'amountPaise': amountPaise, 'reason': reason},
+    ));
   }
 
   Future<List<Map<String, dynamic>>> fetchPayouts() async {
@@ -756,23 +744,17 @@ class AdminRepository {
     return [];
   }
 
-  Future<bool> updatePayoutStatus(
+  Future<void> updatePayoutStatus(
     String payoutId, {
     required String status,
     String? reason,
   }) async {
-    try {
-      final Map<String, dynamic> body = {'status': status};
-      if (reason != null) body['reason'] = reason;
-      final res = await ApiClient().patch(
-        '${ApiConfig.baseUrl}/api/v1/admin/payouts/$payoutId/status',
-        body: body,
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: updatePayoutStatus failed: $e');
-      return false;
-    }
+    final Map<String, dynamic> body = {'status': status};
+    if (reason != null) body['reason'] = reason;
+    ensureApiOk(await ApiClient().patch(
+      '${ApiConfig.baseUrl}/api/v1/admin/payouts/$payoutId/status',
+      body: body,
+    ));
   }
 
   Future<Map<String, dynamic>?> fetchDailyReconciliation({String? date}) async {
@@ -823,25 +805,19 @@ class AdminRepository {
     return null;
   }
 
-  Future<bool> updateDisputeStatus(
+  Future<void> updateDisputeStatus(
     String disputeId, {
     required String status,
     String? reason,
     String? resolutionNotes,
   }) async {
-    try {
-      final Map<String, dynamic> body = {'status': status};
-      if (reason != null) body['reason'] = reason;
-      if (resolutionNotes != null) body['resolutionNotes'] = resolutionNotes;
-      final res = await ApiClient().patch(
-        '${ApiConfig.baseUrl}/api/v1/admin/disputes/$disputeId/status',
-        body: body,
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: updateDisputeStatus failed: $e');
-      return false;
-    }
+    final Map<String, dynamic> body = {'status': status};
+    if (reason != null) body['reason'] = reason;
+    if (resolutionNotes != null) body['resolutionNotes'] = resolutionNotes;
+    ensureApiOk(await ApiClient().patch(
+      '${ApiConfig.baseUrl}/api/v1/admin/disputes/$disputeId/status',
+      body: body,
+    ));
   }
 
   Future<List<Map<String, dynamic>>> fetchIncidents({
@@ -970,25 +946,19 @@ class AdminRepository {
     return null;
   }
 
-  Future<bool> updateCustomerStatus(
+  Future<void> updateCustomerStatus(
     String customerId,
     String status, {
     String? reason,
   }) async {
-    try {
-      final payload = <String, dynamic>{'status': status};
-      if (reason != null && reason.isNotEmpty) {
-        payload['reason'] = reason;
-      }
-      final res = await ApiClient().patch(
-        '${ApiConfig.baseUrl}/api/v1/admin/customers/$customerId/status',
-        body: payload,
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: updateCustomerStatus failed: $e');
-      return false;
+    final payload = <String, dynamic>{'status': status};
+    if (reason != null && reason.isNotEmpty) {
+      payload['reason'] = reason;
     }
+    ensureApiOk(await ApiClient().patch(
+      '${ApiConfig.baseUrl}/api/v1/admin/customers/$customerId/status',
+      body: payload,
+    ));
   }
 
   // Staff & Permissions Management
@@ -1736,26 +1706,20 @@ class AdminRepository {
     return [];
   }
 
-  Future<bool> updateWarrantyClaimStatus(
+  Future<void> updateWarrantyClaimStatus(
     String claimId, {
     required String status,
     String? workerId,
     String? resolutionNotes,
   }) async {
-    try {
-      final Map<String, dynamic> body = {'status': status};
-      if (workerId != null) body['workerId'] = workerId;
-      if (resolutionNotes != null) body['resolutionNotes'] = resolutionNotes;
+    final Map<String, dynamic> body = {'status': status};
+    if (workerId != null) body['workerId'] = workerId;
+    if (resolutionNotes != null) body['resolutionNotes'] = resolutionNotes;
 
-      final res = await ApiClient().patch(
-        '${ApiConfig.baseUrl}/api/v1/admin/warranty-claims/$claimId/status',
-        body: body,
-      );
-      return res != null;
-    } catch (e) {
-      debugPrint('AdminRepository: updateWarrantyClaimStatus failed: $e');
-      return false;
-    }
+    ensureApiOk(await ApiClient().patch(
+      '${ApiConfig.baseUrl}/api/v1/admin/warranty-claims/$claimId/status',
+      body: body,
+    ));
   }
 
   // Multi-City Service Areas
@@ -3878,17 +3842,11 @@ class AdminRepository {
     }
   }
 
-  Future<bool> revokeMembership(String id) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/memberships/subscribers/$id/revoke',
-        body: {},
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: revokeMembership failed: $e');
-      return false;
-    }
+  Future<void> revokeMembership(String id) async {
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/memberships/subscribers/$id/revoke',
+      body: {},
+    ));
   }
 
   // 33. Index 44: Worker Recruitment & Onboarding Center
@@ -4209,7 +4167,7 @@ class AdminRepository {
     return [];
   }
 
-  Future<bool> createIncentiveProgram({
+  Future<void> createIncentiveProgram({
     required String programName,
     required num targetJobs,
     required num rewardRupees,
@@ -4217,23 +4175,17 @@ class AdminRepository {
     String? category,
     String? city,
   }) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/incentives/programs',
-        body: {
-          'programName': programName,
-          'targetJobs': targetJobs,
-          'rewardRupees': rewardRupees,
-          'description': description,
-          'category': category,
-          'city': city,
-        },
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: createIncentiveProgram failed: $e');
-      return false;
-    }
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/incentives/programs',
+      body: {
+        'programName': programName,
+        'targetJobs': targetJobs,
+        'rewardRupees': rewardRupees,
+        'description': description,
+        'category': category,
+        'city': city,
+      },
+    ));
   }
 
   Future<List<Map<String, dynamic>>> fetchWorkerIncentiveProgress({
@@ -4257,17 +4209,11 @@ class AdminRepository {
     return [];
   }
 
-  Future<bool> approveWorkerIncentiveReward(String progressId) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/incentives/approve-reward',
-        body: {'progressId': progressId},
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: approveWorkerIncentiveReward failed: $e');
-      return false;
-    }
+  Future<void> approveWorkerIncentiveReward(String progressId) async {
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/incentives/approve-reward',
+      body: {'progressId': progressId},
+    ));
   }
 
   // ══════════════════════════════════════════════════════════════════════════════
@@ -6256,16 +6202,10 @@ class AdminRepository {
     }
   }
 
-  Future<bool> revokeApiKey(String appId) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/api-portal/applications/$appId/revoke',
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: revokeApiKey failed: $e');
-      return false;
-    }
+  Future<void> revokeApiKey(String appId) async {
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/api-portal/applications/$appId/revoke',
+    ));
   }
 
   Future<Map<String, dynamic>?> verifyApiWebhook(

@@ -2,6 +2,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 const List<String> kRbacModules = [
   'dashboard',
@@ -414,7 +415,7 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to bulk disable: $e')),
+          SnackBar(content: Text('Failed to bulk disable: ${adminErrorText(e)}')),
         );
       }
     }
@@ -448,7 +449,7 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to force logout: $e')),
+          SnackBar(content: Text('Failed to force logout: ${adminErrorText(e)}')),
         );
       }
     }
@@ -1654,7 +1655,7 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update status: $e')),
+          SnackBar(content: Text('Failed to update status: ${adminErrorText(e)}')),
         );
       }
     }
@@ -1702,7 +1703,7 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to revoke sessions: $e')),
+          SnackBar(content: Text('Failed to revoke sessions: ${adminErrorText(e)}')),
         );
       }
     }

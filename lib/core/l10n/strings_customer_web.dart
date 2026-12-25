@@ -854,7 +854,6 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.confirm_cash_payment_of_paid':
         'Confirm cash payment of ₹{totalPrice} paid to specialist?',
     'web.tracking.confirm_completion_rate': 'Confirm Completion & Rate',
-    'web.tracking.confirm_entry_start_service': 'Confirm Entry & Start Service',
     'web.tracking.connecting_to_live_location':
         'Connecting to live location...',
     'web.tracking.could_not_refresh_status_check':
@@ -896,8 +895,6 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.service_execution': 'Service execution',
     'web.tracking.service_marked_completed_thank_you':
         'Service marked completed! Thank you.',
-    'web.tracking.service_started_specialist_is_now':
-        'Service started! Specialist is now executing the repair.',
     'web.tracking.service_verification_codes': 'Service Verification Codes',
     'web.tracking.settle_with_cash': 'Settle with Cash',
     'web.tracking.share_after_work_is_done': 'Share after work is done',
@@ -1772,8 +1769,6 @@ const customerWebStrings = <String, Map<String, String>>{
         'क्या विशेषज्ञ को ₹{totalPrice} नकद दे दिए गए हैं?',
     'web.tracking.confirm_completion_rate':
         'काम पूरा कन्फर्म करें और रेटिंग दें',
-    'web.tracking.confirm_entry_start_service':
-        'एंट्री कन्फर्म करें और सेवा शुरू करें',
     'web.tracking.connecting_to_live_location':
         'लाइव लोकेशन से जुड़ रहे हैं...',
     'web.tracking.could_not_refresh_status_check':
@@ -1815,8 +1810,6 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.service_execution': 'सेवा का काम',
     'web.tracking.service_marked_completed_thank_you':
         'सेवा पूरी मानी गई! धन्यवाद।',
-    'web.tracking.service_started_specialist_is_now':
-        'सेवा शुरू हो गई! विशेषज्ञ अब रिपेयर कर रहे हैं।',
     'web.tracking.service_verification_codes': 'सेवा वेरिफिकेशन कोड',
     'web.tracking.settle_with_cash': 'नकद में भुगतान करें',
     'web.tracking.share_after_work_is_done': 'काम पूरा होने के बाद बताएं',

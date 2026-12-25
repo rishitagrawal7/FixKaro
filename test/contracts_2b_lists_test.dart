@@ -30,6 +30,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/test_catalog.dart';
 
+import 'support/fake_backend.dart';
+
 /// API_CONTRACT_AUDIT.md money lists and money views, against fakes with the backend's response shapes.
 
 http.Response reply(int status, Object body) =>
@@ -171,7 +173,7 @@ void main() {
     ProfileRepository.instance.login(
       profile: UserProfile(id: 'usr-1', name: 'Test', email: 't@example.com', phone: '+91 90000 00001', memberSince: DateTime(2025, 1, 1)),
     );
-    await server((req) => refused(403, 'CUSTOMER_BLOCKED'), () async {
+    await server((req) => req.url.path.endsWith('/bookings/quote') ? ok(FakeBackend.quoteFor(29900)) : refused(403, 'CUSTOMER_BLOCKED'), () async {
       await show(
         tester,
         BookingSummaryScreen(

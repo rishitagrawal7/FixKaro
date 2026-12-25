@@ -397,10 +397,11 @@ class WorkerDashboardView extends StatelessWidget {
                       SnackBar(
                         content: Text(!changed
                             ? repository.lastActionError ?? tr('worker.dashboard.kyc_pending_cannot_go_online')
-                            : val
+                            : repository.lastActionError ??
+                                (val
                                 ? tr('worker.dashboard.you_are_now_online')
-                                : tr('worker.dashboard.you_are_now_offline')),
-                        backgroundColor: changed ? null : FixKaroDesignSystem.errorRose,
+                                : tr('worker.dashboard.you_are_now_offline'))),
+                        backgroundColor: changed && repository.lastActionError == null ? null : FixKaroDesignSystem.errorRose,
                         duration: Duration(seconds: changed ? 2 : 5),
                       ),
                     );
