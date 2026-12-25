@@ -394,7 +394,8 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
                                             ],
                                           ),
                                         ),
-                                        if (status == 'PROCESSING') ...[
+                                        // A new request is REQUESTED; with batches off it is paid from here
+                                        if (status == 'REQUESTED' || status == 'PROCESSING') ...[
                                           OutlinedButton(
                                             style: OutlinedButton.styleFrom(
                                               foregroundColor: FixKaroDesignSystem.errorRose,

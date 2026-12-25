@@ -394,13 +394,13 @@ void main() {
     expect(find.text('Withdrawal not updated: Withdrawal already PAID'), findsOneWidget);
   });
 
-  for (final (status, button) in [('PROCESSING', 'Approve'), ('APPROVED', 'Mark Paid')]) {
-    testWidgets('$button on a payout needs the bank UTR, sends it and shows a refusal', (tester) async {
+  for (final (status, button) in [('REQUESTED', 'Approve'), ('PROCESSING', 'Approve'), ('APPROVED', 'Mark Paid')]) {
+    testWidgets('$button on a $status payout needs the bank UTR, sends it and shows a refusal', (tester) async {
       final fake = FakeApi({
         'GET /admin/payouts': ok([
           {'id': 'p1', 'status': status, 'amountPaise': 50000, 'workerId': 'w1'},
         ]),
-        'PATCH /admin/payouts/p1/status': refuse(409, 'UTR_ALREADY_USED', 'That UTR is already used.'),
+        'PATCH /admin/payouts/p1/status': refuse(403, 'FOUNDER_APPROVAL_REQUIRED', 'Only the founder can mark it paid.'),
       });
       await fake.run(() async {
         await screen(tester, const AdminPaymentsPayoutsView());
@@ -415,7 +415,7 @@ void main() {
         await press(tester, confirmReason);
       });
       expect(fake.writes.single.$3, {'status': 'PAID', 'utrNumber': 'HDFC123456'});
-      expect(find.text('Payout not updated: That UTR is already used.'), findsOneWidget);
+      expect(find.text('Payout not updated: Only the founder can mark it paid.'), findsOneWidget);
     });
   }
 
