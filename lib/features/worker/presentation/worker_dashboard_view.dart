@@ -20,13 +20,15 @@ class WorkerDashboardView extends StatelessWidget {
   const WorkerDashboardView({
     super.key,
     required this.onNavigateToTab,
+    this.repository,
   });
 
   final ValueChanged<int> onNavigateToTab;
+  final WorkerRepository? repository;
 
   @override
   Widget build(BuildContext context) {
-    final repository = WorkerRepository.instance;
+    final repository = this.repository ?? WorkerRepository.instance;
 
     return ValueListenableBuilder<WorkerProfile>(
       valueListenable: repository.profileNotifier,
@@ -387,25 +389,30 @@ class WorkerDashboardView extends StatelessWidget {
             children: [
               Transform.scale(
                 scale: 0.85,
-                child: Switch(
-                  value: profile.isOnline,
-                  activeThumbColor: FixKaroDesignSystem.successGreen,
-                  onChanged: (val) async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    final changed = await repository.toggleAvailability(val);
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text(!changed
-                            ? repository.lastActionError ?? tr('worker.dashboard.kyc_pending_cannot_go_online')
-                            : repository.lastActionError ??
-                                (val
-                                ? tr('worker.dashboard.you_are_now_online')
-                                : tr('worker.dashboard.you_are_now_offline'))),
-                        backgroundColor: changed && repository.lastActionError == null ? null : FixKaroDesignSystem.errorRose,
-                        duration: Duration(seconds: changed ? 2 : 5),
-                      ),
-                    );
-                  },
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: repository.availabilityUpdating,
+                  builder: (context, updating, child) => Switch(
+                    value: profile.isOnline,
+                    activeThumbColor: FixKaroDesignSystem.successGreen,
+                    onChanged: updating ? null : (val) async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final changed = await repository.toggleAvailability(val);
+                      if (!context.mounted) return;
+                      messenger.removeCurrentSnackBar();
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(changed
+                              ? tr(val
+                                  ? 'worker.dashboard.you_are_now_online'
+                                  : 'worker.dashboard.you_are_now_offline')
+                              : repository.lastActionError ??
+                                  tr('worker.task_details.could_not_reach_server')),
+                          backgroundColor: changed ? null : FixKaroDesignSystem.errorRose,
+                          duration: Duration(seconds: changed ? 2 : 5),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
               Text(

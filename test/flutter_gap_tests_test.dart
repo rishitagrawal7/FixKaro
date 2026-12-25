@@ -199,14 +199,13 @@ void main() {
       });
     }
 
-    test('offline is different: the step is queued and shown pending', () async {
+    test('offline cannot acknowledge transit or queue it silently', () async {
       WorkerOfflineSyncService.instance.queueNotifier.value = [];
       final repo = await repoAnswering((_) => throw const SocketException('offline'));
       repo.tasksNotifier.value = [job('ASSIGNED')];
-      expect(await repo.startTransit('job-1'), isTrue);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(WorkerOfflineSyncService.instance.queueNotifier.value.map((a) => a.payload['status']), contains('WORKER_EN_ROUTE'));
-      WorkerOfflineSyncService.instance.queueNotifier.value = [];
+      expect(await repo.startTransit('job-1'), isFalse);
+      expect(repo.getTaskById('job-1')!.status, WorkerTaskStatus.accepted);
+      expect(WorkerOfflineSyncService.instance.queueNotifier.value, isEmpty);
     });
   });
 }

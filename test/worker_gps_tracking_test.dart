@@ -10,6 +10,10 @@ import 'package:fixkaro_app/features/worker/domain/worker_profile_model.dart';
 import 'package:fixkaro_app/features/worker/domain/worker_task_model.dart';
 import 'package:fixkaro_app/features/worker/services/worker_location_service.dart';
 
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
+
+import 'support/fake_backend.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -130,38 +134,20 @@ void main() {
       expect(result, isA<bool>());
     });
 
-    test('WorkerRepository.arriveAtLocation updates task timeline and stops GPS tracking', () async {
-      final task = WorkerTask(
-        id: testJobId,
-        taskNumber: 'FK-ARRIVE-01',
-        title: 'Refrigerator Repair',
-        description: 'Cooling check',
-        category: 'Appliance',
-        address: 'Connaught Place',
-        city: 'Delhi',
-        pincode: '110001',
-        clientName: 'Deepak Verma',
-        clientPhone: '9988776655',
-        status: WorkerTaskStatus.onTheWay,
-        estimatedEarnings: 450,
-        timeSlot: '02:00 PM - 04:00 PM',
-        scheduledDate: DateTime.now(),
-        photoUrls: const [],
-        timeline: const [],
-      );
-      repo.tasksNotifier.value = [task];
-      await locationService.startTrackingForJob(testJobId);
+    test('confirmed arrival updates the task timeline and stops GPS tracking', () async {
+      await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'worker-token');
+      final backend = FakeBackend();
+      final job = backend.addBooking(status: 'WORKER_EN_ROUTE', assigned: true);
+      final worker = WorkerRepository.forTesting(WorkerApiClient(httpClient: backend.client()));
+      await worker.fetchAssignedJobsFromBackend();
       expect(locationService.isTracking, isTrue);
+      expect(locationService.activeTrackingJobId, job.id);
 
-      final arrived = await repo.arriveAtLocation(testJobId);
+      final arrived = await worker.arriveAtLocation(job.id);
       expect(arrived, isTrue);
-
-      // Arrive action stopped GPS tracking immediately
+      expect(job.arrived, isTrue);
       expect(locationService.isTracking, isFalse);
-
-      final updatedTask = repo.getTaskById(testJobId);
-      expect(updatedTask, isNotNull);
-      expect(updatedTask!.timeline.any((t) => t.title.contains('Arrived')), isTrue);
+      expect(worker.getTaskById(job.id)!.timeline.any((t) => t.title.contains('Arrived')), isTrue);
     });
 
     test('TrackingLocation computeFreshness classifies live, recent, and stale samples', () {
