@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_location_modal.dart';
+import 'package:fixkaro_app/features/home/data/location_state.dart';
 import 'support/fake_backend.dart';
 import 'support/test_catalog.dart';
 
@@ -63,17 +65,38 @@ void main() {
 
   for (final (label, path) in [('address save', '/addresses'), ('price check', '/bookings/quote'), ('booking create', '/bookings')]) {
     testWidgets('web booking: the $label gets no answer, so no "Booking Confirmed!"', (tester) => backend.run(() async {
-          BookingModel? confirmed;
           await reachReview(tester);
           backend.down.add('/api/v1$path'.replaceFirst('/api/v1', ''));
           await tapOn(tester, find.text('Confirm & Request Specialist'));
           expect(find.text('Booking Confirmed!'), findsNothing);
-          expect(confirmed, isNull);
           expect(backend.bookings, isEmpty);
           expect(BookingRepository.instance.bookingsNotifier.value, isEmpty);
           expect(find.text('Confirm & Request Specialist'), findsOneWidget, reason: 'still on the review step');
         }));
   }
+
+  for (final (name, chosenState) in [('Gwalior picked by PIN code', 'Madhya Pradesh'), ('no state known', null)]) {
+    testWidgets('web booking: the address carries the state only when the app knows it ($name)', (tester) => backend.run(() async {
+          CustomerWebLocationNotifier.instance.locationNotifier.value = FixKaroLocationState(cityName: 'Gwalior', stateName: chosenState);
+          final saved = BookingRepository.instance.addressesNotifier.value;
+          BookingRepository.instance.addressesNotifier.value = []; // a new customer types the address
+          addTearDown(() => BookingRepository.instance.addressesNotifier.value = saved);
+          addTearDown(() => CustomerWebLocationNotifier.instance.locationNotifier.value = const FixKaroLocationState());
+          await reachReview(tester);
+          await tapOn(tester, find.text('Confirm & Request Specialist'));
+          expect(backend.addresses.single['state'], chosenState);
+        }));
+  }
+
+  testWidgets('web location by PIN code: the looked-up state is kept with the city', (tester) => backend.run(() async {
+        addTearDown(() => CustomerWebLocationNotifier.instance.locationNotifier.value = const FixKaroLocationState());
+        await show(tester, const CustomerWebLocationModal());
+        await tester.enterText(find.byType(TextField).last, '474001');
+        await tapOn(tester, find.text(tr('web.location.check')));
+        await tapOn(tester, find.byType(TextButton).last);
+        expect(CustomerWebLocationNotifier.instance.stateFor('Gwalior'), 'Madhya Pradesh');
+        expect(CustomerWebLocationNotifier.instance.stateFor('Delhi'), isNull);
+      }));
 
   testWidgets('booking summary: the price is read again before booking, and a changed price is said first', (tester) => backend.run(() async {
         backend.down.add('/bookings/quote');

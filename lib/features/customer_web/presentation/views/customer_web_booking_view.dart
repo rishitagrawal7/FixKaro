@@ -508,6 +508,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         street: fullStreet,
         area: effectiveArea,
         city: effectiveCity,
+        // Only a state the chosen location actually gave; without one the server applies its own default
+        state: CustomerWebLocationNotifier.instance.stateFor(effectiveCity),
         pincode: effectivePincode,
         isDefault: true,
       );

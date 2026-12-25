@@ -140,8 +140,8 @@ class _ActiveBookingTrackingScreenState
           final serverStatus = _getBooking()?.statusEnum ?? BookingStatusX.fromString(serverStatusStr);
 
           // A completed job is watched until it is paid: the worker confirms the cash after finishing (A-T01)
-          final settled = serverStatus == BookingStatus.serviceCompleted && (_getBooking()?.isPaymentSettled ?? false);
-          if (settled || serverStatus == BookingStatus.cancelled) {
+          final done = serverStatus == BookingStatus.serviceCompleted && _getBooking()?.isAwaitingPayment == false;
+          if (done || serverStatus == BookingStatus.cancelled) {
             _pollingTimer?.cancel();
             _trackingRepo.stopTrackingSession();
           }
@@ -836,7 +836,9 @@ class _ActiveBookingTrackingScreenState
 
                       // Post-Service Settlement Section (UPI QR & Cash Settlement)
                       // Only once the work is done: the card says so, and the bill can still change before that (A-T04)
-                      if (statusEnum == BookingStatus.serviceCompleted) ...[
+                      // Money already received is shown at any stage
+                      if (statusEnum == BookingStatus.serviceCompleted ||
+                          (statusEnum == BookingStatus.serviceStarted && booking.isPaymentSettled)) ...[
                         if (!booking.isPaymentSettled && _cashRecorder.hasRecorded(booking.id)) ...[
                           // The customer said they paid cash: wait for the professional, never ask again
                           FixKaroSectionCard(

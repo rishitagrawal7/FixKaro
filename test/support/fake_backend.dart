@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fixkaro_app/features/booking/domain/pricing_engine.dart';
@@ -26,6 +27,9 @@ class FakeBooking {
   String? workerId;
   bool arrived = false;
   bool cashConfirmed = false;
+
+  /// Set for the statuses cash never produces (Refunded, Partially Paid).
+  String? paymentStatus;
   bool readyForCompletion = false;
   String? cancellationReason;
   Map<String, dynamic>? review;
@@ -48,6 +52,9 @@ class FakeBackend {
   final List<String> calls = [];
   final List<String> unknown = [];
 
+  /// Requests whose path ends with a key here wait for it: a slow server.
+  final Map<String, Completer<void>> holds = {};
+
   int _next = 0; // never reused, so what one test kept on the phone cannot match the next
 
   void reset() {
@@ -57,6 +64,7 @@ class FakeBackend {
     down.clear();
     calls.clear();
     unknown.clear();
+    holds.clear();
     workerOnline = true;
     servicePricePaise = 29900;
   }
@@ -91,6 +99,14 @@ class FakeBackend {
     if (down.any(path.endsWith)) throw http.ClientException('Connection closed before full header was received');
     final body = req.body.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>;
     final s = path.split('/').skip(1).toList();
+    for (final held in holds.entries) {
+      if (path.endsWith(held.key)) await held.value.future;
+    }
+    // The pin-code lookup the web location dialog uses (api.postalpincode.in)
+    if (s.first == 'pincode') {
+      return http.Response(jsonEncode([{'Status': 'Success', 'PostOffice': [{'Name': 'City Centre', 'District': 'Gwalior', 'State': 'Madhya Pradesh', 'Pincode': s.last}]}]), 200);
+    }
+    if (method == 'GET' && s.length == 2 && s.first == 'service-areas') return _ok({'isServiceable': true, 'cityName': 'Gwalior'});
     final res = _customer(method, path, s, body) ?? _worker(method, path, s, body) ?? _admin(method, path, s, body);
     if (res != null) return res;
     unknown.add('$method $path');
@@ -119,7 +135,7 @@ class FakeBackend {
         'couponCode': null,
         'cancellationReason': b.status == 'CANCELLED' ? b.cancellationReason : null,
         'cancellationFeePaise': 0,
-        'paymentStatus': b.cashConfirmed ? 'Paid in Cash' : 'Pending',
+        'paymentStatus': b.paymentStatus ?? (b.cashConfirmed ? 'Paid in Cash' : 'Pending'),
         'paymentMethod': 'Pay on Completion',
         'refund': null,
         'address': {'id': addressId, 'label': 'HOME', 'houseFlat': '12A', 'streetArea': 'Green Avenue', 'city': 'Gwalior', 'state': 'Madhya Pradesh', 'pincode': '474001'},
@@ -229,7 +245,8 @@ class FakeBackend {
           if (b.arrived) return _no(400, 'WORKER_HAS_ARRIVED');
           b.status = 'ASSIGNING_WORKER';
           b.workerId = null;
-          return _ok({'bookingId': b.id, 'reassigned': false, 'status': b.status});
+          // booking.controller.ts:1745 (assignedWorker is set when someone else was found)
+          return _ok({'bookingId': b.id, 'reassigned': false, 'assignedWorker': null});
         case ('POST', 'confirm'):
           // booking.controller.ts:2186-2236
           if (b.status != 'WORK_IN_PROGRESS' && b.status != 'COMPLETED') return _no(400, 'INVALID_STATUS_FOR_CONFIRMATION');
@@ -394,7 +411,9 @@ class FakeBackend {
         b.audit.add('WORKER_ACCEPTED_JOB');
         return _ok({'booking': {'id': b.id, 'status': b.status}});
       }
-      if (!isOpen) return _no(409, 'JOB_ALREADY_CLAIMED', 'This job has already been claimed by another worker.');
+      if (b.workerId != null && !isMine) return _no(409, 'JOB_ALREADY_CLAIMED', 'This job has already been claimed by another worker.');
+      // worker.controller.ts:1207
+      if (!isOpen) return _no(400, 'INVALID_BOOKING_STATE', 'Cannot claim job in status ${b.status}');
       b.status = 'ASSIGNED';
       b.workerId = workerProfileId;
       b.audit.add('WORKER_ACCEPTED_JOB');

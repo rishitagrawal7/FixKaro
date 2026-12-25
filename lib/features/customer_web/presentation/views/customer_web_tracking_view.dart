@@ -144,7 +144,9 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     if (booking == null) return;
     // Skip tracking for terminal statuses
     final statusEnum = BookingStatusX.fromString(booking.status);
-    if (statusEnum.isTerminal || statusEnum == BookingStatus.serviceCompleted) {
+    // A finished job is watched until it is paid: the worker confirms the cash after finishing
+    final done = statusEnum == BookingStatus.serviceCompleted ? !booking.isAwaitingPayment : statusEnum.isTerminal;
+    if (done) {
       _trackingPollingTimer?.cancel();
       return;
     }
@@ -165,7 +167,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
       final serverStatusStr = res['bookingStatus'] as String?;
       if (serverStatusStr != null) {
         final serverStatus = BookingStatusX.fromString(serverStatusStr);
-        if (serverStatus == BookingStatus.serviceCompleted || serverStatus == BookingStatus.cancelled) {
+        final paidUp = serverStatus == BookingStatus.serviceCompleted && _activeBooking?.isAwaitingPayment == false;
+        if (paidUp || serverStatus == BookingStatus.cancelled) {
           _trackingPollingTimer?.cancel();
           _trackingRepo.stopTrackingSession();
           return;

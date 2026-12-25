@@ -64,6 +64,7 @@ class WorkerRepository {
     await _storage.remove(_keyRegistered);
     profileNotifier.value = const WorkerProfile();
     tasksNotifier.value = [];
+    _dismissedOffers.clear(); // the next worker on this phone has turned nothing down
     notificationsNotifier.value = [];
     _tasksLoaded = false;
     tasksLoadNotifier.value = (loading: false, failed: false, historyFailed: false);
@@ -465,6 +466,8 @@ class WorkerRepository {
 
     try {
       await _api.updateAvailability(isOnline);
+      // An older choice still waiting to be sent must not overwrite this one later
+      unawaited(WorkerOfflineSyncService.instance.dropQueued('UPDATE_AVAILABILITY'));
       return true;
     } catch (e) {
       debugPrint('WorkerRepository: toggleAvailability failed: $e');
@@ -779,7 +782,8 @@ class WorkerRepository {
       // An open job the server no longer offers (cancelled, taken by someone else) leaves the list
       final existingIds = fetchedTasks.map((t) => t.id).toSet();
       final remaining = tasksNotifier.value
-          .where((t) => !existingIds.contains(t.id) && t.status != WorkerTaskStatus.pending)
+          // A job being accepted right now is no longer open, but is not gone either
+          .where((t) => !existingIds.contains(t.id) && (t.status != WorkerTaskStatus.pending || _acceptsInFlight.containsKey(t.id)))
           .toList();
       tasksNotifier.value = [...fetchedTasks, ...remaining];
       return tasksNotifier.value;

@@ -638,6 +638,9 @@ class BookingModel {
   /// professional confirms cash (PJ-12); the other two are older labels kept for safety.
   bool get isPaymentSettled => const {'Paid Online', 'Paid in Cash', 'Settled in Cash', 'Paid via Cash'}.contains(paymentStatus);
 
+  /// Money may still arrive, so a finished job is worth watching. A refunded or part-paid one is not polled for ever.
+  bool get isAwaitingPayment => !isPaymentSettled && !const {'Refunded', 'Refund Processing', 'Partially Paid'}.contains(paymentStatus);
+
   /// The payment status in the reader's language. [paymentStatus] stays the server's value for logic.
   String get paymentStatusLabel => switch (paymentStatus) {
         'Paid Online' => tr('payment_status_paid_online'),

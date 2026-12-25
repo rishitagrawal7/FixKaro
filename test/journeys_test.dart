@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fixkaro_app/core/network/auth_repository.dart';
 import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:fixkaro_app/core/services/storage_service.dart';
@@ -8,6 +10,8 @@ import 'package:fixkaro_app/features/booking/presentation/active_booking_trackin
 import 'package:fixkaro_app/features/booking/presentation/booking_summary_screen.dart';
 import 'package:fixkaro_app/features/booking/presentation/booking_tracking_sheet.dart';
 import 'package:fixkaro_app/features/booking/presentation/bookings_list_view.dart';
+import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
+import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_tracking_view.dart';
 import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
 import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
 import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
@@ -17,6 +21,7 @@ import 'package:fixkaro_app/features/worker/presentation/worker_reviews_screen.d
 import 'package:fixkaro_app/features/worker/presentation/worker_support_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_task_details_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_tasks_view.dart';
+import 'package:fixkaro_app/features/worker/services/worker_offline_sync_service.dart';
 import 'package:fixkaro_app/features/worker/services/worker_language_voice_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -202,6 +207,61 @@ void main() {
     expect(find.text(tr('active_booking_tracking.post_service_payment_due')), findsNothing);
   });
 
+  journey('1c: money already received is shown during the work', (tester) async {
+    final job = backend.addBooking(status: 'WORK_IN_PROGRESS', assigned: true)..cashConfirmed = true;
+    await customerTracks(tester, job);
+    expect(find.text(tr('active_booking_tracking.payment_settled', {'paymentStatus': tr('payment_status_paid_cash')})), findsOneWidget);
+    expect(find.text(tr('active_booking_tracking.post_service_payment_due')), findsNothing);
+  });
+
+  journey('1d: web: pay and cash buttons go once the worker confirms the cash', (tester) async {
+    final job = backend.addBooking(status: 'COMPLETED', assigned: true);
+    final booking = BookingModel.fromJson(backend.customerView(job));
+    await show(tester, const SizedBox());
+    bookings.bookingsNotifier.value = [booking];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: CustomerWebTrackingView(initialBooking: booking))));
+    await settle(tester);
+    expect(find.text(tr('web.tracking.settle_with_cash')), findsOneWidget);
+    job.cashConfirmed = true;
+    await tester.pump(const Duration(seconds: 10));
+    await settle(tester);
+    expect(find.text(tr('web.tracking.settle_with_cash')), findsNothing);
+  });
+
+  journey('1e: a refunded finished booking is not polled for ever', (tester) async {
+    for (final status in ['Refunded', 'Refund Processing', 'Partially Paid']) {
+      final job = backend.addBooking(status: 'COMPLETED', assigned: true)..paymentStatus = status;
+      await customerTracks(tester, job);
+      int reads() => backend.calls.where((c) => c.endsWith('/${job.id}/tracking')).length;
+      final before = reads();
+      await tester.pump(const Duration(seconds: 30));
+      await settle(tester);
+      expect(reads(), before, reason: status);
+    }
+  });
+
+  journey('4c: a refresh while the accept is on its way keeps the job', (tester) async {
+    final job = backend.addBooking();
+    await poll(tester);
+    final answer = backend.holds['/accept'] = Completer<void>();
+    final accept = worker.acceptTask(job.id);
+    backend.workerOnline = false; // the open list no longer has it
+    await poll(tester);
+    answer.complete();
+    await settle(tester);
+    expect(await accept, isTrue);
+    expect(worker.tasksNotifier.value.where((t) => t.id == job.id).single.status.name, 'accepted');
+  });
+
+  journey('4d: what one worker turned down is not hidden from the next one on the phone', (tester) async {
+    final job = backend.addBooking();
+    await poll(tester);
+    await worker.rejectTask(job.id, 'Too far');
+    await tester.runAsync(worker.purgeOfflineData);
+    await poll(tester);
+    expect(worker.tasksNotifier.value.map((t) => t.id), contains(job.id));
+  });
+
   journey('2a: cancel before the worker arrives; the job leaves the worker', (tester) async {
     final job = backend.addBooking(status: 'ASSIGNED', assigned: true);
     await poll(tester);
@@ -319,8 +379,9 @@ void main() {
     final job = backend.addBooking();
     backend.workerOnline = false;
     await poll(tester);
+    await show(tester, const Scaffold(body: WorkerTasksView()));
+    expect(find.textContaining(job.reference), findsNothing);
     await show(tester, Scaffold(body: WorkerDashboardView(onNavigateToTab: (_) {})));
-    expect(find.textContaining(job.title), findsNothing);
     await tapOn(tester, find.byType(Switch));
     if (!backend.workerOnline) await tapOn(tester, find.byType(Switch));
     expect(inSnack(tr('worker.dashboard.you_are_now_online')), findsOneWidget);
@@ -334,6 +395,14 @@ void main() {
     await tapOn(tester, find.byType(Switch));
     expect(inSnack(tr('worker.dashboard.availability_not_sent')), findsOneWidget);
     expect(inSnack(tr('worker.dashboard.you_are_now_offline')), findsNothing);
+    expect(WorkerOfflineSyncService.instance.pendingCount, 1);
+
+    // Back online before it was sent: the old "offline" must not be replayed over it
+    backend.down.clear();
+    await show(tester, Scaffold(body: WorkerDashboardView(onNavigateToTab: (_) {})));
+    await tapOn(tester, find.byType(Switch));
+    expect(inSnack(tr('worker.dashboard.you_are_now_online')), findsOneWidget);
+    expect(WorkerOfflineSyncService.instance.pendingCount, 0);
   });
 
   journey('8: the customer rates; the worker sees the stars and the words', (tester) async {
@@ -345,11 +414,13 @@ void main() {
     await tester.enterText(find.byType(TextField).last, 'Neat and on time');
     await tapOn(tester, find.text(tr('rating_review.submit_review')));
     expect(job.review!['comment'], 'Neat and on time');
+    expect(job.review!['rating'], 5);
     await show(tester, const Scaffold(body: BookingsListView()));
     await tapOn(tester, find.textContaining(tr('bookings_list.completed', {'b': 1})));
     expect(find.text(tr('bookings_list.rate_service')), findsNothing, reason: 'rated once');
     await show(tester, const WorkerReviewsScreen());
     expect(find.text('Neat and on time'), findsOneWidget);
+    expect(find.text('5.0'), findsWidgets);
   });
 
   journey('9: a worker ticket with the job reference the app shows is sent', (tester) async {
