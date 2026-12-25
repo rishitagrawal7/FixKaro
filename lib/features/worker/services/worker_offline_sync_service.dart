@@ -204,6 +204,14 @@ class WorkerOfflineSyncService {
     }
   }
 
+  /// Forgets queued actions of one type: a newer one has already reached the server.
+  Future<void> dropQueued(String actionType) async {
+    final kept = queueNotifier.value.where((a) => a.actionType != actionType).toList();
+    if (kept.length == queueNotifier.value.length) return;
+    queueNotifier.value = kept;
+    await _persistQueue();
+  }
+
   Future<WorkerQueuedAction> enqueueAction({
     required String actionType,
     required String targetId,

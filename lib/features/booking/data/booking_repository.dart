@@ -358,35 +358,6 @@ class BookingRepository {
     return false;
   }
 
-  /// Customer confirms the specialist has arrived and service can begin.
-  /// Calls [ApiConfig.confirmService] on the backend, then updates local state.
-  /// Falls back to local-only update when backend is unreachable (offline / test env).
-  Future<bool> confirmServiceStart(String bookingId) async {
-    try {
-      await ApiClient().post(ApiConfig.confirmService(bookingId), body: {});
-    } catch (e) {
-      debugPrint('[BookingRepository] confirmServiceStart backend call failed: $e');
-      // Proceed with local update so the customer UI is never stuck
-    }
-    return updateBookingStatus(bookingId, BookingStatus.serviceStarted);
-  }
-
-  /// Customer confirms the service is complete (triggers review prompt).
-  /// Calls [ApiConfig.updateJobProgress] on the backend, then updates local state.
-  /// Falls back to local-only update when backend is unreachable (offline / test env).
-  Future<bool> confirmServiceCompletion(String bookingId) async {
-    try {
-      await ApiClient().post(
-        ApiConfig.updateJobProgress(bookingId),
-        body: {'status': 'COMPLETED'},
-      );
-    } catch (e) {
-      debugPrint('[BookingRepository] confirmServiceCompletion backend call failed: $e');
-      // Proceed with local update so the customer UI is never stuck
-    }
-    return updateBookingStatus(bookingId, BookingStatus.serviceCompleted);
-  }
-
   bool assignWorkerToBooking(String bookingId, AssignedProfessional worker) {
     final currentBookings = List<BookingModel>.from(bookingsNotifier.value);
     final index = currentBookings.indexWhere((b) => b.id == bookingId);
@@ -1162,6 +1133,7 @@ class BookingRepository {
     required String subject,
     required String description,
     List<String> evidenceUrls = const [],
+    void Function(Object error)? onError,
   }) async {
     try {
       final res = await ApiClient().post(
@@ -1176,6 +1148,7 @@ class BookingRepository {
       if (res is Map<String, dynamic>) return res;
     } catch (e) {
       debugPrint('BookingRepository: createDisputeOnBackend failed: $e');
+      onError?.call(e);
     }
     return null;
   }

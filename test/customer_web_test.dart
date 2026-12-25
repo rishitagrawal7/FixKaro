@@ -15,9 +15,20 @@ import 'package:fixkaro_app/features/booking/data/tracking_repository.dart';
 import 'package:fixkaro_app/features/profile/data/notification_repository.dart';
 
 import 'support/fake_server.dart';
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'support/fake_backend.dart';
+
+/// The web app books only for a signed-in customer.
+Future<void> _signInForBooking() async {
+  await FixKaroStorageService.instance.saveAuthTokens(accessToken: 'test-token', refreshToken: 'test-refresh');
+  addTearDown(FixKaroStorageService.instance.clearAuthSession);
+}
 
 void main() {
+  final backend = FakeBackend();
+
   setUp(() {
+    backend.reset();
     // Authenticate test customer
     AuthRepository.instance.currentUserNotifier.value = const AuthUser(
       id: 'usr-web-test',
@@ -166,7 +177,9 @@ void main() {
   });
 
   testWidgets('Customer Web Booking Wizard handles tier selection and creates booking',
-      (WidgetTester tester) async {
+      (WidgetTester tester) => backend.run(() async {
+    await tester.runAsync(_signInForBooking);
+    backend.servicePricePaise = 34900; // what the screen estimates for this service
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1.0;
 
@@ -235,7 +248,7 @@ void main() {
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
-  });
+  }));
 
   testWidgets('Customer Web Payment View verifies transactions with backend and renders receipt',
       (WidgetTester tester) async {
@@ -315,7 +328,8 @@ void main() {
 
   testWidgets(
       'Customer Web End-to-End Booking Flow: Services -> Service Details -> Select Service -> Address -> Date/Time -> Quote -> Confirm Booking',
-      (WidgetTester tester) async {
+      (WidgetTester tester) => backend.run(() async {
+    await tester.runAsync(_signInForBooking);
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1.0;
 
@@ -393,7 +407,7 @@ void main() {
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
-  });
+  }));
 
   testWidgets(
       'Customer Web PWA + auth/session: login/session restore -> refresh page -> direct/deep link -> logout -> login again',
@@ -507,7 +521,8 @@ void main() {
 
 
   testWidgets('Customer Web Booking Flow: Coupon code applies discount on review summary and reflects on booking',
-      (WidgetTester tester) => withServer(testCouponAnswers, () async {
+      (WidgetTester tester) => backend.run(() async {
+    await tester.runAsync(_signInForBooking);
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
 

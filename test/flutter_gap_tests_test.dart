@@ -21,6 +21,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/test_catalog.dart';
 
+import 'support/fake_backend.dart';
+
 /// TEST_GAP_AUDIT.md top-30, Agent 1 items (money, booking and worker steps first).
 /// Every test drives a fake server with the backend's response shapes; no network, no shared state.
 
@@ -59,7 +61,10 @@ void main() {
         tester.view.physicalSize = const Size(1080, 2400);
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.reset);
-        await withHandler(handler, () async {
+        // The price is answered so that the create is what fails
+        await withHandler((req) async => req.url.path.endsWith('/bookings/quote')
+            ? json(200, {'success': true, 'data': FakeBackend.quoteFor(29900)})
+            : handler(req), () async {
           final address = BookingRepository.instance.getAddresses().first;
           await tester.pumpWidget(MaterialApp(
             home: BookingSummaryScreen(

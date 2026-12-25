@@ -18,8 +18,19 @@ class CustomerWebLocationNotifier {
     const FixKaroLocationState(),
   );
 
+  /// The state of the chosen location, only when [city] is that location's city.
+  String? stateFor(String city) {
+    final chosen = locationNotifier.value;
+    return chosen.cityName?.toLowerCase() == city.trim().toLowerCase() ? chosen.stateName : null;
+  }
+
   void setLocation(FixKaroLocationState state) {
     locationNotifier.value = state;
+    if (state.stateName != null) {
+      FixKaroStorageService.instance.setString('customer_web_state', state.stateName!);
+    } else {
+      FixKaroStorageService.instance.remove('customer_web_state'); // never keep the last city's state
+    }
     if (state.cityName != null) {
       FixKaroStorageService.instance.setString('customer_web_city', state.cityName!);
     }
@@ -38,6 +49,7 @@ class CustomerWebLocationNotifier {
     if (city != null || pin != null) {
       locationNotifier.value = FixKaroLocationState(
         cityName: city,
+        stateName: FixKaroStorageService.instance.getString('customer_web_state'),
         pincode: pin,
         localityName: locality,
         status: FixKaroLocationStatus.ready,
@@ -185,6 +197,7 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
 
     final state = FixKaroLocationState(
       cityName: city,
+      stateName: _pinResult?.state,
       pincode: pin,
       localityName: locality,
       status: FixKaroLocationStatus.ready,
