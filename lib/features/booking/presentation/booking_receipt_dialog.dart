@@ -52,7 +52,7 @@ class BookingReceiptDialog extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          tr('booking_receipt.fixkaro_official_receipt'),
+                          tr(booking.isPaymentSettled ? 'booking_receipt.fixkaro_official_receipt' : 'booking_receipt.booking_summary_title'),
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         Text(

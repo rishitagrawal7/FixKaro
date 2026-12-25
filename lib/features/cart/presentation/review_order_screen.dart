@@ -22,6 +22,18 @@ import '../../../core/services/localization_service.dart';
 import '../../../core/l10n/status_labels.dart';
 import 'package:fixkaro_app/features/booking/presentation/late_fee_notice.dart';
 
+/// The start of "09:00 AM - 11:00 AM" or "Custom Slot (3:30 PM)". Never a made-up time.
+@visibleForTesting
+DateTime scheduledStartFor(DateTime date, String timeSlot) {
+  final match = RegExp(r'(\d{1,2}):(\d{2})\s*([AaPp][Mm])?').firstMatch(timeSlot);
+  if (match == null) throw FormatException('No time in slot', timeSlot);
+  var hour = int.parse(match.group(1)!);
+  final ampm = match.group(3)?.toUpperCase();
+  if (ampm == 'PM' && hour != 12) hour += 12;
+  if (ampm == 'AM' && hour == 12) hour = 0;
+  return DateTime(date.year, date.month, date.day, hour, int.parse(match.group(2)!));
+}
+
 class ReviewOrderScreen extends StatefulWidget {
   const ReviewOrderScreen({
     super.key,
@@ -66,7 +78,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
   String get _idempotencyKey => _cartRepository.checkoutKeyFor([
         for (final ci in widget.cartItems) '${ci.service.id}x${ci.quantity}',
         widget.address.id,
-        _buildScheduledStart(widget.date, widget.timeSlot).toIso8601String(),
+        scheduledStartFor(widget.date, widget.timeSlot).toIso8601String(),
         widget.couponCode ?? '',
         _selectedPaymentMethod.name,
       ].join(';'));
@@ -129,22 +141,6 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
     }
   }
 
-  DateTime _buildScheduledStart(DateTime date, String timeSlot) {
-    try {
-      final startPart = timeSlot.split(' - ').first.trim();
-      final parts = startPart.split(':');
-      var hour = int.parse(parts[0]);
-      final minuteParts = parts[1].split(' ');
-      final minute = int.parse(minuteParts[0]);
-      final ampm = minuteParts.length > 1 ? minuteParts[1].toUpperCase() : '';
-      if (ampm == 'PM' && hour != 12) hour += 12;
-      if (ampm == 'AM' && hour == 12) hour = 0;
-      return DateTime(date.year, date.month, date.day, hour, minute);
-    } catch (_) {
-      return DateTime(date.year, date.month, date.day, 9, 0);
-    }
-  }
-
   Future<void> _confirmAndBook() async {
     if (_isSubmitting) return;
 
@@ -162,7 +158,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
 
       final initialPaymentStatus = 'Pending';
 
-      final scheduledStart = _buildScheduledStart(widget.date, widget.timeSlot);
+      final scheduledStart = scheduledStartFor(widget.date, widget.timeSlot);
       final items = widget.cartItems
           .map((ci) => {
                 'serviceId': ci.service.id,
@@ -428,6 +424,15 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                                 ),
                               ],
                             ),
+                          ),
+                        ],
+                        if (_isServiceable && _quoteError != null) ...[
+                          Text(_quoteError!, style: const TextStyle(color: FixKaroDesignSystem.errorRose)),
+                          TextButton.icon(
+                            key: const Key('quote_retry'),
+                            onPressed: _fetchQuote,
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: Text(tr('retry')),
                           ),
                         ],
                         if (_submissionError != null) ...[
@@ -942,7 +947,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: (_isSubmitting || !_isServiceable) ? null : _confirmAndBook,
+                      onPressed: (_isSubmitting || !_isServiceable || _serverQuote == null) ? null : _confirmAndBook,
                       icon: _isSubmitting
                           ? const SizedBox(
                               width: 18,

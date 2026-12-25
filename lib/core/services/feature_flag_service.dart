@@ -115,6 +115,11 @@ class FeatureFlagService extends ChangeNotifier {
 
   bool get newBookingsEnabled => isEnabled('new_bookings_enabled');
   bool get onlinePaymentsEnabled => isEnabled('online_payments_enabled');
+
+  /// Whether the app may show an online payment choice: only when the server says it is on.
+  /// Flags that have not loaded mean cash only.
+  bool get offerOnlinePayment =>
+      isEnabled('online_payments_enabled', defaultValue: false) && !emergencyPaymentsDisabled;
   bool get couponsEnabled => isEnabled('coupons_enabled');
   bool get reviewsEnabled => isEnabled('reviews_enabled');
   bool get chatEnabled => isEnabled('chat_enabled');

@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/network/user_message.dart';
@@ -178,11 +179,13 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
             if (_amountDuePaise > 0) ...[
               const Divider(height: 24),
               Text(
-                tr('extra_work_quotes.balance_due_pay_online_or', {'_amountDuePaise': _rupees(_amountDuePaise)}),
+                tr(FeatureFlagService.instance.offerOnlinePayment
+                    ? 'extra_work_quotes.balance_due_pay_online_or'
+                    : 'extra_work_quotes.balance_due_cash', {'_amountDuePaise': _rupees(_amountDuePaise)}),
                 style: theme.bodySmall,
               ),
               const SizedBox(height: 8),
-              SizedBox(
+              if (FeatureFlagService.instance.offerOnlinePayment) SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: _isBusy ? null : _payBalance,

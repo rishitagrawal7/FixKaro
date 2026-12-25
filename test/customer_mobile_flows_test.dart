@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
 import 'package:fixkaro_app/features/booking/presentation/bookings_list_view.dart';
@@ -89,6 +90,8 @@ void main() {
   });
 
   testWidgets('BookingsListView shows Retry Payment when payment is failed', (tester) async {
+    FeatureFlagService.instance.setForTesting({'online_payments_enabled': true});
+    addTearDown(() => FeatureFlagService.instance.setForTesting({}));
     final service = const HomeRepository().getPopularServices().first;
     final address = UserAddress(
       id: 'addr-1',

@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:fixkaro_app/core/services/feature_flag_service.dart';
+import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -40,7 +41,9 @@ class PaymentMethodSelectorCard extends StatelessWidget {
           ),
           SizedBox(height: compact ? 8 : 12),
         ],
-        ...PaymentMethodType.values.map((method) {
+        ...PaymentMethodType.values
+            .where((m) => m == PaymentMethodType.payOnCompletion || FeatureFlagService.instance.offerOnlinePayment)
+            .map((method) {
           final isSelected = selectedMethod == method;
           return Padding(
             padding: EdgeInsets.only(bottom: compact ? 6 : 8),

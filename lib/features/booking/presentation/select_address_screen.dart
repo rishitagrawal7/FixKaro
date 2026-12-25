@@ -90,7 +90,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
       _serviceabilityMessage = null;
     });
     try {
-      final result = await _repository.checkServiceEligibility(
+      final result = await _repository.checkAreaBookable(
         serviceId: widget.service.id,
         categorySlug: widget.service.categoryId,
         pincode: address.pincode,
@@ -108,9 +108,11 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
             false;
         setState(() {
           _isServiceable = serviceable;
-          _serviceabilityMessage = serviceable
-              ? tr('select_address.serviceable')
-              : tr('area.outside');
+          _serviceabilityMessage = result['noProOnline'] == true
+              ? tr('area.no_pro_online')
+              : serviceable
+                  ? tr('select_address.serviceable')
+                  : tr('area.outside');
           _isCheckingServiceability = false;
         });
       } else {
