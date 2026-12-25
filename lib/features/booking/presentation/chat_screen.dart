@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 import 'package:flutter/material.dart';
 
@@ -178,6 +179,18 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// Decoded once per photo. A broken data URI becomes empty bytes, which the error icon covers.
+  final Map<String, ImageProvider> _photos = {};
+
+  ImageProvider _photoImage(String photo) => _photos.putIfAbsent(photo, () {
+        if (photo.startsWith('http')) return NetworkImage(photo);
+        try {
+          return MemoryImage(UriData.parse(photo).contentAsBytes());
+        } on FormatException {
+          return MemoryImage(Uint8List(0));
+        }
+      });
+
   @override
   Widget build(BuildContext context) {
     final pro = widget.booking.assignedProfessional;
@@ -311,6 +324,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 (msg['senderType'] == 'customer') ||
                                 (msg['isCustomer'] == true);
                             final text = msg['messageText'] ?? msg['text'] ?? '';
+                            final photo = msg['attachmentUrl']?.toString() ?? '';
                             final timeStr = chatTimeLabel(msg['createdAt']);
 
                             return Align(
@@ -342,6 +356,17 @@ class _ChatScreenState extends State<ChatScreen> {
                                       ? CrossAxisAlignment.end
                                       : CrossAxisAlignment.start,
                                   children: [
+                                    if (photo.startsWith('http') || photo.startsWith('data:image/'))
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 6),
+                                        child: Image(
+                                          image: _photoImage(photo),
+                                          key: const Key('chat_photo'),
+                                          width: 200,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined, size: 40),
+                                        ),
+                                      ),
                                     Text(
                                       text.toString(),
                                       style: TextStyle(

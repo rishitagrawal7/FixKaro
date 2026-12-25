@@ -1,3 +1,4 @@
+import 'help_cards.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -116,6 +117,26 @@ class BookingConfirmationScreen extends StatelessWidget {
                           subtitle:
                               tr('booking_confirmation.fmt_amount_totalprice_paymentmethod', {'totalPrice': booking.totalPrice.toStringAsFixed(2), 'paymentMethod': booking.paymentMethod}),
                         ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: FixKaroDesignSystem.spacingLg),
+
+                  // What happens next
+                  FixKaroSectionCard(
+                    key: const Key('booking_next_steps'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(tr('next_steps.title'), style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 8),
+                        Text(tr('next_steps.assign')),
+                        const SizedBox(height: 4),
+                        Text(tr('next_steps.otp')),
+                        const SizedBox(height: 4),
+                        Text(tr('next_steps.pay', {'amount': booking.totalPrice.toStringAsFixed(2)})),
+                        const SizedBox(height: 8),
+                        const Center(child: HelpContacts()),
                       ],
                     ),
                   ),

@@ -240,7 +240,7 @@ void main() {
       expect(profile, contains('uploadWorkerPhoto('));
       final map = File('lib/features/booking/presentation/map_location_picker_screen.dart').readAsStringSync();
       expect(map, contains("Key('map_geocode_retry')"));
-      expect(map, contains('onPressed: _isGeocoding ? null : _confirmLocation'));
+      expect(map, contains('onPressed: _isGeocoding || !_pinChosen ? null : _confirmLocation'));
     });
 
     test('referral wallet type is still the one the screen expects', () {

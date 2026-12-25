@@ -34,7 +34,13 @@ class _LateFeeNoticeState extends State<LateFeeNotice> {
       future: _fee,
       builder: (context, snapshot) {
         final data = snapshot.data;
-        if (data is! Map || data['enabled'] != true) return const SizedBox.shrink();
+        if (data is! Map) return const SizedBox.shrink();
+        if (data['enabled'] != true) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(tr('late_fee.none'), style: Theme.of(context).textTheme.bodySmall),
+          );
+        }
         final due = ((data['duePaise'] as num?) ?? 0) / 100;
         final fee = ((data['feePaise'] as num?) ?? 0) / 100;
         final style = Theme.of(context).textTheme.bodySmall;

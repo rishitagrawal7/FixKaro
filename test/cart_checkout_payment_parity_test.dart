@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:fixkaro_app/features/booking/presentation/booking_summary_screen.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_offers_modal.dart';
 import 'package:flutter/material.dart';
@@ -75,6 +76,8 @@ void main() {
     testWidgets(
         'CheckoutScreen has Select Payment Method section with all PaymentMethodType options',
         (tester) async {
+    FeatureFlagService.instance.setForTesting({'online_payments_enabled': true});
+    addTearDown(() => FeatureFlagService.instance.setForTesting({}));
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {

@@ -31,7 +31,7 @@ class PdfReceiptService {
 
     contentStream.writeln('/F1 10 Tf');
     contentStream.writeln('0 -18 Td');
-    contentStream.writeln('(Service Receipt) Tj');
+    contentStream.writeln('(${booking.isPaymentSettled ? 'Service Receipt' : 'Booking Summary'}) Tj');
 
     contentStream.writeln('/F1 9 Tf');
 
@@ -88,6 +88,10 @@ class PdfReceiptService {
     contentStream.writeln('0 -18 Td');
     contentStream.writeln('/F2 13 Tf');
     contentStream.writeln('(Total: Rs. ${booking.totalPrice.toStringAsFixed(2)}) Tj');
+
+    contentStream.writeln('0 -14 Td');
+    contentStream.writeln('/F1 9 Tf');
+    contentStream.writeln('(${booking.isPaymentSettled ? 'This is not a GST invoice.' : 'Booking summary, not paid yet. This is not a receipt or a GST invoice.'}) Tj');
 
     // Policy & Warranty Note
     contentStream.writeln('0 -24 Td');

@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:convert';
 
 import 'package:fixkaro_app/core/network/api_client.dart';
@@ -53,6 +54,8 @@ void main() {
   });
 
   testWidgets('customer approves and is offered the balance', (tester) async {
+    FeatureFlagService.instance.setForTesting({'online_payments_enabled': true});
+    addTearDown(() => FeatureFlagService.instance.setForTesting({}));
     status = 'PENDING_CUSTOMER_APPROVAL';
     await pump(tester);
     expect(find.text('Pay ₹150 online'), findsNothing);

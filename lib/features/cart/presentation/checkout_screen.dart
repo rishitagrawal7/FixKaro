@@ -93,7 +93,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _serviceabilityMessage = null;
     });
     try {
-      final result = await _bookingRepository.checkServiceEligibility(
+      final result = await _bookingRepository.checkAreaBookable(
         pincode: address.pincode,
         city: address.city,
         latitude: address.latitude,
@@ -109,9 +109,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             false;
         setState(() {
           _isServiceable = serviceable;
-          _serviceabilityMessage = serviceable
-              ? tr('checkout.serviceable')
-              : tr('checkout.not_serviceable_msg');
+          _serviceabilityMessage = result['noProOnline'] == true
+              ? tr('area.no_pro_online')
+              : serviceable
+                  ? tr('checkout.serviceable')
+                  : tr('checkout.not_serviceable_msg');
           _isCheckingServiceability = false;
         });
       } else {
@@ -918,7 +920,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                                 );
                                               return;
                                             }
-                                            final formattedTime = time.format(this.context);
+                                            // Written one way whatever the phone's clock or language, so it can be read back
+                                            final formattedTime =
+                                                '${time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod}:${time.minute.toString().padLeft(2, '0')} ${time.period == DayPeriod.am ? 'AM' : 'PM'}';
                                             setState(() {
                                               _selectedTimeSlot = 'Custom Slot ($formattedTime)';
                                             });

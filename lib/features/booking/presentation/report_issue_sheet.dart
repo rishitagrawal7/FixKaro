@@ -409,7 +409,11 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        isSupport ? tr('report_issue.fixkaro_support') : tr('report_issue.you'),
+                        switch (senderRole.toUpperCase()) {
+                          'CUSTOMER' => tr('report_issue.you'),
+                          'WORKER' => tr('report_issue.professional'),
+                          _ => tr('report_issue.fixkaro_support'),
+                        },
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
