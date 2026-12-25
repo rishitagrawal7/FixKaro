@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/save_text_file.dart';
 import '../data/admin_customers_360_repository.dart';
 import 'widgets/admin_pager.dart';
+import 'admin_action_dialog.dart';
 
 class AdminCustomers360View extends StatefulWidget {
   const AdminCustomers360View({super.key, this.repository});
@@ -771,6 +772,10 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
     if (confirmed != true || !mounted) return;
     final rs = double.tryParse(amtCtrl.text.trim()) ?? 0;
     final paise = (rs * 100).round();
+    if (paise <= 0 || reasonCtrl.text.trim().length < 5) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter an amount and a reason of at least 5 characters')));
+      return;
+    }
     try {
       await widget.repo.adjustWallet(customerId, type: type, amountPaise: paise, reason: reasonCtrl.text.trim());
       if (mounted) {
@@ -778,7 +783,7 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Wallet not adjusted: ${adminErrorText(e)}')));
     }
   }
 

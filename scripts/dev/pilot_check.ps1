@@ -51,16 +51,14 @@ if ($Staging) {
   } catch { Fail 'flags - could not read /api/v1/config/flags' }
 
   $hostName = ([Uri]$BaseUrl).Host.ToLowerInvariant().Trim('[', ']').TrimEnd('.')
-  # Same rule as go_nogo.ps1: local, or a staging/dev/test/qa/sandbox label in front of the registered domain (last two labels)
+  # The pilot itself runs on a staging-api host, so every host but this PC needs the confirmation (as go_nogo.ps1)
   $ip = $null
-  $labels = $hostName.Split('.')
-  $front = if ($labels.Count -gt 2) { ($labels[0..($labels.Count - 3)]) -join '.' } else { '' }
-  $looksLocalOrStaging = ($hostName -eq 'localhost') -or ([Net.IPAddress]::TryParse($hostName, [ref]$ip) -and [Net.IPAddress]::IsLoopback($ip)) -or ($front -match '(^|[.-])(staging|stage|dev|test|qa|sandbox)([.-]|$)')
+  $isThisPc = ($hostName -eq 'localhost') -or ([Net.IPAddress]::TryParse($hostName, [ref]$ip) -and [Net.IPAddress]::IsLoopback($ip))
   # Asked only when everything else is in order, so nobody types a host name and is then refused for a missing phone
   function Confirm-WriteHost {
     $typed = $ConfirmHost
     if (-not $typed -and [Environment]::UserInteractive) {
-      try { $typed = Read-Host "'$hostName' does not look like local or staging. Type the exact host name to write test data there, or press Enter to refuse" } catch { $typed = $null }
+      try { $typed = Read-Host "'$hostName' is not this PC. Type the exact host name to write test data there, or press Enter to refuse" } catch { $typed = $null }
     }
     return [bool]($typed -and $typed.Trim().ToLowerInvariant() -eq $hostName)
   }
@@ -70,7 +68,7 @@ if ($Staging) {
   }
   elseif (-not $Phone) { Fail 'booking run - pass -Phone +91XXXXXXXXXX (a number kept for testing)' }
   elseif ($script:failed) { Fail 'booking run - skipped: fix the failures above first' }
-  elseif (-not $looksLocalOrStaging -and -not (Confirm-WriteHost)) { Fail "booking run - refused: '$hostName' looks like production and the exact host name was not confirmed" }
+  elseif (-not $isThisPc -and -not (Confirm-WriteHost)) { Fail "booking run - refused: '$hostName' is not this PC and the exact host name was not confirmed" }
   else {
     $global:LASTEXITCODE = 1
     & node (Join-Path $PSScriptRoot '..\..\deploy\staging\smoke.mjs') --api $BaseUrl --phone $Phone --pincode $Pincode --sms $SmsUrl

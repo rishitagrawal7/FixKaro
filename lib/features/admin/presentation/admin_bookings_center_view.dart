@@ -3,6 +3,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/save_text_file.dart';
 import '../../../core/utils/money_text.dart';
 import '../data/admin_bookings_center_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminBookingsCenterView extends StatefulWidget {
   const AdminBookingsCenterView({
@@ -213,7 +214,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                       } catch (e) {
                         setD(() {
                           saving = false;
-                          err = e.toString();
+                          err = adminErrorText(e);
                         });
                       }
                     },
@@ -343,7 +344,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                         } catch (e) {
                           setD(() {
                             saving = false;
-                            err = e.toString();
+                            err = adminErrorText(e);
                           });
                         }
                       },
@@ -483,7 +484,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                         } catch (e) {
                           setD(() {
                             saving = false;
-                            err = e.toString();
+                            err = adminErrorText(e);
                           });
                         }
                       },
@@ -543,7 +544,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                       } catch (e) {
                         setD(() {
                           saving = false;
-                          err = e.toString();
+                          err = adminErrorText(e);
                         });
                       }
                     },
@@ -771,11 +772,15 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                                   // PJ-09: no "Mark Paid" on a cash booking (no online payment row to mark)
                                   if ((detail['payments'] as List?)?.isNotEmpty ?? false)
                                   ElevatedButton(
-                                    onPressed: () => _showSimpleReasonAction(
-                                      detail,
-                                      title: 'Mark Paid',
-                                      onSubmit: (r) => _repository.markPaid(detail['id'].toString(), r, 'paid_${detail['id']}_${DateTime.now().millisecondsSinceEpoch}'),
-                                    ),
+                                    onPressed: () {
+                                      // One key per dialog, so a retry after a lost reply cannot pay twice
+                                      final key = 'paid_${detail['id']}_${DateTime.now().millisecondsSinceEpoch}';
+                                      _showSimpleReasonAction(
+                                        detail,
+                                        title: 'Mark Paid',
+                                        onSubmit: (r) => _repository.markPaid(detail['id'].toString(), r, key),
+                                      );
+                                    },
                                     child: const Text('Mark Paid'),
                                   ),
                                   ElevatedButton(

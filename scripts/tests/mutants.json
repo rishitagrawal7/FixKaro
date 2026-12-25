@@ -121,5 +121,21 @@
 ["obs: slot ignored", "deploy/staging/monitoring/monitor.sh", " AND ${NEAR_SQL}\")", "\")", "monitor", "near slot"],
 ["obs: rise not reported", "deploy/staging/monitoring/monitor.sh", "&& alerted=0\n    [ -n", "&& true\n    [ -n", "monitor", "one more waiting"],
 ["obs: digest uses updated_at", "deploy/staging/monitoring/monitor.sh", "WHERE completed_at > now()", "WHERE updated_at > now()", "monitor", "own times"],
-["obs: drop not remembered", "deploy/staging/monitoring/monitor.sh", "    [ -n \"${count}\" ] && [ \"${count}\" -lt \"$(cat \"${STATE}/waiting.n\" 2>/dev/null || echo \"${count}\")\" ] && echo \"${count}\" > \"${STATE}/waiting.n\"   # a later rise is news again\n", "", "monitor", "rise after a drop"]
+["obs: drop not remembered", "deploy/staging/monitoring/monitor.sh", "    [ -n \"${count}\" ] && [ \"${count}\" -lt \"$(cat \"${STATE}/waiting.n\" 2>/dev/null || echo \"${count}\")\" ] && echo \"${count}\" > \"${STATE}/waiting.n\"   # a later rise is news again\n", "", "monitor", "rise after a drop"],
+  ["hard: backup uploads plain dump despite key", "deploy/staging/backup.sh", "UP=\"${FILE}.age\"", "UP=\"${FILE}\"", "backup", "only the encrypted file is uploaded"],
+  ["hard: private key accepted as recipient", "deploy/staging/backup.sh", "=~ ^age1[0-9a-z]{58}$ ]] ||", "=~ . ]] ||", "backup", "private key as recipient"],
+  ["hard: restore-test trusts any bucket object", "deploy/staging/restore-test.sh", "grep -q '^age-encryption.org/v1'", "grep -q ''", "backup", "not an age file"],
+  ["hard: migrate ignores upload marker", "deploy/staging/migrate.sh", "[ ! -f \"${FRESH_DUMP}.uploaded\" ]", "false", "migrate", "never left the box"],
+  ["hard: migrate applies destructive silently", "deploy/staging/migrate.sh", "[ -n \"${RISKY}\" ] && [ \"${DESTRUCTIVE_OK}\" = false ]", "false", "migrate", "needs its own yes"],
+  ["hard: sshd setting kept although rejected", "deploy/staging/bootstrap_server.sh", "sudo rm -f /etc/ssh/sshd_config.d/00-fixkaro.conf;", "true;", "bootstrap", "rejects is removed"],
+  ["hard: ssh hardened without a key", "deploy/staging/bootstrap_server.sh", "[ -s \"${HOME}/.ssh/authorized_keys\" ]", "true", "bootstrap", "never turned off"],
+  ["hard: pilot stub shares MSG91 key", "deploy/staging/server_env_check.sh", "!= \"$(get SMS_API_KEY)\" ]", "!= \"\" ]", "env", "MSG91 key in the stub"],
+  ["hard: pilot backups may be plain", "deploy/staging/server_env_check.sh", "backup.env 2>/dev/null'", "backup.env 2>/dev/null || true'", "env", "without backup encryption"],
+  ["hard: image unpinned", "deploy/staging/docker-compose.yml", "image: redis:7-alpine@sha256", "image: redis:7-alpine #", "hardening", "pinned by digest"],
+  ["hard: stub runs as root", "deploy/staging/docker-compose.yml", "    user: node", "    user: root", "hardening", "not root"],
+  ["hard: privileges allowed", "deploy/staging/docker-compose.yml", "no-new-privileges:true", "no-new-privileges:false", "hardening", "forbids new privileges"],
+  ["hard: no body cap at the edge", "deploy/staging/Caddyfile", "max_size 6MB", "max_size 600MB", "hardening", "caps the request body"],
+  ["hard: nginx logs full request", "backend/deployment/nginx.conf", "$request_method $uri $server_protocol", "$request", "hardening", "logs no query string"],
+  ["hard: reboot flag ignored", "deploy/staging/monitoring/monitor.sh", "[ -f \"${REBOOT_FILE:-/var/run/reboot-required}\" ]", "false", "monitor", "pending reboot"],
+  ["hard: go_nogo confirms only production", "scripts/release/go_nogo.ps1", "needs the confirmation\n  if ($kind -ne 'local') {", "needs the confirmation\n  if ($kind -eq 'production') {", "gonogo", "host confirmed"]
 ]

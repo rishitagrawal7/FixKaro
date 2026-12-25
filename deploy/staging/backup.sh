@@ -20,6 +20,12 @@ done
 set -a; . ./backup.env; set +a
 : "${BACKUP_BUCKET:?}" "${BACKUP_REGION:?}" "${AWS_ACCESS_KEY_ID:?}" "${AWS_SECRET_ACCESS_KEY:?}"
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
+# Client-side encryption of the bucket copy (age PUBLIC key; the private key never goes on this server)
+AGE_TO="${BACKUP_AGE_RECIPIENT:-}"
+if [ -n "${AGE_TO}" ]; then
+  [[ "${AGE_TO}" =~ ^age1[0-9a-z]{58}$ ]] || { echo "FAIL: BACKUP_AGE_RECIPIENT must be an age public key (age1...)"; exit 1; }
+  command -v age >/dev/null || { echo "FAIL: age is missing: sudo apt-get install -y age"; exit 1; }
+fi
 
 # backups/ must belong to this user. Docker creates a missing bind-mount folder as root, so make it before the first 'docker compose up'.
 mkdir -p backups 2>/dev/null || true
@@ -33,7 +39,7 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FILE="fixkaro-staging-${STAMP}.dump"
 TMP="backups/${FILE}.tmp"
 # A failed or interrupted dump never leaves a file that looks like a finished backup
-trap 'rm -f "${TMP}"' EXIT
+trap 'rm -f "${TMP}" "backups/${FILE}.age"' EXIT
 
 echo "[$(date -u +%FT%TZ)] dumping database"
 # Stream the custom-format dump to a host file (the container needs no access to ./backups); name it .dump only when complete
@@ -48,11 +54,16 @@ chmod 600 "backups/${FILE}"
 SIZE="$(du -h "backups/${FILE}" | cut -f1)"
 echo "dump ${FILE} (${SIZE})"
 
+UP="${FILE}"
+if [ -n "${AGE_TO}" ]; then
+  UP="${FILE}.age"
+  (umask 077; age -r "${AGE_TO}" -o "backups/${UP}" "backups/${FILE}")
+fi
 echo "uploading to bucket"
 docker run --rm \
   -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION="${BACKUP_REGION}" \
-  -v "$(pwd)/backups:/backups:ro" amazon/aws-cli:2.17.0 \
-  s3 cp "/backups/${FILE}" "s3://${BACKUP_BUCKET}/postgres/${FILE}" --only-show-errors
+  -v "$(pwd)/backups:/backups:ro" amazon/aws-cli:2.17.0@sha256:643507c10ada7964ca6157b3d799f030b90577643da9955d319a77399ed80d73 \
+  s3 cp "/backups/${UP}" "s3://${BACKUP_BUCKET}/postgres/${UP}" --only-show-errors
 # Marker: this dump also exists off the box (deploy_update.sh requires it before migrating)
 : > "backups/${FILE}.uploaded"; chmod 600 "backups/${FILE}.uploaded"
 
@@ -60,6 +71,12 @@ echo "removing local dumps older than ${KEEP_DAYS} days"
 find backups -name 'fixkaro-staging-*.dump' -mtime "+${KEEP_DAYS}" -delete
 find backups -name 'fixkaro-staging-*.dump.uploaded' -mtime "+${KEEP_DAYS}" -delete
 find backups -name 'fixkaro-staging-*.dump.tmp' -mmin +120 -delete
+find backups -name 'fixkaro-staging-*.dump.age' -mmin +120 -delete
+# Cron appends to these for ever: keep the newest lines once one passes 5 MB
+for log in backups/*.log; do
+  [ -f "${log}" ] && [ "$(wc -c < "${log}")" -gt 5242880 ] || continue
+  tail -n 2000 "${log}" > "${log}.keep" && cat "${log}.keep" > "${log}"; rm -f "${log}.keep"
+done
 
 # Bucket retention (DEPLOY_REVIEW_2 D-02 / SR-26): copies older than BACKUP_BUCKET_KEEP_DAYS are deleted, except the
 # first dump of each of the last BACKUP_KEEP_MONTHLY months. An erasure is complete only once older dumps expire.
@@ -70,8 +87,8 @@ if [ "${BACKUP_PRUNE:-client}" = client ]; then
   [[ "${BUCKET_DAYS}" =~ ^[0-9]+$ ]] && [ "${BUCKET_DAYS}" -ge 7 ] || { echo "FAIL: BACKUP_BUCKET_KEEP_DAYS must be a number >= 7"; exit 1; }
   [[ "${MONTHLY}" =~ ^[0-9]+$ ]] || { echo "FAIL: BACKUP_KEEP_MONTHLY must be a number"; exit 1; }
   PRUNE_ID="${BACKUP_PRUNE_AWS_ACCESS_KEY_ID:-${AWS_ACCESS_KEY_ID}}"; PRUNE_SECRET="${BACKUP_PRUNE_AWS_SECRET_ACCESS_KEY:-${AWS_SECRET_ACCESS_KEY}}"
-  PAWS=(docker run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION="${BACKUP_REGION}" amazon/aws-cli:2.17.0)
-  LISTING="$(AWS_ACCESS_KEY_ID="${PRUNE_ID}" AWS_SECRET_ACCESS_KEY="${PRUNE_SECRET}" "${PAWS[@]}" s3 ls "s3://${BACKUP_BUCKET}/postgres/" | awk '{print $4}' | grep -E '^fixkaro-staging-[0-9]{8}T[0-9]{6}Z\.dump$' | sort || true)"
+  PAWS=(docker run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION="${BACKUP_REGION}" amazon/aws-cli:2.17.0@sha256:643507c10ada7964ca6157b3d799f030b90577643da9955d319a77399ed80d73)
+  LISTING="$(AWS_ACCESS_KEY_ID="${PRUNE_ID}" AWS_SECRET_ACCESS_KEY="${PRUNE_SECRET}" "${PAWS[@]}" s3 ls "s3://${BACKUP_BUCKET}/postgres/" | awk '{print $4}' | grep -E '^fixkaro-staging-[0-9]{8}T[0-9]{6}Z\.dump(\.age)?$' | sort || true)"
   NOW="$(date -u +%s)"; KEEP_MONTHS=""; m=0
   while [ "${m}" -lt "${MONTHLY}" ]; do KEEP_MONTHS="${KEEP_MONTHS} $(date -u -d "$(date -u +%Y-%m-01) -${m} month" +%Y%m)"; m=$((m+1)); done
   SEEN_MONTHS=""; DELETED=0
@@ -89,4 +106,4 @@ if [ "${BACKUP_PRUNE:-client}" = client ]; then
   PRUNE_ID=""; PRUNE_SECRET=""
 fi
 
-echo "[$(date -u +%FT%TZ)] backup ok: s3://${BACKUP_BUCKET}/postgres/${FILE}"
+echo "[$(date -u +%FT%TZ)] backup ok: s3://${BACKUP_BUCKET}/postgres/${UP}"
