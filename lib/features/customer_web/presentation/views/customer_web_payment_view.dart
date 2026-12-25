@@ -422,7 +422,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    if (_phase == 'failure')
+                    if (_phase == 'failure' && !cashClaimed)
                       SizedBox(
                         width: double.infinity,
                         child: TextButton.icon(
@@ -439,7 +439,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                   ],
 
                   // ── Pay / Done Actions ──────────────────────────────
-                  if (!_isPaid) ...[
+                  if (!_isPaid && !cashClaimed) ...[
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -498,6 +498,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                       ),
                     ),
                     const SizedBox(height: 10),
+                    if (_isPaid)
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(

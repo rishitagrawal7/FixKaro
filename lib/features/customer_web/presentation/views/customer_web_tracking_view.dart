@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../booking/data/payment_repository.dart';
 import '../../../../core/network/api_config.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 
@@ -904,8 +905,10 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             key: const Key('web_tracking_cash_waiting'),
                           )
                         else
-                        OutlinedButton.icon(
-                          onPressed: _cashRecorder.isRunning ? null : () async {
+                        ValueListenableBuilder<bool>(
+                          valueListenable: PaymentRepository.instance.paying,
+                          builder: (_, paying, _) => OutlinedButton.icon(
+                          onPressed: paying || _cashRecorder.isRunning ? null : () async {
                             final messenger = ScaffoldMessenger.of(context);
                             final confirmed = await showDialog<bool>(
                               context: context,
@@ -945,6 +948,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3)),
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                           ),
+                        ),
                         ),
                       ],
                       ElevatedButton.icon(

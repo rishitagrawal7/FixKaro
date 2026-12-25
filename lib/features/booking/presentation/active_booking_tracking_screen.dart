@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../data/payment_repository.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -937,8 +938,10 @@ class _ActiveBookingTrackingScreenState
                                     const SizedBox(width: 12),
                                     ],
                                     Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: _cashRecorder.isRunning ? null : () async {
+                                      child: ValueListenableBuilder<bool>(
+                                        valueListenable: PaymentRepository.instance.paying,
+                                        builder: (_, paying, _) => OutlinedButton.icon(
+                                        onPressed: paying || _cashRecorder.isRunning ? null : () async {
                                           final confirmed = await showDialog<bool>(
                                             context: context,
                                             builder: (ctx) => AlertDialog(
@@ -987,6 +990,7 @@ class _ActiveBookingTrackingScreenState
                                           foregroundColor: FixKaroTheme.carbonBlack,
                                           padding: const EdgeInsets.symmetric(vertical: 12),
                                         ),
+                                      ),
                                       ),
                                     ),
                                   ],

@@ -228,20 +228,6 @@ class PaymentRepository {
     required double amount,
     bool forceSimulatedFailure = false,
   }) async {
-    if (CashPaymentRecorder.blocksOnlinePayment(bookingId)) {
-      return PaymentResult(
-        isSuccess: false,
-        transaction: PaymentTransaction(
-          transactionId: 'TXN-CASH-CLAIMED',
-          bookingId: bookingId,
-          method: method,
-          amount: amount,
-          status: PaymentStatus.cancelled,
-          createdAt: DateTime.now(),
-        ),
-        message: tr('pay_msg_cash_claimed'),
-      );
-    }
     if (_isPaying) {
       return PaymentResult(
         isSuccess: false,
@@ -257,7 +243,10 @@ class PaymentRepository {
       );
     }
     _isPaying = true;
+    paying.value = true;
     try {
+      await CashPaymentRecorder.reload();
+      if (CashPaymentRecorder.blocksOnlinePayment(bookingId)) return _cashClaimed(bookingId, method, amount);
       return await _processPayment(
         bookingId: bookingId,
         method: method,
@@ -266,8 +255,25 @@ class PaymentRepository {
       );
     } finally {
       _isPaying = false;
+      paying.value = false;
     }
   }
+
+  /// True while an online payment is in progress; "I paid in cash" is disabled meanwhile.
+  final ValueNotifier<bool> paying = ValueNotifier(false);
+
+  PaymentResult _cashClaimed(String bookingId, PaymentMethodType method, double amount) => PaymentResult(
+        isSuccess: false,
+        transaction: PaymentTransaction(
+          transactionId: 'TXN-CASH-CLAIMED',
+          bookingId: bookingId,
+          method: method,
+          amount: amount,
+          status: PaymentStatus.cancelled,
+          createdAt: DateTime.now(),
+        ),
+        message: tr('pay_msg_cash_claimed'),
+      );
 
   Future<PaymentResult> _processPayment({
     required String bookingId,
@@ -346,6 +352,10 @@ class PaymentRepository {
           message: tr('pay_msg_could_not_start'),
         );
       }
+
+      // Creating the order takes a while: another tab may have said "paid in cash" meanwhile
+      await CashPaymentRecorder.reload();
+      if (CashPaymentRecorder.blocksOnlinePayment(bookingId)) return _cashClaimed(bookingId, method, amount);
 
       // Local dev Web flow: razorpay_flutter is mobile-only and hangs on Web.
       // When running on localhost/127.0.0.1 and backend issues an `order_dev_*` order,
