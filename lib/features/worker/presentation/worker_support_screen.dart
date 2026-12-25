@@ -9,6 +9,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../domain/worker_task_model.dart';
 import '../../../core/l10n/status_labels.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/network/user_message.dart';
@@ -56,7 +57,12 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
     String priority = 'MEDIUM';
     final subjectController = TextEditingController();
     final descController = TextEditingController();
-    final bookingIdController = TextEditingController();
+    String? bookingId;
+    final jobs = {
+      for (final job in _repository.tasksNotifier.value)
+        if (job.status != WorkerTaskStatus.pending && job.status != WorkerTaskStatus.rejected)
+          job.id: job.taskNumber,
+    };
     final List<XFile> pickedPhotos = [];
     final List<String> uploadedPhotoUrls = [];
     bool isUploadingPhoto = false;
@@ -182,15 +188,26 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                     onChanged: (val) => setSheetState(() => priority = val ?? 'MEDIUM'),
                   ),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: bookingIdController,
-                    decoration: InputDecoration(
-                      labelText: tr('worker.support.related_job_reference_optional'),
-                      hintText: tr('worker.support.e_g_tsk_1002'),
+                  if (jobs.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      key: const Key('related_worker_job'),
+                      isExpanded: true,
+                      initialValue: '',
+                      decoration: InputDecoration(
+                        labelText: tr('worker.support.related_job_reference_optional'),
+                      ),
+                      items: [
+                        DropdownMenuItem(value: '', child: Text(tr('worker.support.no_related_job'))),
+                        for (final job in jobs.entries)
+                          DropdownMenuItem(value: job.key, child: Text(job.value)),
+                      ],
+                      onChanged: (value) => setSheetState(() {
+                        bookingId = value == '' ? null : value;
+                      }),
                     ),
-                  ),
                   const SizedBox(height: 10),
                   TextField(
+                    key: const Key('worker_ticket_subject'),
                     controller: subjectController,
                     decoration: InputDecoration(
                       labelText: tr('worker.support.subject'),
@@ -199,6 +216,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                   ),
                   const SizedBox(height: 10),
                   TextField(
+                    key: const Key('worker_ticket_description'),
                     controller: descController,
                     maxLines: 3,
                     decoration: InputDecoration(
@@ -358,9 +376,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                                   category: category,
                                   subject: subj,
                                   description: finalDesc,
-                                  bookingId: bookingIdController.text.trim().isNotEmpty
-                                      ? bookingIdController.text.trim()
-                                      : null,
+                                  bookingId: bookingId,
                                   priority: priority,
                                 );
                               } catch (_) {
@@ -604,6 +620,7 @@ class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
   final TextEditingController _msgController = TextEditingController();
   bool _isLoading = false;
   bool _isSending = false;
+  bool _messagesUnavailable = false;
   List<Map<String, dynamic>> _messages = [];
 
   @override
@@ -622,9 +639,20 @@ class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
     setState(() => _isLoading = true);
     final ticketId = widget.ticket['id']?.toString() ?? '';
     try {
-      _messages = await _repository.fetchSupportTicketMessages(ticketId);
-    } catch (_) {}
-    if (mounted) setState(() => _isLoading = false);
+      final messages = await _repository.fetchSupportTicketMessages(ticketId);
+      if (!mounted) return;
+      setState(() {
+        _messages = messages;
+        _messagesUnavailable = false;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _messagesUnavailable = true;
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _sendMessage() async {
@@ -687,7 +715,17 @@ class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : _messages.isEmpty
+                : _messagesUnavailable
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(tr('worker.support.messages_unavailable'), textAlign: TextAlign.center),
+                            TextButton(onPressed: _loadMessages, child: Text(tr('worker.common.retry'))),
+                          ],
+                        ),
+                      )
+                    : _messages.isEmpty
                     ? Center(
                         child: Text(
                           tr('worker.support.no_response_messages_yet'),

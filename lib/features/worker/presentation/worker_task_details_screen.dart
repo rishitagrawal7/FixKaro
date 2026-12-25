@@ -1856,7 +1856,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   border: Border.all(color: Colors.red.shade200),
                 ),
                 child: Text(
-                  tr('worker.task_details.penalty_policy_cancelling_or', {'cancellationFeePaise': ((task.cancellationFeePaise ?? 9900) / 100).toStringAsFixed(0)}),
+                  tr('worker.task_details.decline_reassignment'),
                   style: TextStyle(fontSize: 12, color: Colors.red.shade900),
                 ),
               ),

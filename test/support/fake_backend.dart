@@ -41,6 +41,7 @@ class FakeBackend {
   final List<Map<String, dynamic>> addresses = [];
   final List<Map<String, dynamic>> tickets = [];
   bool workerOnline = true;
+  String workerDeletionStatus = 'NONE';
   bool workerArrivedSlotStarted = true;
   static const startOtp = '4321';
   static const completionPin = '8765';
@@ -66,6 +67,7 @@ class FakeBackend {
     unknown.clear();
     holds.clear();
     workerOnline = true;
+    workerDeletionStatus = 'NONE';
     servicePricePaise = 29900;
   }
 
@@ -348,6 +350,19 @@ class FakeBackend {
 
   http.Response? _worker(String method, String path, List<String> s, Map<String, dynamic> body) {
     if (s.isEmpty || s[0] != 'worker') return null;
+    // worker.controller.ts:2551-2574
+    if (method == 'GET' && path == '/worker/kyc/status') {
+      return _ok({'overallStatus': 'NOT_SUBMITTED', 'documents': <Object>[]});
+    }
+    // worker.controller.ts:5108-5162
+    if (method == 'GET' && path == '/worker/account/deletion-request') {
+      return _ok({'status': workerDeletionStatus});
+    }
+    if (method == 'POST' && path == '/worker/account/deletion-request/cancel') {
+      if (workerDeletionStatus != 'PENDING') return _no(404, 'NOT_FOUND');
+      workerDeletionStatus = 'CANCELLED';
+      return _ok(null);
+    }
     if (path == '/worker/availability') {
       workerOnline = body['isOnline'] == true;
       return _ok({'id': workerProfileId, 'isOnline': workerOnline});

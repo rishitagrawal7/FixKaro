@@ -1782,15 +1782,12 @@ class WorkerRepository {
   }
 
   Future<List<Map<String, dynamic>>> fetchSupportTicketMessages(String ticketId) async {
-    if (!isLoggedInNotifier.value) return [];
-    try {
-      final res = await _api.fetchSupportTicketMessages(ticketId);
-      final list = res['data'] as List<dynamic>? ?? [];
-      return list.map((e) => e as Map<String, dynamic>).toList();
-    } catch (e) {
-      debugPrint('WorkerRepository: fetchSupportTicketMessages failed: $e');
-      return [];
+    if (!isLoggedInNotifier.value) {
+      throw const ApiException(code: 'UNAUTHORIZED', message: 'Not signed in', statusCode: 401);
     }
+    final res = await _api.fetchSupportTicketMessages(ticketId);
+    final list = res['data'] as List<dynamic>;
+    return list.map((e) => e as Map<String, dynamic>).toList();
   }
 
   // Analytics & Earnings (Feature 2)

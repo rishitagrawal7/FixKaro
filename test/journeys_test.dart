@@ -430,10 +430,10 @@ void main() {
     await poll(tester);
     await show(tester, const WorkerSupportScreen());
     await tapOn(tester, find.text(tr('worker.support.new_ticket')));
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), job.reference);
-    await tester.enterText(fields.at(1), 'Payment missing');
-    await tester.enterText(fields.at(2), 'Cash job not in my earnings');
+    await tapOn(tester, find.byKey(const Key('related_worker_job')));
+    await tapOn(tester, find.text(job.reference));
+    await tester.enterText(find.byKey(const Key('worker_ticket_subject')), 'Payment missing');
+    await tester.enterText(find.byKey(const Key('worker_ticket_description')), 'Cash job not in my earnings');
     await tapOn(tester, find.text(tr('worker.support.submit_ticket')));
     expect(backend.tickets.single['bookingId'], job.id);
     expect(find.text('Payment missing'), findsWidgets);
