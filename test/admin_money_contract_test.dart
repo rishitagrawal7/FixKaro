@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:fixkaro_app/core/network/api_client.dart';
 import 'package:fixkaro_app/features/admin/data/admin_money_hub_repository.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_action_dialog.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_b17_ops_views.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_cash_collection_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_cash_refunds_dialog.dart';
@@ -407,5 +408,11 @@ void main() {
       await expectLater(
           AdminRepository().createIncentiveProgram(programName: 'P', targetJobs: 1, rewardRupees: 1), refused('Bad target'));
     });
+  });
+
+  test('a request that never left is not reported as maybe done; a timeout is', () {
+    String text(String code, int status) => adminErrorText(ApiException(code: code, message: 'M.', statusCode: status));
+    expect(text('NO_INTERNET', 0), 'M.');
+    expect(text('NETWORK_TIMEOUT', 408), contains('may still have gone through'));
   });
 }

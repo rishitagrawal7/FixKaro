@@ -6,8 +6,8 @@ import '../../../core/network/api_client.dart';
 /// still have happened, so it says so.
 String adminErrorText(Object error) {
   if (error is! ApiException) return '$error';
-  // The gateway's "no" is an answer, not a lost reply
-  final refused = error.code == 'GATEWAY_ERROR' || error.code == 'GATEWAY_UNVERIFIED';
+  // The gateway's "no" is an answer, and NO_INTERNET means the request never left: neither is a lost reply
+  final refused = const ['GATEWAY_ERROR', 'GATEWAY_UNVERIFIED', 'NO_INTERNET'].contains(error.code);
   return isResultUnknown(error) && !refused
       ? '${error.message} It may still have gone through: check the list before trying again.'
       : error.message;
