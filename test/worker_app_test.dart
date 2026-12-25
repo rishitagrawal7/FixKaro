@@ -12,6 +12,8 @@ import 'package:fixkaro_app/features/worker/domain/worker_task_model.dart';
 import 'package:fixkaro_app/features/worker/domain/worker_notification_model.dart';
 import 'package:fixkaro_app/features/worker/domain/worker_validators.dart';
 
+import 'support/fake_backend.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -28,6 +30,13 @@ void main() {
       repo.notificationsNotifier.value = [];
       repo.profileNotifier.value = const WorkerProfile();
     });
+
+    Future<(WorkerRepository, FakeBackend)> signedIn() async {
+      final backend = FakeBackend();
+      await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'worker-token');
+      final signedInRepo = WorkerRepository.forTesting(WorkerApiClient(httpClient: backend.client()));
+      return (signedInRepo, backend);
+    }
 
     Future<void> loginRegisteredWorker() async {
       await repo.requestOtp('9876512345');
@@ -161,22 +170,28 @@ void main() {
             equals(WorkerTaskStatus.accepted));
       });
 
-      test('completeTask updates earnings', () async {
-        final inProgress = repo.tasksNotifier.value.firstWhere(
-          (t) => t.status == WorkerTaskStatus.inProgress,
-        );
-        final before = repo.profileNotifier.value.todayEarnings;
-        await repo.completeTask(taskId: inProgress.id, notes: 'Done');
-        expect(repo.profileNotifier.value.todayEarnings, greaterThan(before));
+      test('confirmed completion updates earnings', () async {
+        final (worker, backend) = await signedIn();
+        final job = backend.addBooking(status: 'WORK_IN_PROGRESS', assigned: true);
+        await worker.fetchAssignedJobsFromBackend();
+        final before = worker.profileNotifier.value.todayEarnings;
+        expect(await worker.completeTask(
+          taskId: job.id, notes: 'Done', completionPin: FakeBackend.completionPin,
+        ), isTrue);
+        expect(job.status, 'COMPLETED');
+        expect(worker.profileNotifier.value.todayEarnings, greaterThan(before));
       });
     });
 
     group('Profile', () {
-      test('toggleAvailability sets isOnline', () {
-        repo.toggleAvailability(true);
-        expect(repo.profileNotifier.value.isOnline, isTrue);
-        repo.toggleAvailability(false);
-        expect(repo.profileNotifier.value.isOnline, isFalse);
+      test('toggleAvailability uses the confirmed online state', () async {
+        final (worker, backend) = await signedIn();
+        expect(await worker.toggleAvailability(true), isTrue);
+        expect(worker.profileNotifier.value.isOnline, isTrue);
+        expect(backend.workerOnline, isTrue);
+        expect(await worker.toggleAvailability(false), isTrue);
+        expect(worker.profileNotifier.value.isOnline, isFalse);
+        expect(backend.workerOnline, isFalse);
       });
 
       test('updateProfile updates fields', () {
@@ -271,17 +286,21 @@ void main() {
 
     group('Task lifecycle state transitions in repository', () {
       test('startTransit updates status to onTheWay', () async {
-        await loginRegisteredWorker();
-        final task = repo.tasksNotifier.value.first;
-        await repo.startTransit(task.id);
-        expect(repo.getTaskById(task.id)!.status, equals(WorkerTaskStatus.onTheWay));
+        final (worker, backend) = await signedIn();
+        final job = backend.addBooking(status: 'ASSIGNED', assigned: true);
+        await worker.fetchAssignedJobsFromBackend();
+        expect(await worker.startTransit(job.id), isTrue);
+        expect(job.status, 'WORKER_EN_ROUTE');
+        expect(worker.getTaskById(job.id)!.status, WorkerTaskStatus.onTheWay);
       });
 
       test('startTask updates status to inProgress', () async {
-        await loginRegisteredWorker();
-        final task = repo.tasksNotifier.value.first;
-        await repo.startTask(task.id);
-        expect(repo.getTaskById(task.id)!.status, equals(WorkerTaskStatus.inProgress));
+        final (worker, backend) = await signedIn();
+        final job = backend.addBooking(status: 'WORKER_EN_ROUTE', assigned: true);
+        await worker.fetchAssignedJobsFromBackend();
+        expect(await worker.startTask(job.id, startJobOtp: FakeBackend.startOtp), isTrue);
+        expect(job.status, 'WORK_IN_PROGRESS');
+        expect(worker.getTaskById(job.id)!.status, WorkerTaskStatus.inProgress);
       });
 
       test('rejectTask updates status to rejected with reason', () async {
