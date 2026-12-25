@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../../profile/data/notification_repository.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
@@ -24,6 +25,7 @@ import '../services/worker_language_voice_service.dart';
 import 'package:geolocator/geolocator.dart';
 import 'widgets/worker_emergency_sheet.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/network/user_message.dart';
 import '../../../core/network/api_client.dart';
 
 
@@ -44,6 +46,8 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
   final Set<String> _checkedChecklistItems = {};
   List<Map<String, dynamic>>? _serverChecklist;
   bool _isActionInProgress = false;
+  bool _detailsLoading = true;
+  bool _detailsFailed = false;
 
   @override
   void initState() {
@@ -55,7 +59,27 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
 
   /// The full job from the server (customer's notes, payment), then its checklist once it is this worker's.
   Future<void> _loadDetails() async {
-    final task = await _repository.fetchJobDetailsFromBackend(widget.taskId);
+    if (mounted && (!_detailsLoading || _detailsFailed)) {
+      setState(() {
+        _detailsLoading = true;
+        _detailsFailed = false;
+      });
+    }
+    WorkerTask? task;
+    var failed = false;
+    try {
+      task = await _repository.fetchJobDetailsFromBackend(widget.taskId, throwOnError: true);
+    } catch (_) {
+      // A copy already on the phone is still shown
+      failed = true;
+      task = _repository.getTaskById(widget.taskId);
+    }
+    if (mounted) {
+      setState(() {
+        _detailsLoading = false;
+        _detailsFailed = failed;
+      });
+    }
     if (mounted && task != null && task.status != WorkerTaskStatus.pending) await _loadServerChecklist();
   }
 
@@ -133,12 +157,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
         if (task == null) {
           return Scaffold(
             appBar: AppBar(title: Text(tr('worker.task_details.task_details'))),
-            body: Center(
-              child: FixKaroEmptyState(
-                title: tr('worker.task_details.task_not_found'),
-                description: tr('worker.task_details.this_service_task_may'),
-              ),
-            ),
+            body: _detailsLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _detailsFailed
+                    ? LoadFailedView(onRetry: _loadDetails)
+                    : Center(
+                        child: FixKaroEmptyState(
+                          title: tr('worker.task_details.task_not_found'),
+                          description: tr('worker.task_details.this_service_task_may'),
+                        ),
+                      ),
           );
         }
 
@@ -501,22 +529,38 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             ),
           ],
           const Divider(height: 24),
-          Row(
-            children: [
-              const Icon(Icons.event_rounded, size: 18, color: FixKaroTheme.mutedText),
-              const SizedBox(width: 8),
-              Text(
-                tr('worker.task_details.date_day_month_year', {'day': task.scheduledDate.day, 'month': task.scheduledDate.month, 'year': task.scheduledDate.year}),
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-              const Spacer(),
-              const Icon(Icons.access_time_rounded, size: 18, color: FixKaroTheme.mutedText),
-              const SizedBox(width: 8),
-              Text(
-                task.timeSlot,
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-            ],
+          // The time moves under the date when both do not fit
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.event_rounded, size: 18, color: FixKaroTheme.mutedText),
+                    const SizedBox(width: 8),
+                    Text(
+                      tr('worker.task_details.date_day_month_year', {'day': task.scheduledDate.day, 'month': task.scheduledDate.month, 'year': task.scheduledDate.year}),
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.access_time_rounded, size: 18, color: FixKaroTheme.mutedText),
+                    const SizedBox(width: 8),
+                    Text(
+                      task.timeSlot,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           if (task.rejectReason != null) ...[
             const Divider(height: 24),
@@ -653,9 +697,10 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     final checklistKeys = useServer
         ? serverItems.map(_checklistKey).toList()
         : defaultChecklist;
+    // The English rows are the keys that are saved; the rows on screen are translated
     final checklistLabels = useServer
         ? serverItems.map((e) => e['title']?.toString() ?? e['id']?.toString() ?? '').toList()
-        : defaultChecklist;
+        : [for (var i = 1; i <= defaultChecklist.length; i++) tr('worker.checklist.step_$i')];
 
     return FixKaroSectionCard(
       child: Column(
@@ -1627,7 +1672,9 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     if (received != true) return;
     final ok = await _repository.confirmCashCollection(task.id, duePaise);
     notify(
-      ok ? tr('worker.task_details.amount_cash_recorded', {'amount': amount}) : tr('worker.task_details.cash_was_not_recorded'),
+      ok
+          ? tr('worker.task_details.amount_cash_recorded', {'amount': amount})
+          : (_repository.lastActionError ?? tr('worker.task_details.cash_was_not_recorded')),
       isError: !ok,
     );
   }
@@ -1734,7 +1781,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                               } else {
                                 scaffoldMessenger.showSnackBar(
                                   SnackBar(
-                                    content: Text(tr('worker.task_details.failed_to_add_material')),
+                                    content: Text(_repository.lastActionError ?? tr('worker.task_details.failed_to_add_material')),
                                     backgroundColor: FixKaroDesignSystem.errorRose,
                                   ),
                                 );
@@ -1979,12 +2026,20 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
           Future<void> pickAndUpload(ImageSource source) async {
             if (pickedFiles.length >= 3) return;
             final picker = ImagePicker();
-            final XFile? file = await picker.pickImage(
-              source: source,
-              imageQuality: 75,
-              maxWidth: 1280,
-            );
-            if (file == null) return;
+            final XFile? chosen;
+            try {
+              chosen = await picker.pickImage(
+                source: source,
+                imageQuality: 75,
+                maxWidth: 1280,
+                maxHeight: 1280,
+              );
+            } catch (_) {
+              setSheetState(() => uploadError = tr('err_photo_unreadable'));
+              return;
+            }
+            if (chosen == null) return;
+            final XFile file = chosen;
 
             setSheetState(() {
               isUploading = true;
@@ -1995,7 +2050,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
             try {
               final url = await _repository.api.uploadFile(
                 'job-proof',
-                await WorkerPhotoService.bytesForUpload(file),
+                await WorkerPhotoService.bytesForUpload(file, kind: 'job-proof'),
                 bookingId: task.id,
               );
               // Save it on the job, so the office sees it too
@@ -2008,7 +2063,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               setSheetState(() {
                 pickedFiles.removeLast();
                 isUploading = false;
-                uploadError = tr('worker.kyc.upload_failed_please_retry');
+                uploadError = userMessage(e, fallbackKey: 'worker.kyc.upload_failed_please_retry');
               });
             }
           }

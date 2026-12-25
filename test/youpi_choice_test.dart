@@ -89,7 +89,7 @@ void main() {
 
   test('the disclosure exists in Hindi with the same facts', () {
     final hindi = customerWebStrings['hi']!['web.booking.youpi_disclosure']!;
-    for (final part in ['{vpa}', '{minutes}', '{cap}', 'रिफ़ंड']) {
+    for (final part in ['{vpa}', '{minutes}', '{cap}', 'पैसे वापस']) {
       expect(hindi, contains(part));
     }
   });

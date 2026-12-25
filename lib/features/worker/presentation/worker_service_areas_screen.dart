@@ -244,7 +244,7 @@ class _WorkerServiceAreasScreenState extends State<WorkerServiceAreasScreen> {
                   itemBuilder: (ctx, i) {
                     final a = _serviceAreas[i];
                     final areaId = a['id']?.toString() ?? '$i';
-                    final areaName = a['areaName'] ?? a['name'] ?? 'Locality';
+                    final areaName = a['areaName'] ?? a['name'] ?? tr('worker.service_areas.locality');
                     final city = a['city'] ?? '';
                     final pincode = a['pincode'] ?? '';
 

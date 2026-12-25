@@ -1,7 +1,8 @@
+import '../../../core/network/api_client.dart';
 import '../../../core/services/storage_service.dart';
 
 /// What happened when the customer said "I paid in cash".
-enum CashRecordOutcome { recorded, failed, alreadyRunning }
+enum CashRecordOutcome { recorded, failed, alreadyRunning, unknown }
 
 /// Tells the server the customer paid in cash. The server records a request that the professional then
 /// confirms, so a booking is shown as settled only when the server says so (after that confirmation), never
@@ -58,8 +59,8 @@ class CashPaymentRecorder {
       _saveTold();
       onRecorded(bookingId);
       return CashRecordOutcome.recorded;
-    } catch (_) {
-      return CashRecordOutcome.failed;
+    } catch (e) {
+      return e is ApiException && e.outcomeUnknown ? CashRecordOutcome.unknown : CashRecordOutcome.failed;
     } finally {
       _running = false;
     }

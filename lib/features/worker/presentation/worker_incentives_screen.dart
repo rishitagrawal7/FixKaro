@@ -107,8 +107,8 @@ class _WorkerIncentivesScreenState extends State<WorkerIncentivesScreen> with Si
         itemCount: _activeIncentives.length,
         itemBuilder: (ctx, i) {
           final inc = _activeIncentives[i];
-          final title = inc['title'] ?? 'Milestone Target';
-          final description = inc['description'] ?? 'Complete assigned jobs to earn cash bonus';
+          final title = inc['title'] ?? tr('worker.incentives.milestone_target');
+          final description = inc['description'] ?? tr('worker.incentives.complete_jobs');
           final bonusAmount = (inc['bonusAmountPaise'] as num?) != null
               ? ((inc['bonusAmountPaise'] as num) / 100).toStringAsFixed(0)
               : (inc['bonusAmount']?.toString() ?? '0');
@@ -116,7 +116,7 @@ class _WorkerIncentivesScreenState extends State<WorkerIncentivesScreen> with Si
           final target = (inc['targetCount'] as num?)?.toInt() ?? 0;
           final remaining = (target - completed).clamp(0, target > 0 ? target : 0);
           final progress = target > 0 ? (completed / target).clamp(0.0, 1.0) : 0.0;
-          final expiryStr = inc['expiresAt']?.toString().split('T').first ?? 'Ongoing';
+          final expiryStr = inc['expiresAt']?.toString().split('T').first ?? tr('worker.incentives.no_expiry');
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 14),
@@ -211,12 +211,12 @@ class _WorkerIncentivesScreenState extends State<WorkerIncentivesScreen> with Si
         itemCount: _history.length,
         itemBuilder: (ctx, i) {
           final h = _history[i];
-          final title = h['title'] ?? 'Milestone Bonus Achieved';
+          final title = h['title'] ?? tr('worker.incentives.bonus_achieved');
           final amount = (h['amountPaise'] as num?) != null
               ? ((h['amountPaise'] as num) / 100).toStringAsFixed(0)
               : (h['amount']?.toString() ?? '0');
           final status = h['status'] ?? 'CREDITED';
-          final dateStr = h['createdAt']?.toString().split('T').first ?? 'Recent';
+          final dateStr = h['createdAt']?.toString().split('T').first ?? tr('worker.common.date_unknown');
 
           return Card(
             margin: const EdgeInsets.only(bottom: 10),

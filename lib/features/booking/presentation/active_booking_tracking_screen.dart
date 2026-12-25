@@ -6,6 +6,8 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
+import '../../../core/network/api_client.dart';
 import '../../profile/data/notification_repository.dart';
 import '../data/booking_repository.dart';
 import '../data/cash_payment_recorder.dart';
@@ -68,6 +70,9 @@ class _ActiveBookingTrackingScreenState
   final ValueNotifier<int> _pollTick = ValueNotifier(0);
   String? _startJobOtp;
   String? _completionPin;
+  // A booking this phone does not have yet (opened from a notification): still reading, or could not read
+  bool _lookupDone = false;
+  bool _lookupFailed = false;
 
   @override
   void initState() {
@@ -111,7 +116,8 @@ class _ActiveBookingTrackingScreenState
   Future<void> _pollTracking() async {
     try {
       final previousStatus = _getBooking()?.statusEnum;
-      final rawRes = await _bookingRepo.refreshLiveBooking(widget.bookingId);
+      Object? error;
+      final rawRes = await _bookingRepo.refreshLiveBooking(widget.bookingId, onError: (e) => error = e);
       if (rawRes != null && mounted) {
         final res = rawRes['data'] is Map<String, dynamic>
             ? rawRes['data'] as Map<String, dynamic>
@@ -165,7 +171,21 @@ class _ActiveBookingTrackingScreenState
           );
         }
       }
-    } catch (_) {}
+      // A 404 is the server saying there is no such booking; anything else is a read that failed
+      final e = error;
+      final notFound = e is ApiException && e.statusCode == 404;
+      _finishLookup(failed: !notFound && (e != null || rawRes == null));
+    } catch (_) {
+      _finishLookup(failed: true);
+    }
+  }
+
+  void _finishLookup({required bool failed}) {
+    if (!mounted || (_lookupDone && _lookupFailed == failed)) return;
+    setState(() {
+      _lookupDone = true;
+      _lookupFailed = failed;
+    });
   }
 
   BookingStatus? _lastNotifiedStatus;
@@ -232,10 +252,14 @@ class _ActiveBookingTrackingScreenState
         if (booking == null) {
           return Scaffold(
             appBar: AppBar(title: Text(tr('active_booking_tracking.track_booking'))),
-            body: FixKaroEmptyState(
-              title: tr('active_booking_tracking.booking_not_found'),
-              description: tr('active_booking_tracking.booking_not_found_desc'),
-            ),
+            body: !_lookupDone
+                ? const Center(child: CircularProgressIndicator())
+                : _lookupFailed
+                    ? LoadFailedView(onRetry: _pollTracking)
+                    : FixKaroEmptyState(
+                        title: tr('active_booking_tracking.booking_not_found'),
+                        description: tr('active_booking_tracking.booking_not_found_desc'),
+                      ),
           );
         }
 
@@ -399,7 +423,7 @@ class _ActiveBookingTrackingScreenState
                                           final cancelled = await _bookingRepo.cancelBookingWithBackend(booking.id, reason: 'Customer cancelled pending payment');
                                           if (!cancelled && context.mounted) {
                                             ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(content: Text(tr('active_booking_tracking.could_not_cancel_the_booking'))),
+                                              SnackBar(content: Text(tr(_bookingRepo.cancelOutcomeUnknown ? 'err_result_unknown' : 'active_booking_tracking.could_not_cancel_the_booking'))),
                                             );
                                           }
                                         }
@@ -930,7 +954,7 @@ class _ActiveBookingTrackingScreenState
                                                 SnackBar(
                                                   content: Text(outcome == CashRecordOutcome.recorded
                                                       ? tr('active_booking_tracking.cash_payment_request_sent')
-                                                      : tr('active_booking_tracking.cash_payment_not_recorded')),
+                                                      : tr(outcome == CashRecordOutcome.unknown ? 'err_result_unknown' : 'active_booking_tracking.cash_payment_not_recorded')),
                                                   backgroundColor: outcome == CashRecordOutcome.recorded ? null : FixKaroDesignSystem.errorRose,
                                                 ),
                                               );

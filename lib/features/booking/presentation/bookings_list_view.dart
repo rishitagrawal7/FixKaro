@@ -120,28 +120,8 @@ class _BookingsListViewState extends State<BookingsListView> {
         setState(() {
           _isInitialSyncing = false;
           if (!hasExistingBookings && repository.bookingsNotifier.value.isEmpty) {
-            // Don't show error for auth failures (no real session / dev bypass).
-            // Auth failures are expected in dev mode — just show empty state.
-            final errStr = e.toString();
-            final isAuthError = errStr.contains('401') ||
-                errStr.contains('403') ||
-                errStr.contains('UNAUTHORIZED') ||
-                errStr.contains('FORBIDDEN');
-            // Treat connection-refused / browser fetch failures as a silent
-            // empty state too. These occur when the backend is not running locally
-            // (dev mode) — there is no real session, so no bookings to show.
-            final isConnectionError = errStr.contains('Failed to fetch') ||
-                errStr.contains('Connection refused') ||
-                errStr.contains('SocketException') ||
-                errStr.contains('ClientException') ||
-                errStr.contains('XMLHttpRequest') ||
-                errStr.contains('NetworkException') ||
-                errStr.contains('ECONNREFUSED');
-            if (!isAuthError && !isConnectionError) {
-              _syncErrorMessage = tr('bookings_list.load_failed');
-            }
-            // For auth/connection errors: leave _syncErrorMessage null →
-            // shows "No Bookings Found" empty state (clean, not an error).
+            // A refused read (401, 403) is a failed load too, never "no bookings"
+            _syncErrorMessage = tr('bookings_list.load_failed');
           }
         });
       }

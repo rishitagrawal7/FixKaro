@@ -2,13 +2,46 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_notification_model.dart';
 import 'worker_task_details_screen.dart';
 import '../../../core/services/localization_service.dart';
 
-class WorkerNotificationsView extends StatelessWidget {
+class WorkerNotificationsView extends StatefulWidget {
   const WorkerNotificationsView({super.key});
+
+  @override
+  State<WorkerNotificationsView> createState() => _WorkerNotificationsViewState();
+}
+
+class _WorkerNotificationsViewState extends State<WorkerNotificationsView> {
+  bool _loading = true;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    var failed = false;
+    try {
+      await WorkerRepository.instance.fetchNotificationsFromBackend(throwOnError: true);
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _failed = failed;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +85,11 @@ class WorkerNotificationsView extends StatelessWidget {
 
             // Notifications List
             Expanded(
-              child: notifications.isEmpty
+              child: notifications.isEmpty && _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : notifications.isEmpty && _failed
+                  ? LoadFailedView(onRetry: _load)
+                  : notifications.isEmpty
                   ? Center(
                       child: FixKaroEmptyState(
                         title: tr('worker.notifications.no_notifications'),

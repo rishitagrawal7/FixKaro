@@ -194,7 +194,9 @@ void main() {
 
     // Verify Notifications screen opened
     expect(find.text('Notification Preferences'), findsOneWidget);
-    expect(find.text('No Notifications Yet'), findsOneWidget);
+    // The test binding answers every request with 400: a failed read, not "no notifications"
+    expect(find.byKey(const Key('notifications_load_failed')), findsOneWidget);
+    expect(find.text('No Notifications Yet'), findsNothing);
   });
 
   testWidgets('Saving, unsaving a service, and viewing in Saved tab',

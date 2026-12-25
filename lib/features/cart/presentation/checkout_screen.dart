@@ -931,6 +931,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   ),
                                   const SizedBox(height: 6),
                                   DropdownButtonFormField<String>(
+                                    isExpanded: true,
                                     initialValue: _bookingRepository.getAvailableTimeSlots().contains(_selectedTimeSlot)
                                         ? _selectedTimeSlot
                                         : null,

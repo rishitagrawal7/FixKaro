@@ -8,19 +8,19 @@ const customerWebStrings = <String, Map<String, String>>{
         'Booking cancelled, but your refund could not be sent. Please contact support to get it.',
     'web.booking_details.cancelled_refund_confirming':
         'Booking cancelled. Your refund is being confirmed with the bank; you do not need to do anything.',
-    'web.booking.youpi_done': 'I have paid',
+    'web.booking.youpi_done': 'I have sent the money',
     'web.booking.youpi_open_upi': 'Open UPI payment',
     'web.booking.youpi_pay_body': 'Pay exactly {amount}, including the paise, so we can match your payment. Your booking is confirmed once the payment reaches us.',
     'web.booking.youpi_pay_title': 'Pay {amount} by UPI',
     'web.booking.youpi_pay_cash': 'Pay cash instead',
     'web.booking.youpi_cash_failed': 'Your booking is saved, but it could not be changed to cash. {reason}',
     'web.booking.youpi_unavailable': 'UPI is not available right now',
-    'web.booking.youpi_disclosure': 'UPI pilot: you pay our UPI ID {vpa} from your own UPI app. Confirmation can take up to {minutes} minutes, or longer if the bank message is late. Refunds are not automatic; our team sends them by hand. UPI is limited to {cap} per booking. You can pay cash instead.',
+    'web.booking.youpi_disclosure': 'UPI trial: you pay our UPI ID {vpa}. Checking can take {minutes} minutes or more. If a refund is due, our team sends it by hand; it is not automatic. Limit {cap} per booking. You can also pay cash.',
     'web.booking.upi_sandbox': 'UPI (pilot)',
     'web.booking.pincode_hint': 'e.g. 474001',
     'web.cart.saved': 'Saved',
     'web.booking.confirming': 'Confirming...',
-    'web.booking.express_duration': '30-45 mins (Express Priority)',
+    'web.booking.express_duration': 'Express (if a partner is free)',
     'web.support.cat_other': 'Other Service Issue',
     'web.support.cat_warranty': '30-Day Warranty & Rework Claim',
     'web.support.cat_payment': 'Payment, Refunds & Invoices',
@@ -127,8 +127,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.are_you_sure_you_want':
         'Are you sure you want to remove "{title}" from saved addresses?',
     'web.booking.back': 'Back',
-    'web.booking.background_checked_trained_professional':
-        'Background-checked, trained professional.',
+    'web.booking.background_checked_trained_professional': 'ID checked by FixKaro',
     'web.booking.base_service_price': 'Base Service Price',
     'web.booking.book_a_repair': 'Book a Repair',
     'web.booking.booking_confirmed': 'Booking Confirmed!',
@@ -167,7 +166,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.express_priority': 'Express Priority',
     'web.booking.express_priority_dispatch_subject_to':
         'Express Priority Dispatch (subject to availability)',
-    'web.booking.fixkaro_service_guarantee': 'FixKaro Service Guarantee',
+    'web.booking.fixkaro_service_guarantee': '30-day service warranty',
     'web.booking.fixkaro_verified': 'FixKaro Verified',
     'web.booking.fixkaro_verified_specialists_operate_in':
         'FixKaro verified specialists operate in your area.',
@@ -187,7 +186,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.next_choose_address': 'Next: Choose Address',
     'web.booking.next_choose_date_time': 'Next: Choose Date & Time',
     'web.booking.next_review_summary': 'Next: Review Summary',
-    'web.booking.not_satisfied_we_make_it': 'Not satisfied? We make it right.',
+    'web.booking.not_satisfied_we_make_it': 'Same problem within 30 days? We redo the work.',
     'web.booking.pay_on_completion': 'Pay on Completion',
     'web.booking.pay_via': 'Pay via:',
     'web.booking.payment': 'Payment',
@@ -225,10 +224,9 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.relationship': 'Relationship',
     'web.booking.remove_coupon': 'Remove Coupon',
     'web.booking.retry': 'Retry',
-    'web.booking.same_issue_recurs_within_30':
-        'Same issue recurs within 30 days? We return at no extra cost.',
+    'web.booking.same_issue_recurs_within_30': 'Same problem within 30 days? No labour charge for the redo.',
     'web.booking.sat': 'Sat',
-    'web.booking.satisfaction_promise': 'Satisfaction Promise',
+    'web.booking.satisfaction_promise': '30-day warranty',
     'web.booking.schedule': 'Schedule',
     'web.booking.scheduled_slot': 'Scheduled Slot',
     'web.booking.select_preferred_appointment_date':
@@ -276,12 +274,10 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.your_service_request_has_been':
         'Your service request has been received by our dispatch team.',
     'web.booking_details.30_day_service_warranty': '30-Day Service Warranty',
-    'web.booking_details.are_you_sure_you_want':
-        'Are you sure you want to cancel booking #{bookingId}? Free cancellation applies before technician dispatch.',
+    'web.booking_details.are_you_sure_you_want': 'Cancel booking #{bookingId}?',
     'web.booking_details.assigned_service_specialist':
         'Assigned Service Specialist',
-    'web.booking_details.background_checked_trained_professional':
-        'Background-checked, trained professional.',
+    'web.booking_details.background_checked_trained_professional': 'ID checked by FixKaro',
     'web.booking_details.base_service_charge': 'Base Service Charge',
     'web.booking_details.bill_details': 'Bill details',
     'web.booking_details.book_again': 'Book Again',
@@ -332,8 +328,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.live_tracking': 'Live Tracking',
     'web.booking_details.net_amount': 'Net Amount',
     'web.booking_details.new_on_fixkaro': 'New on FixKaro',
-    'web.booking_details.not_satisfied_we_make_it':
-        'Not satisfied? We make it right.',
+    'web.booking_details.not_satisfied_we_make_it': 'Same problem within 30 days? We redo the work.',
     'web.booking_details.pay_invoice': 'Pay now',
     'web.booking_details.payment': 'Payment: {paymentStatus}',
     'web.booking_details.please_describe_the_cancellation_reason':
@@ -343,9 +338,8 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.reason_for_cancellation': 'Reason for Cancellation',
     'web.booking_details.report_an_issue': 'Report an Issue',
     'web.booking_details.reschedule': 'Reschedule',
-    'web.booking_details.same_issue_within_30_days':
-        'Same issue within 30 days? We return at no extra cost.',
-    'web.booking_details.satisfaction_promise': 'Satisfaction Promise',
+    'web.booking_details.same_issue_within_30_days': 'Same problem within 30 days? No labour charge for the redo.',
+    'web.booking_details.satisfaction_promise': '30-day warranty',
     'web.booking_details.select_new_date': 'Select New Date',
     'web.booking_details.share_this_4_digit_code':
         'Share this 4-digit code with your specialist upon arrival:',
@@ -427,8 +421,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.catalog.book_this_service': 'Book This Service',
     'web.catalog.fastest_service': 'Fastest Service',
     'web.catalog.filters': 'Filters:',
-    'web.catalog.fixkaro_30_day_rework_guarantee':
-        'FixKaro 30-Day Rework Guarantee',
+    'web.catalog.fixkaro_30_day_rework_guarantee': 'FixKaro 30-day warranty',
     'web.catalog.highest_rated': 'Highest Rated',
     'web.catalog.most_popular': 'Most Popular',
     'web.catalog.new': 'New',
@@ -451,8 +444,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'Try resetting filters or searching for another repair type.',
     'web.catalog.under_1000': 'Under ₹1000',
     'web.catalog.under_500': 'Under ₹500',
-    'web.catalog.verified_technicians_transparent_billing_and':
-        'Verified technicians, transparent billing, and zero surprise fees.',
+    'web.catalog.verified_technicians_transparent_billing_and': 'Price shown before you book. Extra work only if you approve.',
     'web.chat.booking': 'Booking {displayReference}',
     'web.chat.coordinate_instructions_or_arrival_details':
         'Coordinate instructions or arrival details with {workerName}.',
@@ -472,10 +464,9 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.chat.unable_to_load_chat_messages':
         'Unable to load chat messages. Tap to retry.',
     'web.chat.what_is_your_current_eta': 'What is your current ETA?',
-    'web.home.60_min_express': '60-MIN EXPRESS',
-    'web.home.60_min_express_dispatch': '60-MIN EXPRESS DISPATCH',
-    'web.home.a_background_checked_uniformed_technician':
-        'A background-checked, uniformed technician arrives with genuine parts, tools, and live GPS arrival tracking right to your door.',
+    'web.home.60_min_express': 'EXPRESS',
+    'web.home.60_min_express_dispatch': 'EXPRESS SERVICE',
+    'web.home.a_background_checked_uniformed_technician': 'A partner whose ID we checked comes to your home. You can follow them on the map.',
     'web.home.are_spare_parts_included': 'Are spare parts included?',
     'web.home.book_express_repair': 'Book Express Repair',
     'web.home.book_this_service': 'Book This Service',
@@ -488,8 +479,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.change': '• Change',
     'web.home.choose_what_you_need_help': 'Choose what you need help with',
     'web.home.choose_your_location': 'Choose your location',
-    'web.home.choose_your_service_with_transparent':
-        'Choose your service with transparent upfront pricing. Select a preferred date & time slot, or opt for 60-min express dispatch.',
+    'web.home.choose_your_service_with_transparent': 'Choose a service, then a date and time, or ask for Express.',
     'web.home.clear_search': 'Clear search',
     'web.home.everything_you_need_to_know':
         'Everything you need to know about our services, guarantees, and pricing',
@@ -509,8 +499,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'Home services at your doorstep, with the full price before you book.',
     'web.home.how_do_i_pay': 'How do I pay?',
     'web.home.how_fixkaro_works': 'How FixKaro Works',
-    'web.home.inspect_the_completed_work_share':
-        'Inspect the completed work, share your secret 4-digit completion PIN, pay securely via UPI/Card, and enjoy our 30-Day Guarantee.',
+    'web.home.inspect_the_completed_work_share': 'Check the work, tell the 4-digit PIN, then pay. 30-day warranty applies.',
     'web.home.is_there_a_warranty': 'Is there a warranty?',
     'web.home.legal': 'Legal',
     'web.home.most_popular_home_repairs': 'Most Popular Home Repairs',
@@ -535,23 +524,18 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.service_location': 'Service Location: {displayName} ({pincode})',
     'web.home.service_overview': 'Service Overview',
     'web.home.services': 'Services',
-    'web.home.short_circuit_burst_pipe_water':
-        'Short circuit, burst pipe, water pump malfunction, or AC failure? Priority background-verified technicians ready for rapid deployment.',
-    'web.home.short_circuit_pipe_burst_water':
-        'Short circuit, pipe burst, water motor failure, or AC breakdown? Priority technician dispatched instantly.',
+    'web.home.short_circuit_burst_pipe_water': 'Short circuit or burst pipe? Switch off power or water first. Then book a partner.',
+    'web.home.short_circuit_pipe_burst_water': 'Short circuit or burst pipe? Switch off power or water first. Then book a partner.',
     'web.home.simple_3_step_process': 'SIMPLE 3-STEP PROCESS',
     'web.home.standard_estimate': 'Standard Estimate',
     'web.home.starting_from': 'Starting from',
     'web.home.step': 'STEP {step}',
-    'web.home.stress_free_home_repairs_executed':
-        'Stress-free home repairs executed by India\'s top certified technicians',
+    'web.home.stress_free_home_repairs_executed': 'Home repairs in Gwalior',
     'web.home.terms_conditions': 'Terms & Conditions',
     'web.home.the_price_covers_the_service':
         'The price covers the service described. If parts or extra work are needed, you get a price in the app and nothing is charged unless you approve it.',
-    'web.home.urgent_breakdown_pro_at_doorstep':
-        'Urgent Breakdown? Pro at Doorstep in 60 Mins',
-    'web.home.urgent_breakdown_pro_at_your':
-        'Urgent Breakdown? Pro at Your Doorstep in Under 60 Minutes',
+    'web.home.urgent_breakdown_pro_at_doorstep': 'Urgent problem? Ask for Express.',
+    'web.home.urgent_breakdown_pro_at_your': 'Urgent problem? Ask for Express.',
     'web.home.verified_specialist_arrives': 'Verified Specialist Arrives',
     'web.home.view_all': 'View All',
     'web.home.view_deals': 'View Deals',
@@ -803,8 +787,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'Accepted payment modes: UPI, Cards, NetBanking, COD',
     'web.support.booking_slot_issues': 'Booking & Slot Issues',
     'web.support.brief_summary_of_the_issue': 'Brief summary of the issue',
-    'web.support.cancellation_policy_instant_refund_credit':
-        'Cancellation policy & instant refund credit timelines',
+    'web.support.cancellation_policy_instant_refund_credit': 'Cancel rules and refund time',
     'web.support.changing_service_address_after_booking':
         'Changing service address after booking creation',
     'web.support.close': 'Close',
@@ -813,14 +796,12 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.detailed_description': 'Detailed Description',
     'web.support.double_debit_upi_pending_status':
         'Double debit, UPI pending status, invoice receipts, or refund tracking',
-    'web.support.fixkaro_30_day_rework_guarantee':
-        'FixKaro 30-Day Rework Guarantee details',
+    'web.support.fixkaro_30_day_rework_guarantee': '30-day warranty details',
     'web.support.help_customer_support': 'Help & Customer Support',
     'web.support.help_faqs': 'Help FAQs',
     'web.support.how_to_claim_free_rework':
         'How to claim free rework if repair issue recurs',
-    'web.support.how_to_download_official_gst':
-        'How to download official GST service invoice',
+    'web.support.how_to_download_official_gst': 'How to get your receipt',
     'web.support.how_to_reschedule_a_booking':
         'How to reschedule a booking before technician arrival',
     'web.support.issue_category': 'Issue Category',
@@ -836,7 +817,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.quality_30_day_warranty': 'Quality & 30-Day Warranty',
     'web.support.raise_ticket': 'Raise Ticket',
     'web.support.refund_timeframe_for_cancelled_bookings':
-        'Refund timeframe for cancelled bookings (24-48 hrs)',
+        'Refunds for cancelled bookings',
     'web.support.rescheduling_technician_delay_slot_changes':
         'Rescheduling, technician delay, slot changes, or cancellation queries',
     'web.support.resolution': 'Resolution: {resolutionNote}',
@@ -952,19 +933,19 @@ const customerWebStrings = <String, Map<String, String>>{
         'बुकिंग रद्द हो गई, लेकिन आपका रिफंड नहीं भेजा जा सका। रिफंड के लिए कृपया सपोर्ट से संपर्क करें।',
     'web.booking_details.cancelled_refund_confirming':
         'बुकिंग रद्द हो गई। आपका रिफंड बैंक से कन्फर्म हो रहा है; आपको कुछ करने की ज़रूरत नहीं है।',
-    'web.booking.youpi_done': 'मैंने भुगतान कर दिया',
+    'web.booking.youpi_done': 'मैंने पैसे भेज दिए हैं',
     'web.booking.youpi_open_upi': 'UPI भुगतान खोलें',
     'web.booking.youpi_pay_body': 'ठीक {amount} भेजें, पैसे समेत, ताकि हम आपका भुगतान पहचान सकें। भुगतान मिलते ही आपकी बुकिंग पक्की हो जाएगी।',
     'web.booking.youpi_pay_title': '{amount} UPI से भुगतान करें',
     'web.booking.youpi_pay_cash': 'इसकी जगह नकद दें',
     'web.booking.youpi_cash_failed': 'आपकी बुकिंग सेव है, पर नकद में नहीं बदल सकी। {reason}',
     'web.booking.youpi_unavailable': 'UPI अभी उपलब्ध नहीं है',
-    'web.booking.youpi_disclosure': 'UPI पायलट: आप अपने UPI ऐप से हमारी UPI ID {vpa} पर भुगतान करते हैं। पुष्टि में {minutes} मिनट तक लग सकते हैं, बैंक का संदेश देर से आए तो और भी। रिफ़ंड अपने आप नहीं होता, हमारी टीम खुद भेजती है। UPI की सीमा प्रति बुकिंग {cap} है। आप इसकी जगह नकद भी दे सकते हैं।',
+    'web.booking.youpi_disclosure': 'UPI अभी ट्रायल में है: पैसे हमारी UPI ID {vpa} पर भेजें। जाँच में {minutes} मिनट या ज़्यादा लग सकते हैं। पैसे वापस करने हों तो हमारी टीम खुद भेजती है, अपने-आप नहीं आते। एक बुकिंग पर सीमा {cap} है। आप नकद भी दे सकते हैं।',
     'web.booking.upi_sandbox': 'UPI (पायलट)',
     'web.booking.pincode_hint': 'जैसे 474001',
     'web.cart.saved': 'सेव हो गया',
     'web.booking.confirming': 'पुष्टि हो रही है...',
-    'web.booking.express_duration': '30-45 मिनट (एक्सप्रेस प्राथमिकता)',
+    'web.booking.express_duration': 'एक्सप्रेस (पार्टनर खाली हो तो)',
     'web.support.cat_other': 'सेवा की दूसरी समस्या',
     'web.support.cat_warranty': '30 दिन की वारंटी और दोबारा काम का दावा',
     'web.support.cat_payment': 'भुगतान, रिफंड और बिल',
@@ -1066,8 +1047,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.are_you_sure_you_want':
         'क्या आप "{title}" को सेव किए गए पतों से हटाना चाहते हैं?',
     'web.booking.back': 'वापस',
-    'web.booking.background_checked_trained_professional':
-        'जांचा-परखा, प्रशिक्षित प्रोफेशनल।',
+    'web.booking.background_checked_trained_professional': 'FixKaro ने पहचान पत्र जाँचा है',
     'web.booking.base_service_price': 'बेसिक सेवा कीमत',
     'web.booking.book_a_repair': 'रिपेयर बुक करें',
     'web.booking.booking_confirmed': 'बुकिंग कन्फर्म हो गई!',
@@ -1106,7 +1086,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.express_priority': 'एक्सप्रेस प्रायोरिटी',
     'web.booking.express_priority_dispatch_subject_to':
         'एक्सप्रेस प्रायोरिटी सेवा (उपलब्धता के अनुसार)',
-    'web.booking.fixkaro_service_guarantee': 'FixKaro सेवा गारंटी',
+    'web.booking.fixkaro_service_guarantee': '30 दिन की सेवा वारंटी',
     'web.booking.fixkaro_verified': 'FixKaro वेरिफाइड',
     'web.booking.fixkaro_verified_specialists_operate_in':
         'FixKaro के वेरिफाइड विशेषज्ञ आपके इलाके में सेवा देते हैं।',
@@ -1126,8 +1106,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.next_choose_address': 'अगला: पता चुनें',
     'web.booking.next_choose_date_time': 'अगला: तारीख और समय चुनें',
     'web.booking.next_review_summary': 'अगला: समरी देखें',
-    'web.booking.not_satisfied_we_make_it':
-        'अगर आप संतुष्ट नहीं हैं तो हम उसे ठीक करेंगे।',
+    'web.booking.not_satisfied_we_make_it': '30 दिन में वही दिक्कत? काम दोबारा करेंगे।',
     'web.booking.pay_on_completion': 'काम पूरा होने पर भुगतान',
     'web.booking.pay_via': 'भुगतान का तरीका:',
     'web.booking.payment': 'भुगतान',
@@ -1165,10 +1144,9 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.relationship': 'रिश्ता',
     'web.booking.remove_coupon': 'कूपन हटाएं',
     'web.booking.retry': 'दोबारा कोशिश करें',
-    'web.booking.same_issue_recurs_within_30':
-        '30 दिन में वही समस्या दोबारा आए? हम बिना अतिरिक्त शुल्क के दोबारा आएंगे।',
+    'web.booking.same_issue_recurs_within_30': '30 दिन में वही दिक्कत? दोबारा काम की मज़दूरी नहीं लगेगी।',
     'web.booking.sat': 'शनि',
-    'web.booking.satisfaction_promise': 'संतुष्टि का वादा',
+    'web.booking.satisfaction_promise': '30 दिन की वारंटी',
     'web.booking.schedule': 'समय',
     'web.booking.scheduled_slot': 'तय समय',
     'web.booking.select_preferred_appointment_date':
@@ -1215,12 +1193,10 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.your_service_request_has_been':
         'आपकी सेवा का अनुरोध हमारी डिस्पैच टीम को मिल गया है।',
     'web.booking_details.30_day_service_warranty': '30 दिन की सेवा वारंटी',
-    'web.booking_details.are_you_sure_you_want':
-        'क्या आप बुकिंग #{bookingId} रद्द करना चाहते हैं? तकनीशियन भेजे जाने से पहले रद्द करना मुफ्त है।',
+    'web.booking_details.are_you_sure_you_want': 'बुकिंग #{bookingId} रद्द करें?',
     'web.booking_details.assigned_service_specialist':
         'असाइन किया गया सेवा विशेषज्ञ',
-    'web.booking_details.background_checked_trained_professional':
-        'जांचा-परखा, प्रशिक्षित प्रोफेशनल।',
+    'web.booking_details.background_checked_trained_professional': 'FixKaro ने पहचान पत्र जाँचा है',
     'web.booking_details.base_service_charge': 'बेसिक सेवा शुल्क',
     'web.booking_details.bill_details': 'बिल की जानकारी',
     'web.booking_details.book_again': 'दोबारा बुक करें',
@@ -1270,8 +1246,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.live_tracking': 'लाइव ट्रैकिंग',
     'web.booking_details.net_amount': 'कुल राशि',
     'web.booking_details.new_on_fixkaro': 'FixKaro पर नए',
-    'web.booking_details.not_satisfied_we_make_it':
-        'अगर आप संतुष्ट नहीं हैं तो हम उसे ठीक करेंगे।',
+    'web.booking_details.not_satisfied_we_make_it': '30 दिन में वही दिक्कत? काम दोबारा करेंगे।',
     'web.booking_details.pay_invoice': 'अभी भुगतान करें',
     'web.booking_details.payment': 'भुगतान: {paymentStatus}',
     'web.booking_details.please_describe_the_cancellation_reason':
@@ -1281,9 +1256,8 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.reason_for_cancellation': 'रद्द करने का कारण',
     'web.booking_details.report_an_issue': 'समस्या बताएं',
     'web.booking_details.reschedule': 'रीशेड्यूल करें',
-    'web.booking_details.same_issue_within_30_days':
-        '30 दिन में वही समस्या दोबारा आए? हम बिना अतिरिक्त शुल्क के दोबारा आएंगे।',
-    'web.booking_details.satisfaction_promise': 'संतुष्टि का वादा',
+    'web.booking_details.same_issue_within_30_days': '30 दिन में वही दिक्कत? दोबारा काम की मज़दूरी नहीं लगेगी।',
+    'web.booking_details.satisfaction_promise': '30 दिन की वारंटी',
     'web.booking_details.select_new_date': 'नई तारीख चुनें',
     'web.booking_details.share_this_4_digit_code':
         'पहुंचने पर विशेषज्ञ को यह 4 अंकों का कोड बताएं:',
@@ -1364,8 +1338,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.catalog.book_this_service': 'यह सेवा बुक करें',
     'web.catalog.fastest_service': 'सबसे तेज़ सेवा',
     'web.catalog.filters': 'फ़िल्टर:',
-    'web.catalog.fixkaro_30_day_rework_guarantee':
-        'FixKaro 30 दिन की रीवर्क गारंटी',
+    'web.catalog.fixkaro_30_day_rework_guarantee': 'FixKaro 30 दिन की वारंटी',
     'web.catalog.highest_rated': 'सबसे ऊंची रेटिंग',
     'web.catalog.most_popular': 'सबसे लोकप्रिय',
     'web.catalog.new': 'नया',
@@ -1388,8 +1361,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'फ़िल्टर या दूसरा रिपेयर टाइप खोजकर देखें।',
     'web.catalog.under_1000': '₹1000 से कम',
     'web.catalog.under_500': '₹500 से कम',
-    'web.catalog.verified_technicians_transparent_billing_and':
-        'जांचे-परखे तकनीशियन, साफ बिलिंग और कोई छिपा शुल्क नहीं।',
+    'web.catalog.verified_technicians_transparent_billing_and': 'बुक करने से पहले कीमत दिखेगी। अतिरिक्त काम आपकी हाँ के बाद ही।',
     'web.chat.booking': 'बुकिंग {displayReference}',
     'web.chat.coordinate_instructions_or_arrival_details':
         '{workerName} के साथ निर्देश या पहुंचने की जानकारी तय करें।',
@@ -1409,10 +1381,9 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.chat.unable_to_load_chat_messages':
         'चैट मैसेज नहीं खुल पाए। दोबारा कोशिश करने के लिए छुएं।',
     'web.chat.what_is_your_current_eta': 'आपका अभी का ETA क्या है?',
-    'web.home.60_min_express': '60 मिनट एक्सप्रेस',
-    'web.home.60_min_express_dispatch': '60 मिनट एक्सप्रेस सेवा',
-    'web.home.a_background_checked_uniformed_technician':
-        'पूरी तरह जांचा-परखा, वर्दी में तकनीशियन असली पार्ट्स, औज़ार और लाइव GPS ट्रैकिंग के साथ आपके दरवाज़े पर पहुंचता है।',
+    'web.home.60_min_express': 'एक्सप्रेस',
+    'web.home.60_min_express_dispatch': 'एक्सप्रेस सेवा',
+    'web.home.a_background_checked_uniformed_technician': 'पहचान जाँचा हुआ पार्टनर आपके घर आएगा। आप नक्शे पर देख सकते हैं।',
     'web.home.are_spare_parts_included':
         'क्या स्पेयर पार्ट्स कीमत में शामिल हैं?',
     'web.home.book_express_repair': 'एक्सप्रेस रिपेयर बुक करें',
@@ -1427,8 +1398,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.change': '• बदलें',
     'web.home.choose_what_you_need_help': 'बताइए, आपको किस काम में मदद चाहिए',
     'web.home.choose_your_location': 'अपनी लोकेशन चुनें',
-    'web.home.choose_your_service_with_transparent':
-        'साफ कीमत के साथ अपनी सेवा चुनें। अपनी पसंद की तारीख और समय चुनें, या 60 मिनट की एक्सप्रेस सेवा लें।',
+    'web.home.choose_your_service_with_transparent': 'सेवा चुनें, फिर तारीख और समय, या एक्सप्रेस चुनें।',
     'web.home.clear_search': 'सर्च हटाएं',
     'web.home.everything_you_need_to_know':
         'हमारी सेवाओं, गारंटी और कीमतों के बारे में वह सब जो आपको जानना है',
@@ -1447,8 +1417,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'आपके दरवाज़े पर घरेलू सेवाएं, बुक करने से पहले पूरी कीमत के साथ।',
     'web.home.how_do_i_pay': 'मैं भुगतान कैसे करूं?',
     'web.home.how_fixkaro_works': 'FixKaro कैसे काम करता है',
-    'web.home.inspect_the_completed_work_share':
-        'पूरा काम जांचें, अपना 4 अंकों का पूरा होने का PIN बताएं, UPI/कार्ड से सुरक्षित भुगतान करें और हमारी 30 दिन की गारंटी पाएं।',
+    'web.home.inspect_the_completed_work_share': 'काम देखें, 4 अंकों का PIN बताएँ, फिर पैसे दें। 30 दिन की वारंटी।',
     'web.home.is_there_a_warranty': 'क्या वारंटी मिलती है?',
     'web.home.legal': 'कानूनी',
     'web.home.most_popular_home_repairs': 'सबसे लोकप्रिय होम रिपेयर',
@@ -1473,23 +1442,18 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.service_location': 'सेवा का पता: {displayName} ({pincode})',
     'web.home.service_overview': 'सेवा का ब्योरा',
     'web.home.services': 'सेवाएं',
-    'web.home.short_circuit_burst_pipe_water':
-        'शॉर्ट सर्किट, फटी पाइप, पानी का पंप खराब या AC बंद? जांचे-परखे तकनीशियन तुरंत भेजने को तैयार।',
-    'web.home.short_circuit_pipe_burst_water':
-        'शॉर्ट सर्किट, पाइप फटना, पानी की मोटर खराब या AC बंद? प्रायोरिटी तकनीशियन तुरंत भेजा जाएगा।',
+    'web.home.short_circuit_burst_pipe_water': 'शॉर्ट सर्किट या पाइप फटा? पहले बिजली या पानी बंद करें। फिर पार्टनर बुक करें।',
+    'web.home.short_circuit_pipe_burst_water': 'शॉर्ट सर्किट या पाइप फटा? पहले बिजली या पानी बंद करें। फिर पार्टनर बुक करें।',
     'web.home.simple_3_step_process': 'आसान 3 स्टेप',
     'web.home.standard_estimate': 'स्टैंडर्ड अनुमान',
     'web.home.starting_from': 'शुरुआती कीमत',
     'web.home.step': 'स्टेप {step}',
-    'web.home.stress_free_home_repairs_executed':
-        'तनाव-मुक्त होम रिपेयर, भारत के बेहतरीन प्रमाणित तकनीशियनों द्वारा',
+    'web.home.stress_free_home_repairs_executed': 'ग्वालियर में घर की मरम्मत',
     'web.home.terms_conditions': 'नियम और शर्तें',
     'web.home.the_price_covers_the_service':
         'कीमत में बताई गई सेवा शामिल है। पार्ट्स या अतिरिक्त काम लगे तो आपको ऐप में कीमत दिखेगी, और आपकी मंज़ूरी के बिना कोई पैसा नहीं लिया जाएगा।',
-    'web.home.urgent_breakdown_pro_at_doorstep':
-        'अर्जेंट खराबी? 60 मिनट में प्रो आपके दरवाज़े पर',
-    'web.home.urgent_breakdown_pro_at_your':
-        'अर्जेंट खराबी? 60 मिनट से कम में प्रो आपके दरवाज़े पर',
+    'web.home.urgent_breakdown_pro_at_doorstep': 'जल्दी चाहिए? एक्सप्रेस चुनें।',
+    'web.home.urgent_breakdown_pro_at_your': 'जल्दी चाहिए? एक्सप्रेस चुनें।',
     'web.home.verified_specialist_arrives': 'वेरिफाइड विशेषज्ञ आता है',
     'web.home.view_all': 'सभी देखें',
     'web.home.view_deals': 'डील देखें',
@@ -1739,8 +1703,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'भुगतान के तरीके: UPI, कार्ड, नेटबैंकिंग, कैश ऑन डिलीवरी',
     'web.support.booking_slot_issues': 'बुकिंग और स्लॉट की समस्याएं',
     'web.support.brief_summary_of_the_issue': 'समस्या का छोटा सार',
-    'web.support.cancellation_policy_instant_refund_credit':
-        'रद्द करने की नीति और रिफंड कब तक आएगा',
+    'web.support.cancellation_policy_instant_refund_credit': 'रद्द करने के नियम और रिफंड का समय',
     'web.support.changing_service_address_after_booking':
         'बुकिंग के बाद सेवा का पता बदलना',
     'web.support.close': 'बंद करें',
@@ -1749,14 +1712,12 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.detailed_description': 'पूरा विवरण',
     'web.support.double_debit_upi_pending_status':
         'डबल कटौती, UPI पेंडिंग, इनवॉइस रसीद या रिफंड की जानकारी',
-    'web.support.fixkaro_30_day_rework_guarantee':
-        'FixKaro की 30 दिन की रीवर्क गारंटी का ब्योरा',
+    'web.support.fixkaro_30_day_rework_guarantee': '30 दिन की वारंटी की जानकारी',
     'web.support.help_customer_support': 'मदद और कस्टमर सपोर्ट',
     'web.support.help_faqs': 'मदद के सवाल-जवाब',
     'web.support.how_to_claim_free_rework':
         'रिपेयर की दिक्कत दोबारा आए तो मुफ्त रीवर्क कैसे लें',
-    'web.support.how_to_download_official_gst':
-        'GST वाला आधिकारिक सेवा इनवॉइस कैसे डाउनलोड करें',
+    'web.support.how_to_download_official_gst': 'रसीद कैसे मिलेगी',
     'web.support.how_to_reschedule_a_booking':
         'तकनीशियन के आने से पहले बुकिंग रीशेड्यूल कैसे करें',
     'web.support.issue_category': 'समस्या की श्रेणी',
@@ -1773,7 +1734,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.quality_30_day_warranty': 'क्वालिटी और 30 दिन की वारंटी',
     'web.support.raise_ticket': 'टिकट बनाएं',
     'web.support.refund_timeframe_for_cancelled_bookings':
-        'रद्द की गई बुकिंग का रिफंड कितने समय में आता है (24-48 घंटे)',
+        'रद्द की गई बुकिंग का रिफंड',
     'web.support.rescheduling_technician_delay_slot_changes':
         'रीशेड्यूल, तकनीशियन की देरी, स्लॉट बदलना या रद्द करने के सवाल',
     'web.support.resolution': 'समाधान: {resolutionNote}',

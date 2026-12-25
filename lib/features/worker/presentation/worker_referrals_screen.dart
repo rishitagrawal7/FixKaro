@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/l10n/status_labels.dart';
 import '../../../core/services/localization_service.dart';
 
 class WorkerReferralsScreen extends StatefulWidget {
@@ -275,7 +276,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                     )
                   else
                     ...referredList.map((item) {
-                      final name = item['name'] ?? 'Partner Technician';
+                      final name = item['name'] ?? tr('worker.referrals.partner_technician');
                       final status = item['status'] ?? 'ACTIVE';
                       final jobsCount = (item['jobsCompleted'] as num? ?? 0).toInt();
                       final jobsRequired = (item['jobsRequired'] as num? ?? 5).toInt();
@@ -301,7 +302,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(name.toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                                        Text(tr('worker.common.status_status', {'status': status}), style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
+                                        Text(tr('worker.common.status_status', {'status': workerStatusLabel(status.toString())}), style: const TextStyle(fontSize: 12, color: FixKaroTheme.mutedText)),
                                       ],
                                     ),
                                   ),
@@ -327,7 +328,7 @@ class _WorkerReferralsScreenState extends State<WorkerReferralsScreen> {
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(tr('worker.referrals.qualification_jobscount_jobsrequired_jobs', {'jobsCount': jobsCount, 'jobsRequired': jobsRequired}), style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
-                                  Text(isQualified ? '₹500 Reward Unlocked' : '${jobsRequired - jobsCount} jobs left', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isQualified ? FixKaroDesignSystem.successGreen : FixKaroTheme.mutedText)),
+                                  Text(isQualified ? tr('worker.referrals.reward_unlocked') : tr('worker.referrals.jobs_left', {'count': jobsRequired - jobsCount}), style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isQualified ? FixKaroDesignSystem.successGreen : FixKaroTheme.mutedText)),
                                 ],
                               ),
                               const SizedBox(height: 6),
