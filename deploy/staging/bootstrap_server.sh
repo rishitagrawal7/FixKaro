@@ -381,6 +381,8 @@ for i in $(seq 1 60); do
   sleep 3
 done
 ok "Postgres healthy"
+# The app's own role (data access only) and the migration role; generates their passwords in staging.env once
+DOCKER_RUN bash ./db_roles.sh || die "database roles could not be set up"
 PSQL=("${COMPOSE[@]}" exec -T postgres psql -U fixkaro -d fixkaro -v ON_ERROR_STOP=1 -At)
 HAS_USERS="$(DOCKER_RUN "${PSQL[@]}" -c "SELECT to_regclass('public.users') IS NOT NULL")"
 ROWS=0

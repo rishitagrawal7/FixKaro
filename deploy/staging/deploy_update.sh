@@ -215,6 +215,8 @@ ok "built ${IMAGE} for ${NEW_COMMIT:0:12}"
 
 # ---- 6. migrations -------------------------------------------------------------------------------------------
 say "6/8 Migrations (prisma migrate deploy)"
+# Before the restart, pending migration or not: the new backend connects as the app role
+[ ! -f db_roles.sh ] || bash ./db_roles.sh
 DESTRUCTIVE=()
 PENDING_LIST="$(pending_migrations)"   # captured first, so a psql failure stops (and rolls back) instead of hiding
 mapfile -t PENDING < <(printf '%s' "${PENDING_LIST}" | sed '/^$/d')

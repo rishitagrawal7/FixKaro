@@ -161,6 +161,8 @@ trap swap_recover ERR
   -c "ALTER DATABASE ${SCRATCH} RENAME TO fixkaro" \
   -c "ALTER DATABASE fixkaro WITH ALLOW_CONNECTIONS true" >/dev/null
 trap 'die "stopped at line ${LINENO}"' ERR
+# A restored dump carries no owners or grants (--no-owner --no-privileges): put the app and owner roles back
+if [ -f db_roles.sh ]; then bash ./db_roles.sh || die "restored, but the database roles failed: run 'bash ${STAGING}/db_roles.sh', then '${COMPOSE[*]} start backend'"; fi
 "${COMPOSE[@]}" start backend
 mapfile -t AFTER_PENDING < <(pending_migrations)
 if [ "${#AFTER_PENDING[@]}" -gt 0 ]; then

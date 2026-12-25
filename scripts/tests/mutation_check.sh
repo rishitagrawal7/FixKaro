@@ -13,7 +13,7 @@ W="$(mktemp -d)"; trap 'rm -rf "${W}"' EXIT
 # Tracked files only: a real staging.env or backup.env in the checkout is never copied to %TEMP%.
 # The two app files are read (not run) by preflight_release.ps1.
 ( cd "${SRC}" && git ls-files -z -- scripts deploy docs .gitleaks.toml lib/core/config/admin_feature_flags.dart \
-    backend/src/config/admin-module-flags.ts backend/deployment | tar --null -T - -cf - ) | tar -xf - -C "${W}" || exit 1
+    backend/src/config/admin-module-flags.ts backend/deployment backend/Dockerfile backend/.dockerignore | tar --null -T - -cf - ) | tar -xf - -C "${W}" || exit 1
 
 # id <TAB> group ; applying is done by node so that no shell quoting touches the code being replaced
 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).forEach((m,i)=>console.log([i,m[4]].join("\t")))' \

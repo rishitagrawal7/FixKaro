@@ -40,11 +40,23 @@ if [ -f backup.env ] && [ "${DRY_RUN}" = false ] && [ ! -f "${FRESH_DUMP}.upload
   exit 1
 fi
 
+# The app role cannot change the schema: Prisma runs as the owner role. The URL goes through the environment, not argv
+[ "${DRY_RUN}" = true ] || bash ./db_roles.sh
+OWNER_PW="$(awk 'index($0, "DB_OWNER_PASSWORD=")==1 { sub(/\r$/, ""); print substr($0, 19); exit }' staging.env)"
+prisma_migrate() {
+  if [ -n "${OWNER_PW}" ] && [ "${OWNER_PW}" != CHANGE_ME ]; then
+    DATABASE_URL="postgresql://fixkaro_owner:${OWNER_PW}@postgres:5432/${FIXKARO_DB:-fixkaro}?sslmode=require&schema=public" \
+      docker compose --env-file staging.env run --rm --no-deps -e DATABASE_URL --entrypoint npx backend prisma migrate "$@"
+  else
+    docker compose --env-file staging.env run --rm --no-deps --entrypoint npx backend prisma migrate "$@"
+  fi
+}
+
 echo "Checking pending Prisma migrations..."
 # Pending migrations make 'migrate status' exit non-zero: that is expected here. Anything else (database
 # unreachable, bad settings, a failed migration, the image not building) stops the script with the output above.
 set +e
-STATUS_OUT="$(docker compose --env-file staging.env run --rm --no-deps --entrypoint npx backend prisma migrate status 2>&1)"
+STATUS_OUT="$(prisma_migrate status 2>&1)"
 STATUS_RC=$?
 set -e
 printf '%s\n' "${STATUS_OUT}"
@@ -76,5 +88,6 @@ if [ -n "${RISKY}" ] && [ "${DESTRUCTIVE_OK}" = false ]; then
 fi
 
 echo "Applying Prisma migrations..."
-docker compose --env-file staging.env run --rm --no-deps --entrypoint npx backend prisma migrate deploy
+prisma_migrate deploy
+bash ./db_roles.sh   # grants for what the migrations just made
 echo "OK: Migrations applied."

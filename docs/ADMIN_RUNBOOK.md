@@ -152,4 +152,4 @@ On the server, in the backend folder, after the build (needs the server environm
 npm run admin:first
 ```
 
-It asks for the mobile number, name and a password (12+ characters), shows an authenticator key once, and saves only after the 6-digit code is right. It refuses if an admin can already sign in; `npm run admin:first -- --add-another` adds one more founder on purpose. There is no web or API way to do this. Lost phone: `npm run admin:reset-2fa`.
+It asks for the mobile number, name and a password (12+ characters), shows an authenticator key once, and saves only after the 6-digit code is right. It refuses if an admin can already sign in; `npm run admin:first -- --add-another` adds one more founder on purpose. There is no web or API way to do this. Lost phone: `npm run admin:reset-2fa` (inside the server container: `node ops/scripts/reset-admin-2fa.js <phone>`).

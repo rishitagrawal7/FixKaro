@@ -9,7 +9,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TESTS="${HERE}/../tests"
 FAILCLOSED="smoke image local env deploy monitor bootstrap gonogo hardening build ops evidence workflow cloud"
-SCRIPTS="syntax bootstrap backup offsite migrate rollback lightsail secrets killswitch release install"
+SCRIPTS="syntax bootstrap backup offsite migrate dbroles rollback lightsail secrets killswitch release install"
 
 for tool in node git powershell cygpath keytool; do
   command -v "${tool}" >/dev/null || { echo "FAIL  ${tool} is not on PATH: the tests cannot run (this is not a pass)"; exit 2; }

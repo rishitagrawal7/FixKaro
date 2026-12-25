@@ -12,3 +12,19 @@ tests
 load-tests
 coverage
 *.log
+
+# Never bake secrets, dumps, reports or screenshots into an image layer
+**/.env*
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+google-services.json
+**/*serviceAccount*.json
+*.dump
+*.sql.gz
+*.png
+*audit*.json
+admin_routes_list.json
+config

@@ -164,6 +164,7 @@ cd ~/fixkaro/deploy/staging
 ./backup.sh                                   # always back up before an update
 git fetch --tags && git checkout <new-tag>
 # once, if missing: add SMS_STUB_API_KEY to staging.env (staging mode: same value as SMS_API_KEY; pilot: another one)
+bash db_roles.sh                              # database roles; harmless to repeat
 docker compose --env-file staging.env build backend
 ./migrate.sh                                  # verifies fresh backup, prints pending migrations, then applies
 docker compose --env-file staging.env up -d
