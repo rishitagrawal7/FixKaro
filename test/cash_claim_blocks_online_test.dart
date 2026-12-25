@@ -159,6 +159,7 @@ void main() {
   });
 
   scenario('a failed online attempt is not retried after a cash claim', (tester, job, booking) async {
+    job.status = 'PAYMENT_FAILED'; // the screen reads the booking again from the server
     final failed = booking.copyWith(status: 'PAYMENT_FAILED', paymentStatus: 'Payment Failed');
     final retry = find.byKey(const Key('tracking_retry_payment'));
     bookings.bookingsNotifier.value = [failed];
