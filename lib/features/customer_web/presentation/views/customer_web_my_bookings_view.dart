@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../booking/data/cash_payment_recorder.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/domain/booking_model.dart';
@@ -804,7 +805,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
   List<Widget> _buildActionButtons(BookingModel booking, BookingStatus statusEnum) {
     return [
       if (!statusEnum.isTerminal) ...[
-        if (booking.paymentStatus != 'Paid Online')
+        if (!booking.isPaymentSettled && !CashPaymentRecorder.blocksOnlinePayment(booking.id))
           OutlinedButton.icon(
             onPressed: () => widget.onPayBooking?.call(booking),
             icon: const Icon(Icons.payment_rounded, size: 14),
@@ -844,9 +845,11 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
         OutlinedButton.icon(
           onPressed: () => widget.onPayBooking?.call(booking),
           icon: const Icon(Icons.receipt_outlined, size: 14),
-          label: Text(booking.paymentStatus == 'Paid Online' ? tr('web.my_bookings.receipt') : tr('web.my_bookings.pay_now')),
+          label: Text(booking.isPaymentSettled || CashPaymentRecorder.blocksOnlinePayment(booking.id)
+              ? tr('web.my_bookings.receipt')
+              : tr('web.my_bookings.pay_now')),
           style: OutlinedButton.styleFrom(
-            foregroundColor: booking.paymentStatus == 'Paid Online'
+            foregroundColor: booking.isPaymentSettled || CashPaymentRecorder.blocksOnlinePayment(booking.id)
                 ? FixKaroDesignSystem.brandNavy
                 : FixKaroDesignSystem.successGreen,
             side: const BorderSide(color: FixKaroDesignSystem.cardBorder),

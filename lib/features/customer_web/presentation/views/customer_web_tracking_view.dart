@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../booking/data/payment_repository.dart';
 import '../../../../core/network/api_config.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 
@@ -878,6 +879,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                     ),
                     if (statusEnum == BookingStatus.serviceCompleted) ...[
                       if (!booking.isPaymentSettled) ...[
+                        if (!CashPaymentRecorder.blocksOnlinePayment(booking.id))
                         ElevatedButton.icon(
                           onPressed: () => payOnlineForBooking(
                             context,
@@ -895,14 +897,18 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                           ),
                         ),
+                        if (CashPaymentRecorder.isUnanswered(booking.id) && !_cashRecorder.isRunning)
+                          Text(tr('cash_claim_unanswered'), key: const Key('web_tracking_cash_unknown')),
                         if (_cashRecorder.hasRecorded(booking.id))
                           Text(
                             tr('active_booking_tracking.cash_waiting_confirm', {'totalPrice': booking.totalPrice.toStringAsFixed(2)}),
                             key: const Key('web_tracking_cash_waiting'),
                           )
                         else
-                        OutlinedButton.icon(
-                          onPressed: _cashRecorder.isRunning ? null : () async {
+                        ValueListenableBuilder<bool>(
+                          valueListenable: PaymentRepository.instance.paying,
+                          builder: (_, paying, _) => OutlinedButton.icon(
+                          onPressed: paying || _cashRecorder.isRunning ? null : () async {
                             final messenger = ScaffoldMessenger.of(context);
                             final confirmed = await showDialog<bool>(
                               context: context,
@@ -942,6 +948,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             side: BorderSide(color: FixKaroDesignSystem.brandNavy.withValues(alpha: 0.3)),
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                           ),
+                        ),
                         ),
                       ],
                       ElevatedButton.icon(

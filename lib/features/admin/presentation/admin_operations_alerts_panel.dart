@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/admin_editorial_theme.dart';
@@ -7,7 +9,8 @@ import '../../../core/network/api_config.dart';
 import 'admin_shell.dart';
 
 /// Server alerts on the admin Dashboard: GET /admin/alerts (unclaimed bookings, SOS, failed payments...),
-/// pilot-health stop triggers and stuck payments. "Normal" is only said when every source answered.
+/// pilot-health stop triggers and stuck payments. "Normal" is only said when every source answered, and
+/// /admin/alerts also says that none of its own checks failed (`failedSources: []`).
 class AdminOperationsAlertsPanel extends StatefulWidget {
   const AdminOperationsAlertsPanel({super.key, this.initialAlerts, this.refreshToken = 0, this.onNavigate});
 
@@ -29,6 +32,8 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
   List<String> _unchecked = [];
   bool _loading = false;
   int _request = 0;
+  int _inFlight = 0;
+  Timer? _poll;
 
   @override
   void initState() {
@@ -37,7 +42,17 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
       _alerts = _sorted(widget.initialAlerts!);
     } else {
       _load();
+      // A new SOS must show without a click; a tick is skipped while a load is still running
+      _poll = Timer.periodic(const Duration(seconds: 60), (_) {
+        if (_inFlight == 0) _load(quiet: true);
+      });
     }
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
   }
 
   @override
@@ -53,9 +68,11 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
     return data;
   }
 
-  Future<void> _load() async {
+  /// A [quiet] load (the timer) keeps what is on screen until the answers are in.
+  Future<void> _load({bool quiet = false}) async {
     final request = ++_request;
-    setState(() => _loading = true);
+    _inFlight++;
+    if (!quiet) setState(() => _loading = true);
     final alerts = <Map<String, dynamic>>[];
     final unchecked = <String>[];
 
@@ -75,16 +92,25 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
 
     await Future.wait([
       read('Server alerts', () async {
-        final rows = (await _get(ApiConfig.adminAlerts))['alerts'];
-        if (rows is! List) throw const FormatException('alerts missing');
-        alerts.addAll(rows.whereType<Map>().map((a) => Map<String, dynamic>.from(a)));
+        final data = await _get(ApiConfig.adminAlerts);
+        final rows = data['alerts'];
+        // A row that cannot be read must not vanish into an empty, "Normal" list
+        if (rows is! List || rows.any((r) => r is! Map)) throw const FormatException('alerts unreadable');
+        alerts.addAll(rows.whereType<Map>().map((a) => _safe(Map<String, dynamic>.from(a))));
+        // The route answers 200 even when one of its queries failed, so only an empty list clears it
+        final failed = data['failedSources'];
+        if (failed is! List) {
+          unchecked.add('Server alerts: not fully checked. This server does not say whether every check ran.');
+        } else if (failed.isNotEmpty) {
+          unchecked.add('Server alerts not checked: ${failed.join(', ')}.');
+        }
       }),
       read('Pilot health', () async {
         final health = await _get(ApiConfig.adminPilotHealth);
         // /admin/alerts lists partner SOS tickets only: a customer's SOS is counted here
         final openSos = ((health['info'] as Map?)?['support'] as Map?)?['openSos'];
         final triggers = health['triggers'];
-        if (triggers is! List || openSos is! num) throw const FormatException('pilot health incomplete');
+        if (triggers is! List || triggers.any((t) => t is! Map) || openSos is! num) throw const FormatException('pilot health incomplete');
         if (openSos > 0) {
           alerts.add({
             'type': 'OPEN_SOS',
@@ -120,6 +146,7 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
       }),
     ]);
 
+    _inFlight--;
     if (!mounted || request != _request) return;
     setState(() {
       _alerts = _sorted(alerts);
@@ -127,6 +154,12 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
       _loading = false;
     });
   }
+
+  /// A partner SOS ticket's subject and description hold free text, the worker id and GPS: the
+  /// Dashboard, seen by every role, shows a fixed line only.
+  static Map<String, dynamic> _safe(Map<String, dynamic> alert) => alert['type'] != 'WORKER_SOS'
+      ? alert
+      : {...alert, 'title': 'Partner SOS', 'message': 'A partner asked for emergency help. Open the SOS screen now.'};
 
   /// SOS first, then unclaimed bookings (someone is waiting), then the other critical rows.
   static List<Map<String, dynamic>> _sorted(List<Map<String, dynamic>> alerts) {

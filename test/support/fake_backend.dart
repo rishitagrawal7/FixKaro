@@ -174,6 +174,7 @@ class FakeBackend {
     if (path == '/coupons/validate') return _ok({'isValid': true, 'discountAmount': 50, 'message': 'FIXKARO50 applied'});
     if (path == '/customer/late-fee') return _ok({'pendingPaise': 0});
     if (path == '/bookings/quote') return _ok(quoteFor(servicePricePaise, coupon: body['couponCode'] != null));
+    if (path == '/payments/create-order') return _ok({'gatewayOrderId': 'order_1', 'keyId': 'rzp_test_k', 'amountPaise': 100});
     if (path == '/cash-collections/request') {
       // cash-collection.controller.ts:466-556
       final b = bookings[body['bookingId']];

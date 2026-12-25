@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../data/payment_repository.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -377,7 +378,8 @@ class _ActiveBookingTrackingScreenState
                               const SizedBox(height: 14),
                               Row(
                                 children: [
-                                  if (FeatureFlagService.instance.offerOnlinePayment) Expanded(
+                                  if (FeatureFlagService.instance.offerOnlinePayment &&
+                                      !CashPaymentRecorder.blocksOnlinePayment(booking.id)) Expanded(
                                     child: ElevatedButton.icon(
                                       key: const Key('tracking_retry_payment'),
                                       onPressed: _payBusy ? null : () => _payOnline(
@@ -903,9 +905,15 @@ class _ActiveBookingTrackingScreenState
                                       ),
                                 ),
                                 const SizedBox(height: 16),
+                                if (CashPaymentRecorder.isUnanswered(booking.id) && !_cashRecorder.isRunning) ...[
+                                  Text(tr('cash_claim_unanswered'), key: const Key('tracking_cash_unknown')),
+                                  const SizedBox(height: 12),
+                                ],
                                 Row(
                                   children: [
-                                    if (FeatureFlagService.instance.offerOnlinePayment) Expanded(
+                                    if (FeatureFlagService.instance.offerOnlinePayment &&
+                                        !CashPaymentRecorder.blocksOnlinePayment(booking.id)) ...[
+                                    Expanded(
                                       child: ElevatedButton.icon(
                                         key: const Key('tracking_pay_online'),
                                         onPressed: _payBusy ? null : () => _payOnline(
@@ -928,9 +936,12 @@ class _ActiveBookingTrackingScreenState
                                       ),
                                     ),
                                     const SizedBox(width: 12),
+                                    ],
                                     Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: _cashRecorder.isRunning ? null : () async {
+                                      child: ValueListenableBuilder<bool>(
+                                        valueListenable: PaymentRepository.instance.paying,
+                                        builder: (_, paying, _) => OutlinedButton.icon(
+                                        onPressed: paying || _cashRecorder.isRunning ? null : () async {
                                           final confirmed = await showDialog<bool>(
                                             context: context,
                                             builder: (ctx) => AlertDialog(
@@ -957,8 +968,9 @@ class _ActiveBookingTrackingScreenState
 
                                           if (confirmed == true) {
                                             // One request at a time; the booking turns settled when the professional confirms
-                                            setState(() {});
-                                            final outcome = await _cashRecorder.submit(booking.id, booking.totalPrice);
+                                            final sending = _cashRecorder.submit(booking.id, booking.totalPrice);
+                                            if (mounted) setState(() {});
+                                            final outcome = await sending;
                                             if (mounted) setState(() {});
                                             if (context.mounted && outcome != CashRecordOutcome.alreadyRunning) {
                                               ScaffoldMessenger.of(context).showSnackBar(
@@ -978,6 +990,7 @@ class _ActiveBookingTrackingScreenState
                                           foregroundColor: FixKaroTheme.carbonBlack,
                                           padding: const EdgeInsets.symmetric(vertical: 12),
                                         ),
+                                      ),
                                       ),
                                     ),
                                   ],
