@@ -599,28 +599,10 @@ export async function registerB17AppControlExtendedRoutes(fastify: FastifyInstan
   });
 
   // ── 11. CONFIG LIFECYCLE ─────────────────────────────────────────────────
-  const ensureConfigLifecycleTable = async () => {
-    await prisma.$executeRaw`
-      CREATE TABLE IF NOT EXISTS config_lifecycle (
-        id TEXT PRIMARY KEY,
-        config_key TEXT UNIQUE NOT NULL,
-        draft_values TEXT,
-        published_values TEXT,
-        version INT DEFAULT 0,
-        status TEXT DEFAULT 'DRAFT',
-        scheduled_publish_at TEXT,
-        approve_required BOOLEAN DEFAULT FALSE,
-        approved_by TEXT,
-        created_by TEXT,
-        updated_at TIMESTAMPTZ DEFAULT NOW()
-      )
-    `;
-  };
-
+  // The tables come from the b17 migration: the server's database role cannot create them
   fastify.get('/api/v1/admin/config-lifecycle', {
     preHandler: [requireAuth, requirePermission('app_config:view')]
   }, async (req: any, reply) => {
-    await ensureConfigLifecycleTable();
     const { configKey } = req.query as any;
     const rows = configKey
       ? await prisma.$queryRaw`SELECT * FROM config_lifecycle WHERE config_key=${configKey} ORDER BY updated_at DESC LIMIT 50`
@@ -636,11 +618,13 @@ export async function registerB17AppControlExtendedRoutes(fastify: FastifyInstan
     if (!draftValues || typeof draftValues !== 'object') {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'draftValues object is required' } });
     }
-    await ensureConfigLifecycleTable();
+    if (scheduledPublishAt && Number.isNaN(Date.parse(scheduledPublishAt))) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'scheduledPublishAt must be a date and time' } });
+    }
     await prisma.$executeRaw`
       INSERT INTO config_lifecycle (id, config_key, draft_values, status, scheduled_publish_at, approve_required, created_by, updated_at)
-      VALUES (gen_random_uuid()::text, ${configKey}, ${JSON.stringify(draftValues)}, 'DRAFT', ${scheduledPublishAt ?? null}, ${approveRequired ?? false}, ${req.user?.name || 'Admin'}, NOW())
-      ON CONFLICT (config_key) DO UPDATE SET draft_values=${JSON.stringify(draftValues)}, status='DRAFT', scheduled_publish_at=${scheduledPublishAt ?? null}, approve_required=${approveRequired ?? false}, created_by=${req.user?.name || 'Admin'}, updated_at=NOW()
+      VALUES (gen_random_uuid()::text, ${configKey}, ${JSON.stringify(draftValues)}::jsonb, 'DRAFT', ${scheduledPublishAt ?? null}::timestamptz, ${approveRequired ?? false}, ${req.user?.name || 'Admin'}, NOW())
+      ON CONFLICT (config_key) DO UPDATE SET draft_values=${JSON.stringify(draftValues)}::jsonb, status='DRAFT', scheduled_publish_at=${scheduledPublishAt ?? null}::timestamptz, approve_required=${approveRequired ?? false}, created_by=${req.user?.name || 'Admin'}, updated_at=NOW()
     `;
     return reply.send({ success: true });
   });
@@ -658,7 +642,7 @@ export async function registerB17AppControlExtendedRoutes(fastify: FastifyInstan
     const rollbackToken = `rb-${configKey}-v${cfg[0].version ?? 0}`;
     await prisma.$executeRaw`
       INSERT INTO config_lifecycle_history (id, config_key, version, values_snapshot, published_by, publish_reason, created_at)
-      VALUES (gen_random_uuid()::text, ${configKey}, ${cfg[0].version}, ${JSON.stringify(cfg[0].published_values ?? {})}, ${req.user?.name || 'Admin'}, ${reason}, NOW())
+      VALUES (gen_random_uuid()::text, ${configKey}, ${cfg[0].version}, ${JSON.stringify(cfg[0].published_values ?? {})}::jsonb, ${req.user?.name || 'Admin'}, ${reason}, NOW())
     `;
     await prisma.$executeRaw`
       UPDATE config_lifecycle SET published_values=draft_values, status='PUBLISHED', version=${newVersion}, rollback_token=${rollbackToken}, publish_reason=${reason}, published_by=${req.user?.name || 'Admin'}, published_at=NOW(), updated_at=NOW() WHERE config_key=${configKey}
@@ -680,7 +664,7 @@ export async function registerB17AppControlExtendedRoutes(fastify: FastifyInstan
     `;
     if (!hist?.[0]) return reply.status(400).send({ success: false, message: 'no history to rollback to' });
     await prisma.$executeRaw`
-      UPDATE config_lifecycle SET published_values=${JSON.stringify(hist[0].values_snapshot)}, draft_values=${JSON.stringify(hist[0].values_snapshot)}, status='PUBLISHED', version=${hist[0].version}, updated_at=NOW() WHERE config_key=${configKey}
+      UPDATE config_lifecycle SET published_values=${JSON.stringify(hist[0].values_snapshot)}::jsonb, draft_values=${JSON.stringify(hist[0].values_snapshot)}::jsonb, status='PUBLISHED', version=${hist[0].version}, updated_at=NOW() WHERE config_key=${configKey}
     `;
     await audit(req, 'ROLLBACK_CONFIG', 'config_lifecycle', configKey, { current: cfg[0].published_values }, { rolledBackTo: hist[0].version }, reason);
     return reply.send({ success: true });
