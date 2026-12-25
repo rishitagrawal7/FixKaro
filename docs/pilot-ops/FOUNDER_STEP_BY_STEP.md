@@ -118,7 +118,7 @@ Follow [`docs/STAGING_RUNBOOK.md`](../STAGING_RUNBOOK.md) in this exact order. E
 
 1. **Create instance:** `https://lightsail.aws.amazon.com` → check top-right region is **Mumbai (`ap-south-1`)** → **Create instance** → **Linux/Unix** → **OS Only → Ubuntu 24.04 LTS** → **$12 plan (2 GB, 2 vCPU)** → name `fixkaro-staging` → **Create instance**.
    - *Verify:* Instance status turns **Running**.
-2. **Static IP + Firewall:** Instance → **Networking** → **Create static IP** / attach to `fixkaro-staging` → **IPv4 Firewall**: keep **SSH (22)**, **Add another rule → HTTP (80)**, **HTTPS (443)** → **Save**.
+2. **Static IP + Firewall:** Instance → **Networking** → **Create static IP** / attach to `fixkaro-staging` → **IPv4 Firewall**: keep **SSH (22)** but restrict it to **your IP** (and do the same in the IPv6 firewall, or turn IPv6 off), **Add another rule → HTTP (80)**, **HTTPS (443)** → **Save**.
    - *Verify:* Networking tab shows attached static IP and ports `22, 80, 443` only.
 3. **Automatic snapshots:** Instance → **Snapshots** → turn ON **Automatic snapshots** (`STAGING_RUNBOOK.md:31`).
 4. **DNS A records:** At your domain registrar, add 3 **A** records pointing to the static IP: `staging`, `staging-admin`, `staging-api` (`STAGING_RUNBOOK.md:33-34`).
@@ -135,7 +135,7 @@ Follow [`docs/STAGING_RUNBOOK.md`](../STAGING_RUNBOOK.md) in this exact order. E
    chmod +x backup.sh restore-test.sh migrate.sh
    mkdir -p backups && chmod 750 backups
    docker compose --env-file staging.env up -d postgres redis sms-stub
-   ./backup.sh && ./migrate.sh && ./migrate.sh --dry-run
+   ./backup.sh && ./migrate.sh --yes-destructive && ./migrate.sh --dry-run   # --yes-destructive: first install, empty database
    docker compose --env-file staging.env up -d --build
    ```
    - *Verify:* `curl -fsS https://staging-api.<your-domain>/ready` returns `200` (`{"status":"ready",...}`).

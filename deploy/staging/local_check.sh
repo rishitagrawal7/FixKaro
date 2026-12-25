@@ -73,7 +73,7 @@ gen ACME_EMAIL nobody@localcheck.invalid
 gen CORS_ORIGINS "http://127.0.0.1:${PORT}"
 gen POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 gen JWT_SECRET "$(openssl rand -hex 32)"
-gen SMS_API_KEY "$(openssl rand -hex 16)"
+SMS_KEY="$(openssl rand -hex 16)"; gen SMS_API_KEY "${SMS_KEY}"; gen SMS_STUB_API_KEY "${SMS_KEY}"
 gen DATA_ENCRYPTION_KEY "$(openssl rand -base64 32)"
 
 # Compose fills in POSTGRES_PASSWORD itself: the heredoc writes a literal ${POSTGRES_PASSWORD}

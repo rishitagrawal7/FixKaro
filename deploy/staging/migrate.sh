@@ -4,17 +4,18 @@
 # prints pending migrations via `prisma migrate status`, then runs `prisma migrate deploy`.
 # Usage:
 #   ./migrate.sh            # verify fresh backup + list migrations + apply
+#   ./migrate.sh --yes-destructive   # also allow a pending migration that rewrites or removes data
 #   ./migrate.sh --dry-run  # verify fresh backup + list migrations only (no DB writes)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-DRY_RUN=false
-if [ "${1:-}" = "--dry-run" ]; then
-  DRY_RUN=true
-elif [ -n "${1:-}" ]; then
-  echo "Usage: $0 [--dry-run]"
-  exit 2
-fi
+DRY_RUN=false; DESTRUCTIVE_OK=false
+case "${1:-}" in
+  --dry-run) DRY_RUN=true;;
+  --yes-destructive) DESTRUCTIVE_OK=true;;
+  "") ;;
+  *) echo "Usage: $0 [--dry-run | --yes-destructive]"; exit 2;;
+esac
 
 MAX_AGE_MIN="${BACKUP_MAX_AGE_MINUTES:-60}"
 [ -f staging.env ] || { echo "FAIL: staging.env missing"; exit 1; }
@@ -33,6 +34,11 @@ if [ -z "${FRESH_DUMP}" ]; then
   exit 1
 fi
 echo "OK: Fresh backup found: ${FRESH_DUMP} (< ${MAX_AGE_MIN}m old)"
+# With off-box backups set up, a dump that exists only on this box is not enough (DEPLOY_REVIEW_2 D-04)
+if [ -f backup.env ] && [ "${DRY_RUN}" = false ] && [ ! -f "${FRESH_DUMP}.uploaded" ]; then
+  echo "FAIL: ${FRESH_DUMP} was not uploaded to the bucket. Run ./backup.sh and read its output."
+  exit 1
+fi
 
 echo "Checking pending Prisma migrations..."
 # Pending migrations make 'migrate status' exit non-zero: that is expected here. Anything else (database
@@ -54,6 +60,19 @@ fi
 if [ "${DRY_RUN}" = "true" ]; then
   echo "DRY-RUN: skipping prisma migrate deploy."
   exit 0
+fi
+
+# A migration that rewrites or removes data needs its own yes (DEPLOY_REVIEW_2 D-05); same test as ops_lib.sh
+RISKY=""
+for name in $(printf '%s' "${STATUS_OUT}" | tr -d '\r' | grep -oE '^[[:space:]]*[0-9]{14}_[A-Za-z0-9_]+[[:space:]]*$' || true); do
+  sql="../../backend/prisma/migrations/${name}/migration.sql"
+  [ -f "${sql}" ] || continue
+  if grep -qiE '^\s*(UPDATE|DELETE|TRUNCATE)\b|DROP\s+(TABLE|COLUMN)|ALTER\s+TABLE.*\s+DROP\s' "${sql}"; then RISKY="${RISKY} ${name}"; fi
+done
+if [ -n "${RISKY}" ] && [ "${DESTRUCTIVE_OK}" = false ]; then
+  echo "FAIL: these pending migrations rewrite or remove data:${RISKY}"
+  echo "      Nothing applied. Read their SQL, then: ./migrate.sh --yes-destructive"
+  exit 1
 fi
 
 echo "Applying Prisma migrations..."

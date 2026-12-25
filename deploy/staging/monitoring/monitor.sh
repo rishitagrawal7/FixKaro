@@ -109,6 +109,9 @@ c_disk() {
   [ "${pct}" -lt "${DISK_WARN_PCT}" ] && echo "ok disk ${pct}%" \
     || echo "fail disk ${pct}% used (warn at ${DISK_WARN_PCT}%): docker image prune -f; docker builder prune -f --filter until=168h; old backups"
 }
+c_reboot() {  # security updates install by themselves, but a new kernel waits for a reboot
+  [ -f "${REBOOT_FILE:-/var/run/reboot-required}" ] && echo "fail security update needs a reboot: pick a quiet hour, then sudo reboot" || echo "ok no reboot needed"
+}
 c_containers() {
   local bad="" line name state health listing
   listing="$(docker ps -a --filter label=com.docker.compose.project=fixkaro-staging --format '{{.Names}} {{.State}} {{if .Status}}{{.Status}}{{end}}' 2>/dev/null)" \
@@ -214,7 +217,7 @@ c_sos() {  # an event: every new SOS is reported once; the mark moves only when 
   echo "fail SOS raised ${n} time(s): open Admin > Issues > SOS and call now"
 }
 
-CHECKS="sos health ready disk memory containers restarts cert backup errors otp payments waiting"
+CHECKS="sos health ready disk memory containers restarts cert backup errors otp payments waiting reboot"
 logs_now   # once here: each check runs in its own subshell
 if [ "${MODE}" = --status ]; then
   rc=0

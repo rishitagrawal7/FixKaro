@@ -53,6 +53,8 @@ if [ "${deploy_mode}" = pilot ]; then
   for k in SMS_API_KEY SMS_TEMPLATE_ID SMS_SENDER_ID SMS_DLT_ENTITY_ID SMS_DLT_TEMPLATE_ID; do
     check "pilot: ${k} is set" '[ -n "$(get '"${k}"')" ] && [[ "$(get '"${k}"')" != *CHANGE_ME* ]]'
   done
+  check "pilot: bucket backups are encrypted (BACKUP_AGE_RECIPIENT in backup.env)" 'grep -qE "^BACKUP_AGE_RECIPIENT=age1[0-9a-z]{58}[[:space:]]*$" backup.env 2>/dev/null'
+  check "pilot: the SMS stub does not hold the real MSG91 key" '[ -n "$(get SMS_STUB_API_KEY)" ] && [ "$(get SMS_STUB_API_KEY)" != "$(get SMS_API_KEY)" ]'
 elif [ "${deploy_mode}" = staging ]; then
   pass "staging mode: SMS_ADAPTER=${adapter:-gateway} (no real SMS; not for real users)"
 else

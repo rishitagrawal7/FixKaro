@@ -237,7 +237,8 @@ else
       [ "${ANSWER}" = "MIGRATE ${DOMAIN}" ] || { restore_code; docker tag "${PREV_IMAGE}" "${IMAGE}"; die "not confirmed: put back to ${PREV_COMMIT:0:12}, nothing migrated"; }
     fi
   fi
-  if ! bash ./migrate.sh; then
+  # Data-changing migrations were confirmed above
+  if ! bash ./migrate.sh --yes-destructive; then
     restore_code; docker tag "${PREV_IMAGE}" "${IMAGE}"
     echo "  The old version is still running. If a migration stopped half-way, read migrate status and see"
     echo "  docs/pilot-ops/ROLLBACK_AND_RESTORE.md (restore from ${STAGING}/${DUMP})."
