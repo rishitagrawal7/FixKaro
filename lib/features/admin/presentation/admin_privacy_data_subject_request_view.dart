@@ -88,10 +88,13 @@ class _AdminPrivacyDataSubjectRequestViewState
                   requestType: requestType,
                   details: detailsCtrl.text.trim(),
                 );
-                if (ok && mounted) {
-                  Navigator.pop(ctx);
-                  _loadData();
+                if (!mounted) return;
+                if (!ok) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Privacy request not created'), backgroundColor: Colors.red));
+                  return;
                 }
+                if (ctx.mounted) Navigator.pop(ctx);
+                _loadData();
               },
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
               child: const Text('Create Request'),

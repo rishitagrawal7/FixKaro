@@ -700,7 +700,7 @@ void main() {
   });
 
   testWidgets('a mistyped referral reward is not saved as Rs 250', (tester) async {
-    final api = FakeApi({'GET /referrals/config': ok(<String, Object>{})});
+    final api = FakeApi({'GET /referrals/program-config': ok(<String, Object>{})});
     await api.run(() async {
       await screen(tester, const AdminReferralGrowthView());
       await press(tester, find.text('Program Controls'));
@@ -708,6 +708,6 @@ void main() {
       await press(tester, find.text('Save Program Settings'));
     });
     expect(api.writes, isEmpty);
-    expect(find.text('Referrer reward: enter a whole number'), findsOneWidget);
+    expect(find.text('Referrer reward: enter a number'), findsOneWidget);
   });
 }

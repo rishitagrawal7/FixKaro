@@ -6011,7 +6011,7 @@ class AdminRepository {
   Future<Map<String, dynamic>?> fetchReferralConfig() async {
     try {
       final res = await ApiClient().get(
-        '${ApiConfig.baseUrl}/api/v1/admin/referrals/config',
+        '${ApiConfig.baseUrl}/api/v1/admin/referrals/program-config',
       );
       if (apiOk(res) && apiData(res) != null) {
         return apiData(res) as Map<String, dynamic>;
@@ -6062,7 +6062,7 @@ class AdminRepository {
   Future<bool> updateReferralConfig(Map<String, dynamic> config) async {
     try {
       final res = await ApiClient().put(
-        '${ApiConfig.baseUrl}/api/v1/admin/referrals/config',
+        '${ApiConfig.baseUrl}/api/v1/admin/referrals/program-config',
         body: config,
       );
       return apiOk(res);
@@ -6372,8 +6372,8 @@ class AdminRepository {
     Map<String, dynamic>? versionData,
   }) async {
     try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/contracts/$contractId/versions',
+      final res = await ApiClient().patch(
+        '${ApiConfig.baseUrl}/api/v1/admin/contracts/$contractId/version',
         body: versionData ?? {'termsSummary': ?termsSummary, 'documentRef': ?documentRef, 'changeReason': ?changeReason},
       );
       return apiOk(res);
@@ -6689,7 +6689,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/fraud-cases',
+        '${ApiConfig.baseUrl}/api/v1/admin/fraud/cases',
         body: caseData ?? {'sourceEvent': ?sourceEvent, 'entityType': ?entityType, 'entityId': ?entityId, 'entityName': ?entityName, 'riskSeverity': ?riskSeverity, 'evidenceSummary': ?evidenceSummary, 'detectionReason': ?detectionReason},
       );
       return apiOk(res);
@@ -6745,7 +6745,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/incidents',
+        '${ApiConfig.baseUrl}/api/v1/admin/incidents/response-center',
         body: incData ?? {'title': ?title, 'description': ?description, 'severity': ?severity, 'customerImpact': ?customerImpact},
       );
       return apiOk(res);
@@ -6810,7 +6810,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/incidents/$incidentId/postmortem',
+        '${ApiConfig.baseUrl}/api/v1/admin/incidents/response-center/$incidentId/postmortem',
         body: postmortemData ?? {'rootCause': ?rootCause, 'impactSummary': ?impactSummary},
       );
       return apiOk(res);
@@ -6981,11 +6981,18 @@ class AdminRepository {
     Map<String, dynamic>? keyData,
   }) async {
     try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/localization/keys',
-        body: keyData ?? {'key': ?key, 'category': ?category, 'defaultText': ?defaultText, 'translations': ?translations, 'description': ?description},
-      );
-      return apiOk(res);
+      // The route stores one language per call, read from `language` and `value`
+      final bodies = keyData != null
+          ? [keyData]
+          : [
+              for (final t in <String, String>{'en': ?defaultText, ...?translations}.entries)
+                {'key': ?key, 'language': t.key, 'value': t.value, 'category': ?category, 'description': ?description},
+            ];
+      var saved = bodies.isNotEmpty;
+      for (final body in bodies) {
+        saved = apiOk(await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/localization/keys', body: body)) && saved;
+      }
+      return saved;
     } catch (e) {
       debugPrint('AdminRepository: addOrUpdateTranslationKey failed: $e');
       return false;
@@ -7067,7 +7074,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/platform-rules',
+        '${ApiConfig.baseUrl}/api/v1/admin/rules',
         body: ruleData ?? {'ruleName': ?ruleName, 'category': ?category, 'conditionJson': ?conditionJson, 'valueJson': ?valueJson, 'priority': ?priority},
       );
       return apiOk(res);
@@ -7179,7 +7186,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/privacy-requests',
+        '${ApiConfig.baseUrl}/api/v1/admin/privacy/requests',
         body: reqData ?? {'customerId': ?customerId, 'requestType': ?requestType, 'details': ?details},
       );
       return apiOk(res);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 /// Phase 2.5: Controls Tab in Settings Hub
 /// Exposes Global Kill Switches, Fee & Commission Config, and Approval Limits.
@@ -423,7 +424,7 @@ class _AdminPlatformControlsTabState extends State<AdminPlatformControlsTab> {
 
   /// Shows paise as rupees and hands back what is typed as paise.
   Widget _buildMoneyField(String label, int paise, ValueChanged<int> onPaise) =>
-      _buildNumberField(label, (paise / 100).toStringAsFixed(paise % 100 == 0 ? 0 : 2), (v) {
+      _buildNumberField(label, rupeesText(paise), (v) {
         final rupees = double.tryParse(v.trim());
         if (rupees == null || !rupees.isFinite || rupees < 0) {
           _badAmounts.add(label);

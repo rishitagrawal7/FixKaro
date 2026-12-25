@@ -107,7 +107,7 @@ class _AdminPlatformSettingsViewState extends State<AdminPlatformSettingsView> {
     final fin = _settings?['finance'] as Map<String, dynamic>? ?? {};
     final commCtrl = TextEditingController(text: (fin['platformCommissionPercent'] ?? 15.0).toString());
     final gstCtrl = TextEditingController(text: (fin['gstPercent'] ?? 18.0).toString());
-    final minPayoutCtrl = TextEditingController(text: (((fin['minPayoutThresholdPaise'] ?? 50000) as num) / 100).toStringAsFixed(0));
+    final minPayoutCtrl = TextEditingController(text: rupeesText((fin['minPayoutThresholdPaise'] ?? 50000) as num));
 
     final updated = await showDialog<bool>(
       context: context,

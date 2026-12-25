@@ -58,6 +58,9 @@ bool adminNumbersOk(
   return false;
 }
 
+/// Paise as the rupees to put in a box: no paise are lost, and whole rupees stay short.
+String rupeesText(num paise) => (paise / 100).toStringAsFixed(paise % 100 == 0 ? 0 : 2);
+
 /// A server time in the device's own time zone, for example "Dec 28, 2026, 3:30 PM".
 String adminLocalTime(BuildContext context, DateTime time) {
   final local = time.toLocal();

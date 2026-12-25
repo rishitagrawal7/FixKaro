@@ -1,3 +1,7 @@
+import 'package:fixkaro_app/features/admin/presentation/admin_incident_response_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_localization_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_platform_settings_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_referral_growth_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_api_partner_portal_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_approval_engine_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_b17_ops_views.dart';
@@ -26,7 +30,7 @@ import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'admin_entered_values_test.dart' show FakeApi, Answer, ok, screen, press, type;
+import 'admin_entered_values_test.dart' show FakeApi, Answer, ok, refuse, screen, press, type;
 
 /// A number box that is blank or mistyped is refused. It used to be swapped for a made-up default.
 class Form {
@@ -190,6 +194,104 @@ final forms = <Form>[
 ];
 
 void main() {
+  test('each create call goes to the route that exists, with the method it takes', () async {
+    final repo = AdminRepository.instance;
+    for (final (call, route) in <(Future<Object?> Function(), String)>[
+      (() => repo.createContractVersion('c1', termsSummary: 'T'), 'PATCH /api/v1/admin/contracts/c1/version'),
+      (() => repo.createPlatformRule(ruleName: 'N'), 'POST /api/v1/admin/rules'),
+      (() => repo.createPrivacyRequest(customerId: 'cu'), 'POST /api/v1/admin/privacy/requests'),
+      (() => repo.createFraudCase(entityId: 'w'), 'POST /api/v1/admin/fraud/cases'),
+      (() => repo.createIncidentRecord(title: 'O'), 'POST /api/v1/admin/incidents/response-center'),
+      (() => repo.submitIncidentPostmortem('i1', rootCause: 'D'), 'POST /api/v1/admin/incidents/response-center/i1/postmortem'),
+    ]) {
+      final api = FakeApi();
+      await api.run(call);
+      expect(api.writes.single.$1, route);
+    }
+  });
+
+  test('a translation is sent one language at a time, as language and value', () async {
+    final api = FakeApi();
+    await api.run(() => AdminRepository.instance.addOrUpdateTranslationKey(key: 'home.title', defaultText: 'Home', translations: {'hi': 'Ghar'}));
+    expect(api.writes.map((w) => w.$2), [
+      {'key': 'home.title', 'language': 'en', 'value': 'Home'},
+      {'key': 'home.title', 'language': 'hi', 'value': 'Ghar'},
+    ]);
+  });
+
+  for (final ok_ in [true, false]) {
+    testWidgets('Register Incident says registered only when it was ($ok_)', (tester) async {
+      final api = FakeApi({if (!ok_) 'POST /response-center': refuse(403, 'FORBIDDEN', 'No')});
+      await api.run(() async {
+        await screen(tester, const AdminIncidentResponseView());
+        await press(tester, find.byTooltip('Register Incident').evaluate().isEmpty ? find.text('Register Incident') : find.byTooltip('Register Incident'));
+        await type(tester, 'Incident Title *', 'Outage');
+        await press(tester, find.widgetWithText(ElevatedButton, 'Register Incident').last);
+      });
+      expect(api.writes.single.$1, 'POST /api/v1/admin/incidents/response-center');
+      expect(api.writes.single.$2, {'title': 'Outage', 'severity': 'SEV2'});
+      expect(find.text('Incident registered'), ok_ ? findsOneWidget : findsNothing);
+      expect(find.text('Incident not registered'), ok_ ? findsNothing : findsOneWidget);
+    });
+  }
+
+  testWidgets('a locale that has no route says it was not saved', (tester) async {
+    final api = FakeApi({'POST /localization/locales': refuse(404, 'NOT_FOUND', 'Route not found')});
+    await api.run(() async {
+      await screen(tester, const AdminLocalizationView());
+      await press(tester, find.text('Locales & Languages'));
+      await press(tester, find.text('Add Locale'));
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)).at(0), 'ta');
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)).at(1), 'Tamil');
+      await press(tester, find.text('Save Locale'));
+    });
+    expect(find.text('Locale not saved'), findsOneWidget);
+  });
+
+  testWidgets('a refused platform rule says it was not created', (tester) async {
+    final api = FakeApi({'POST /admin/rules': refuse(403, 'FORBIDDEN', 'No')});
+    await api.run(() async {
+      await screen(tester, const AdminPlatformRulesStudioView());
+      await press(tester, find.text('Define New Rule'));
+      await type(tester, 'Rule Name', 'Night');
+      await press(tester, find.text('Create Rule'));
+    });
+    expect(find.text('Platform rule not created'), findsOneWidget);
+  });
+
+  testWidgets('referral rewards keep their paise in the box and when saved', (tester) async {
+    final api = FakeApi({'GET /referrals/program-config': ok({'referrerRewardPaise': 25050, 'inviteeRewardPaise': 10000, 'minQualifyingAmountPaise': 49999})});
+    await api.run(() async {
+      await screen(tester, const AdminReferralGrowthView());
+      await press(tester, find.text('Program Controls'));
+      expect(find.text('250.50'), findsOneWidget);
+      await press(tester, find.text('Save Program Settings'));
+    });
+    final sent = api.writes.single.$2 as Map;
+    expect([sent['referrerRewardPaise'], sent['inviteeRewardPaise'], sent['minQualifyingAmountPaise']], [25050, 10000, 49999]);
+  });
+
+  testWidgets('a referral save the server refuses is shown, not swallowed', (tester) async {
+    final api = FakeApi({'PUT /referrals/program-config': (403, {'success': false, 'error': {'code': 'FORBIDDEN', 'message': 'No'}})});
+    await api.run(() async {
+      await screen(tester, const AdminReferralGrowthView());
+      await press(tester, find.text('Program Controls'));
+      await press(tester, find.text('Save Program Settings'));
+    });
+    expect(find.text('Referral settings were not saved. Please try again.'), findsOneWidget);
+  });
+
+  testWidgets('the payout threshold keeps its paise', (tester) async {
+    final api = FakeApi({'GET /admin/settings': ok({'finance': {'minPayoutThresholdPaise': 50075}})});
+    await api.run(() async {
+      await screen(tester, const AdminPlatformSettingsView());
+      await press(tester, find.byTooltip('Edit Parameters').at(1));
+      expect(find.text('500.75'), findsOneWidget);
+      await press(tester, find.text('Apply Financial Rules'));
+    });
+    expect(((api.writes.single.$2 as Map)['finance'] as Map)['minPayoutThresholdPaise'], 50075);
+  });
+
   test('a create call with no prepared body sends what was entered, not {}', () async {
     final repo = AdminRepository.instance;
     final calls = <(Future<Object?> Function(), Map<String, Object>)>[
@@ -200,7 +302,6 @@ void main() {
       (() => repo.publishIncidentCommunication('i1', message: 'Fixed'), {'message': 'Fixed'}),
       (() => repo.submitIncidentPostmortem('i1', rootCause: 'Disk'), {'rootCause': 'Disk'}),
       (() => repo.addOrUpdateLocale(code: 'hi', isActive: false), {'code': 'hi', 'isActive': false}),
-      (() => repo.addOrUpdateTranslationKey(key: 'home.title', translations: {'hi': 'Ghar'}), {'key': 'home.title', 'translations': {'hi': 'Ghar'}}),
       (() => repo.createPlatformRule(ruleName: 'Night', priority: 2), {'ruleName': 'Night', 'priority': 2}),
       (() => repo.createPrivacyRequest(customerId: 'cu1', requestType: 'ERASURE'), {'customerId': 'cu1', 'requestType': 'ERASURE'}),
     ];

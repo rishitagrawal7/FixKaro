@@ -121,6 +121,8 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
                     if (ok) {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fraud case created.')));
                       _loadData();
+                    } else if (mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Fraud case not created'), backgroundColor: Colors.red));
                     }
                   },
                   child: const Text('Open Case'),

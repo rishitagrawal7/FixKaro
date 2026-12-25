@@ -117,6 +117,8 @@ class _AdminPlatformRulesStudioViewState extends State<AdminPlatformRulesStudioV
                     if (ok) {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Platform rule created (pending approval).')));
                       _loadData();
+                    } else if (mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Platform rule not created'), backgroundColor: Colors.red));
                     }
                   },
                   child: const Text('Create Rule'),
