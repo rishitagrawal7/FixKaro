@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminWorkerIncentivesView extends StatefulWidget {
   const AdminWorkerIncentivesView({super.key});
@@ -56,13 +57,18 @@ class _AdminWorkerIncentivesViewState extends State<AdminWorkerIncentivesView> {
           ElevatedButton(
             onPressed: () async {
               if (nameCtrl.text.isNotEmpty) {
-                final success = await _repository.createIncentiveProgram(
-                  programName: nameCtrl.text.trim(),
-                  targetJobs: num.tryParse(targetCtrl.text) ?? 15,
-                  rewardRupees: num.tryParse(rewardCtrl.text) ?? 2000,
+                final created = await runAdminAction(
+                  ctx,
+                  () => _repository.createIncentiveProgram(
+                    programName: nameCtrl.text.trim(),
+                    targetJobs: num.tryParse(targetCtrl.text) ?? 15,
+                    rewardRupees: num.tryParse(rewardCtrl.text) ?? 2000,
+                  ),
+                  failure: 'Program not created',
                 );
+                if (!created) return;
                 if (ctx.mounted) Navigator.pop(ctx);
-                if (success) _loadData();
+                if (mounted) _loadData();
               }
             },
             child: const Text('Create Program'),
@@ -144,8 +150,13 @@ class _AdminWorkerIncentivesViewState extends State<AdminWorkerIncentivesView> {
                 if (isQualified && status == 'PENDING')
                   ElevatedButton(
                     onPressed: () async {
-                      final success = await _repository.approveWorkerIncentiveReward(wp['id']);
-                      if (success) _loadData();
+                      await runAdminAction(
+                        context,
+                        () => _repository.approveWorkerIncentiveReward(wp['id']),
+                        failure: 'Reward not approved',
+                        success: 'Marked approved. The server does not save or pay this reward yet.',
+                      );
+                      if (mounted) _loadData();
                     },
                     child: const Text('Approve Reward'),
                   )

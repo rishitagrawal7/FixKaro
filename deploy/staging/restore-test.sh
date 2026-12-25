@@ -20,7 +20,7 @@ for f in backup.env staging.env; do
 done
 set -a; . ./backup.env; set +a
 : "${BACKUP_BUCKET:?}" "${BACKUP_REGION:?}"
-AWS=(docker run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION="${BACKUP_REGION}" -v "$(pwd)/backups:/backups" amazon/aws-cli:2.17.0)
+AWS=(docker run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION="${BACKUP_REGION}" -v "$(pwd)/backups:/backups" amazon/aws-cli:2.17.0@sha256:643507c10ada7964ca6157b3d799f030b90577643da9955d319a77399ed80d73)
 PSQL=(docker compose --env-file staging.env exec -T postgres psql -U fixkaro -v ON_ERROR_STOP=1 -At)
 TEST_DB=fixkaro_restore_test
 
@@ -31,10 +31,20 @@ if [ ! -d backups ] || [ ! -w backups ]; then
   exit 1
 fi
 chmod 750 backups 2>/dev/null || true
-FILE="${1:-$("${AWS[@]}" s3 ls "s3://${BACKUP_BUCKET}/postgres/" | awk '{print $4}' | grep '^fixkaro-staging-.*\.dump$' | sort | tail -1)}"
+FILE="${1:-$("${AWS[@]}" s3 ls "s3://${BACKUP_BUCKET}/postgres/" | awk '{print $4}' | grep -E '^fixkaro-staging-.*\.dump(\.age)?$' | sort | tail -1)}"
 [ -n "${FILE}" ] || { echo "no backup found in s3://${BACKUP_BUCKET}/postgres/"; exit 1; }
-echo "restoring ${FILE}"
-"${AWS[@]}" s3 cp "s3://${BACKUP_BUCKET}/postgres/${FILE}" "/backups/restore-test.dump" --only-show-errors
+if [[ "${FILE}" == *.age ]]; then
+  # The private key is never on this server: check that the bucket copy is an age file, restore the local twin of it
+  "${AWS[@]}" s3 cp "s3://${BACKUP_BUCKET}/postgres/${FILE}" "/backups/restore-test.age" --only-show-errors
+  head -c 21 backups/restore-test.age | grep -q '^age-encryption.org/v1' || { echo "RESTORE TEST FAILED: ${FILE} is not an age file"; exit 1; }
+  rm -f backups/restore-test.age
+  [ -s "backups/${FILE%.age}" ] || { echo "RESTORE TEST FAILED: no local copy of ${FILE%.age} to restore (decrypt the bucket copy on your laptop)"; exit 1; }
+  cp "backups/${FILE%.age}" backups/restore-test.dump
+  echo "restoring ${FILE%.age} (local twin of the encrypted bucket copy)"
+else
+  echo "restoring ${FILE}"
+  "${AWS[@]}" s3 cp "s3://${BACKUP_BUCKET}/postgres/${FILE}" "/backups/restore-test.dump" --only-show-errors
+fi
 
 cleanup() { "${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS ${TEST_DB} WITH (FORCE)" >/dev/null || true; rm -f backups/restore-test.dump; }
 trap cleanup EXIT

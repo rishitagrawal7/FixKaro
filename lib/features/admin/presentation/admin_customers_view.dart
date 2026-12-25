@@ -4,6 +4,7 @@ import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
 import 'admin_user_sessions_dialog.dart';
+import 'admin_action_dialog.dart';
 
 class AdminCustomersView extends StatefulWidget {
   const AdminCustomersView({
@@ -512,24 +513,15 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
     );
 
     if (confirmed == true) {
-      final success = await _repository.updateCustomerStatus(
-        widget.customerId,
-        targetStatus,
-        reason: reasonController.text.trim(),
+      final done = await runAdminAction(
+        context,
+        () => _repository.updateCustomerStatus(widget.customerId, targetStatus, reason: reasonController.text.trim()),
+        failure: 'Customer status not updated',
+        success: 'Customer status updated to $targetStatus successfully.',
       );
-
-      if (!mounted) return;
-
-      if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Customer status updated to $targetStatus successfully.')),
-        );
+      if (done && mounted) {
         widget.onStatusChanged();
         _loadDetail();
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to update customer account status.')),
-        );
       }
     }
   }

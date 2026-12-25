@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminCustomerWalletLedgerView extends StatefulWidget {
   final AdminRepository repository;
@@ -130,7 +131,7 @@ class _AdminCustomerWalletLedgerViewState extends State<AdminCustomerWalletLedge
                     _load();
                   }
                 } catch (e) {
-                  setS(() { _saving = false; _dialogError = e.toString(); });
+                  setS(() { _saving = false; _dialogError = adminErrorText(e); });
                 }
               },
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD5B572), foregroundColor: Colors.black),

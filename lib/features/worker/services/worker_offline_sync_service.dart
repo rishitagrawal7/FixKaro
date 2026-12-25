@@ -1,3 +1,4 @@
+import '../../../core/services/localization_service.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -298,7 +299,7 @@ class WorkerOfflineSyncService {
           } else if (e.statusCode == 409 || e.statusCode == 422) {
             action.syncStatus = WorkerSyncState.failed;
             action.refusedByServer = true;
-            action.errorMessage = 'Conflict: server state wins — ${e.message}';
+            action.errorMessage = tr('worker.sync.conflict', {'message': e.message});
             debugPrint('[WorkerOfflineSync] Conflict for action ${action.id}: ${action.errorMessage}');
           } else {
             action.syncStatus = WorkerSyncState.failed;

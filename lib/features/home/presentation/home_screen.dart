@@ -98,7 +98,8 @@ class _HomeScreenState extends State<HomeScreen> {
               .where((s) => seenFallback.add(s.name.trim().toLowerCase()))
               .toList();
           _isLoadingCatalog = false;
-          _catalogError = null;
+          // Nothing kept from before: say the load failed, not that there are no services
+          _catalogError = _services.isEmpty ? tr('common.check_internet') : null;
           if (_selectedCategoryId.isNotEmpty &&
               !_categories.any((c) => c.id == _selectedCategoryId)) {
             _selectedCategoryId = '';

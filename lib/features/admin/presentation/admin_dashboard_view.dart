@@ -3,6 +3,7 @@ import '../../../core/design_system/admin_editorial_theme.dart';
 import '../../../core/widgets/admin_editorial_widgets.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_operations_alerts_panel.dart';
 import 'admin_shell.dart';
 
 class AdminDashboardView extends StatefulWidget {
@@ -29,7 +30,8 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
   Map<String, dynamic>? _todayData;
   String? _todayError;
   bool _todayLoading = true;
-  List<Map<String, dynamic>> _alerts = [];
+  /// Bumped on every dashboard refresh so the alerts panel reloads with it.
+  int _alertsRefresh = 0;
   String _selectedFilter = 'ALL_TIME';
 
   @override
@@ -37,9 +39,6 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     super.initState();
     if (widget.initialData != null) {
       _dashboardData = widget.initialData;
-      if (widget.initialData!['alerts'] is List) {
-        _alerts = (widget.initialData!['alerts'] as List).map((a) => Map<String, dynamic>.from(a as Map)).toList();
-      }
       _isLoading = false;
     } else {
       _loadDashboard();
@@ -70,20 +69,13 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
 
   Future<void> _loadDashboard() async {
     setState(() {
+      _alertsRefresh++;
       _isLoading = _dashboardData == null; // spinner only on first load
       _errorMessage = null;
     });
 
     try {
       final data = await _repository.fetchDashboard(filter: _selectedFilter);
-      try {
-        final alertsRes = await _repository.fetchAdminAlerts();
-        if (mounted && alertsRes != null && alertsRes['alerts'] is List) {
-          setState(() {
-            _alerts = (alertsRes['alerts'] as List).map((a) => Map<String, dynamic>.from(a as Map)).toList();
-          });
-        }
-      } catch (_) {}
       if (!mounted) return;
 
       if (data != null) {
@@ -138,148 +130,6 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
         }
       }
     }
-  }
-
-  Widget _buildAlertsPanel() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 24),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AdminEditorialTheme.surface,
-        borderRadius: BorderRadius.circular(AdminEditorialTheme.radiusMd),
-        border: Border.all(
-          color: _alerts.isNotEmpty ? FixKaroDesignSystem.errorRose.withValues(alpha: 0.35) : AdminEditorialTheme.cardBorder,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    color: _alerts.isNotEmpty ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.brandGold,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Operations Alerts',
-                    style: TextStyle(
-                      color: AdminEditorialTheme.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: _alerts.isNotEmpty ? FixKaroDesignSystem.errorRose.withValues(alpha: 0.15) : FixKaroDesignSystem.successGreen.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  _alerts.isNotEmpty ? '${_alerts.length} Active' : 'Normal',
-                  style: TextStyle(
-                    color: _alerts.isNotEmpty ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.successGreen,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_alerts.isEmpty)
-            const Text(
-              'All systems normal. No low ratings (< 3★), failed payments, KYC pending over 24h, or SLA breaches detected.',
-              style: TextStyle(color: AdminEditorialTheme.textSecondary, fontSize: 13),
-            )
-          else
-            Column(
-              children: _alerts.map((alert) {
-                final isCritical = alert['severity'] == 'CRITICAL' || alert['type'] == 'PAYMENT_FAILED' || alert['type'] == 'REFUND_FAILED';
-                final color = isCritical ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.warningAmber;
-                AdminNavSection targetSection;
-                switch (alert['type']) {
-                  case 'LOW_RATING':
-                    targetSection = AdminNavSection.workers;
-                    break;
-                  case 'PAYMENT_FAILED':
-                    targetSection = AdminNavSection.payments;
-                    break;
-                  case 'REFUND_FAILED':
-                    targetSection = AdminNavSection.payments;
-                    break;
-                  case 'KYC_OVERDUE':
-                    targetSection = AdminNavSection.kyc;
-                    break;
-                  default:
-                    targetSection = AdminNavSection.bookings;
-                }
-                return InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => widget.onNavigate?.call(targetSection),
-                  child: Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: color.withValues(alpha: 0.25)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        alert['type'] == 'LOW_RATING'
-                            ? Icons.star_border_purple500_rounded
-                            : alert['type'] == 'PAYMENT_FAILED'
-                                ? Icons.credit_card_off_rounded
-                                : alert['type'] == 'REFUND_FAILED'
-                                    ? Icons.money_off_rounded
-                                    : alert['type'] == 'KYC_OVERDUE'
-                                        ? Icons.access_time_rounded
-                                        : Icons.timer_off_outlined,
-                        color: color,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              alert['title']?.toString() ?? 'Alert',
-                              style: TextStyle(
-                                color: color,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              alert['message']?.toString() ?? '',
-                              style: const TextStyle(
-                                color: AdminEditorialTheme.textSecondary,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                );
-              }).toList(),
-            ),
-        ],
-      ),
-    );
   }
 
   Widget _buildTodaySummary() {
@@ -554,7 +404,15 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
           ),
 
           // ─── OPERATIONS ALERTS PANEL (Phase 2.5) ────────────────────────
-          _buildAlertsPanel(),
+          AdminOperationsAlertsPanel(
+            initialAlerts: widget.initialData == null
+                ? null
+                : [
+                    for (final a in (widget.initialData!['alerts'] as List? ?? const [])) Map<String, dynamic>.from(a as Map),
+                  ],
+            refreshToken: _alertsRefresh,
+            onNavigate: widget.onNavigate,
+          ),
           _buildTodaySummary(),
 
           // ─── PRIMARY EDITORIAL KPI METRIC CARDS ───────────────────

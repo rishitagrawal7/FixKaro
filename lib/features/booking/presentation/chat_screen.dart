@@ -100,7 +100,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _loadMessages({bool silent = false}) async {
     if (!silent) setState(() => _isLoading = true);
     try {
-      final msgs = await _bookingRepo.fetchJobChatMessages(widget.booking.id);
+      final msgs = await _bookingRepo.fetchJobChatMessages(widget.booking.id, throwOnError: true);
       if (mounted) {
         final hadNew = msgs.length != _lastMessageCount;
         _advancePollBackoff(hadNew);

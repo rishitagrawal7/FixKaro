@@ -6,6 +6,7 @@ import '../data/admin_money_hub_repository.dart';
 import '../data/admin_repository.dart';
 import 'admin_cash_refunds_dialog.dart';
 import 'admin_youpi_dialog.dart';
+import 'admin_action_dialog.dart';
 
 enum MoneyHubTab {
   overview,
@@ -600,47 +601,22 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   void _handlePaymentAction(Map<String, dynamic> p, String action) async {
     final id = p['id'] as String;
     if (action == 'verify') {
-      try {
-        await _hubRepo.verifyPaymentGateway(id);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment verified with payment gateway')));
-        _loadAll();
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Verification error: $e')));
-      }
-    } else if (action == 'mark_paid') {
-      final reasonCtrl = TextEditingController(text: 'Bank credit verified manually');
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Mark Payment Paid'),
-          content: TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Mandatory Reason')),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
-          ],
-        ),
+      await runAdminAction(context, () => _hubRepo.verifyPaymentGateway(id),
+          failure: 'Not verified', success: 'Payment verified with payment gateway');
+      if (mounted) _loadAll();
+    } else if (action == 'mark_paid' || action == 'mark_failed') {
+      final paid = action == 'mark_paid';
+      final title = paid ? 'Mark Payment Paid' : 'Mark Payment Failed';
+      final reason = await askAdminReason(context,
+          title: title, minLength: 5, initial: paid ? 'Bank credit verified manually' : 'Gateway timeout reported by customer');
+      if (reason == null || !mounted) return;
+      await runAdminAction(
+        context,
+        () => paid ? _hubRepo.markPaymentPaid(id, reason: reason) : _hubRepo.markPaymentFailed(id, reason: reason),
+        failure: paid ? 'Not marked paid' : 'Not marked failed',
+        success: paid ? 'Payment marked paid' : 'Payment marked failed',
       );
-      if (ok == true) {
-        await _hubRepo.markPaymentPaid(id, reason: reasonCtrl.text.trim());
-        _loadAll();
-      }
-    } else if (action == 'mark_failed') {
-      final reasonCtrl = TextEditingController(text: 'Gateway timeout reported by customer');
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Mark Payment Failed'),
-          content: TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Mandatory Reason')),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
-          ],
-        ),
-      );
-      if (ok == true) {
-        await _hubRepo.markPaymentFailed(id, reason: reasonCtrl.text.trim());
-        _loadAll();
-      }
+      if (mounted) _loadAll();
     } else if (action == 'view_timeline') {
       showDialog(
         context: context,
@@ -670,8 +646,13 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   // =========================================================================
   Future<void> _reloadRefunds() async {
     final status = _refundStatusFilter == 'ALL' ? null : _refundStatusFilter;
-    final res = await _hubRepo.fetchRefunds(status: status).catchError((_) => <Map<String, dynamic>>[]);
-    if (mounted) setState(() => _refunds = res);
+    try {
+      final res = await _hubRepo.fetchRefunds(status: status);
+      if (mounted) setState(() => _refunds = res);
+    } catch (e) {
+      // Keep the rows: an emptied list would read as "nothing there"
+      _showError('Refunds not reloaded', e);
+    }
   }
 
   Future<void> _recheckRefund(Map<String, dynamic> refund) async {
@@ -680,7 +661,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     try {
       await _hubRepo.reconcileRefund(refund['id'] as String);
     } catch (e) {
-      message = e is ApiException ? e.message : 'Could not re-check the refund.';
+      message = e is ApiException ? adminErrorText(e) : 'Could not re-check the refund.';
       color = Colors.orange;
     }
     if (!mounted) return;
@@ -689,21 +670,10 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   }
 
   Future<void> _retryRefund(Map<String, dynamic> refund) async {
-    try {
-      await _hubRepo.retryRefund(refund['id'] as String);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Refund retry initiated'), backgroundColor: Colors.green),
-        );
-        await _reloadRefunds();
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Retry failed: $e'), backgroundColor: Colors.red),
-        );
-      }
-    }
+    await runAdminAction(context, () => _hubRepo.retryRefund(refund['id'] as String),
+        failure: 'Retry failed', success: 'Refund retry initiated');
+    // A refused retry changes the row too
+    if (mounted) await _reloadRefunds();
   }
 
   Widget _buildRefundsTab() {
@@ -1659,8 +1629,14 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
 
   void _showError(String what, Object error) {
     if (!mounted) return;
-    final why = error is ApiException ? error.message : '$error';
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what: $why'), backgroundColor: Colors.red));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what: ${adminErrorText(error)}'), backgroundColor: Colors.red));
+  }
+
+  /// Closes a dialog only when the server's required fields are filled in.
+  void _popIfValid(BuildContext dialog, String? problem) {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    if (problem == null) return Navigator.pop(dialog, true);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(problem)));
   }
 
   Future<void> _issueCreditNote(Map<String, dynamic> inv) async {
@@ -1817,7 +1793,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text('Generate Batch')),
+          ElevatedButton(
+              onPressed: () => _popIfValid(context, reasonCtrl.text.trim().length < 5 ? 'Reason: at least 5 characters' : null),
+              child: const Text('Generate Batch')),
         ],
       ),
     );
@@ -1835,58 +1813,33 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         }
         _loadAll();
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        _showError('Batch not created', e);
       }
     }
   }
 
   Future<void> _failPayoutItem(String batchId, Map item) async {
-    final reason = TextEditingController();
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Bank refused this payout?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('${_formatPaise(item['amountPaise'])} goes back to ${item['workerName']}, who can ask for it again. Do this only if the bank did not pay it.'),
-            TextField(key: const Key('fail_payout_reason'), controller: reason, decoration: const InputDecoration(labelText: 'Bank\'s reason (required)')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Return money')),
-        ],
-      ),
-    );
-    if (sure != true) return;
-    try {
-      await _hubRepo.failPayoutItem(batchId, item['id'] as String, reason.text.trim());
-      _loadAll();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-    }
+    final reason = await askAdminReason(context,
+        title: 'Bank refused this payout?',
+        body: '${_formatPaise(item['amountPaise'])} goes back to ${item['workerName']}, who can ask for it again. Do this only if the bank did not pay it.',
+        label: 'Bank\'s reason',
+        confirmLabel: 'Return money',
+        minLength: 5,
+        maxLength: 300);
+    if (reason == null || !mounted) return;
+    await runAdminAction(context, () => _hubRepo.failPayoutItem(batchId, item['id'] as String, reason), failure: 'Payout not returned');
+    if (mounted) _loadAll();
   }
 
   Future<void> _rejectBatch(String id) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reject this batch?'),
-        content: const Text('The workers\' requests go back to waiting. Do not reject a batch whose bank file has already been sent to the bank.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Reject')),
-        ],
-      ),
-    );
-    if (sure != true) return;
-    try {
-      await _hubRepo.rejectPayoutBatch(id, 'Rejected from Money Hub');
-      _loadAll();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-    }
+    final reason = await askAdminReason(context,
+        title: 'Reject this batch?',
+        body: 'The workers\' requests go back to waiting. Do not reject a batch whose bank file has already been sent to the bank.',
+        confirmLabel: 'Reject',
+        minLength: 5);
+    if (reason == null || !mounted) return;
+    await runAdminAction(context, () => _hubRepo.rejectPayoutBatch(id, reason), failure: 'Batch not rejected', success: 'Batch rejected');
+    if (mounted) _loadAll();
   }
 
   Future<void> _exportBankCsv(Map<String, dynamic> batch) async {
@@ -1900,12 +1853,11 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   }
 
   void _approveBatch(String id) async {
-    try {
-      await _hubRepo.approvePayoutBatch(id, 'Audit completed and payout batch approved');
-      _loadAll();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-    }
+    final reason = await askAdminReason(context,
+        title: 'Approve this payout batch?', confirmLabel: 'Approve', minLength: 5, initial: 'Audit completed and payout batch approved');
+    if (reason == null || !mounted) return;
+    await runAdminAction(context, () => _hubRepo.approvePayoutBatch(id, reason), failure: 'Batch not approved', success: 'Batch approved');
+    if (mounted) _loadAll();
   }
 
   void _showMarkPaidDialog(String id) async {
@@ -1926,7 +1878,15 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text('Mark Paid')),
+          ElevatedButton(
+              onPressed: () => _popIfValid(
+                  context,
+                  utrCtrl.text.trim().length < 6
+                      ? 'Bank UTR: at least 6 characters'
+                      : reasonCtrl.text.trim().length < 5
+                          ? 'Reason: at least 5 characters'
+                          : null),
+              child: const Text('Mark Paid')),
         ],
       ),
     );
@@ -1936,7 +1896,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         await _hubRepo.markPayoutPaid(id, utrNumber: utrCtrl.text.trim(), reason: reasonCtrl.text.trim());
         _loadAll();
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        _showError('Batch not marked paid', e);
       }
     }
   }
@@ -1962,7 +1922,17 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text('Submit Request')),
+          ElevatedButton(
+              onPressed: () => _popIfValid(
+                  context,
+                  bIdCtrl.text.trim().isEmpty
+                      ? 'Booking is required'
+                      : (double.tryParse(amtCtrl.text.trim()) ?? 0) <= 0
+                          ? 'Enter an amount above 0'
+                          : reasonCtrl.text.trim().length < 5
+                              ? 'Reason: at least 5 characters'
+                              : null),
+              child: const Text('Submit Request')),
         ],
       ),
     );
@@ -1977,18 +1947,20 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         });
         _loadAll();
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        _showError('Refund not requested', e);
       }
     }
   }
 
   void _decideRefund(String id, String decision) async {
-    try {
-      await _hubRepo.approveRefund(id, decision: decision, reason: 'Finance maker-checker decision: $decision');
-      _loadAll();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-    }
+    final approve = decision == 'APPROVE';
+    final reason = await askAdminReason(context,
+        title: approve ? 'Approve this refund?' : 'Reject this refund?', confirmLabel: approve ? 'Approve' : 'Reject', minLength: 5);
+    if (reason == null || !mounted) return;
+    await runAdminAction(context, () => _hubRepo.approveRefund(id, decision: decision, reason: reason),
+        failure: approve ? 'Refund not completed' : 'Refund not rejected', success: approve ? 'Refund approved' : 'Refund rejected');
+    // "Approved, but the gateway refused it" still changes the row (it now needs Retry)
+    if (mounted) _loadAll();
   }
 
   void _syncReconciliation() async {

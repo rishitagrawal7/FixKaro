@@ -33,6 +33,12 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
     'Custom Date Range',
   ];
 
+  /// The English names are also the value sent to the server; only the label is translated.
+  static String _periodLabel(String p) => tr('worker.earnings_dashboard.period_${const {
+        'Week': 'week', 'Month': 'month', 'Last Month': 'last_month', '3 Months': '3_months',
+        '6 Months': '6_months', 'Year': 'year', 'Custom Date Range': 'custom',
+      }[p]}');
+
   @override
   void initState() {
     super.initState();
@@ -164,7 +170,7 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
                   children: periodOptions.map((p) {
                     final isSelected = _selectedPeriod == p;
                     return ChoiceChip(
-                      label: Text(p),
+                      label: Text(_periodLabel(p)),
                       selected: isSelected,
                       onSelected: (_) {
                         if (p == 'Custom Date Range') {
@@ -231,9 +237,9 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
                 Text(tr('worker.earnings_dashboard.transactions'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 if (_transactions.isEmpty)
-                  FixKaroEmptyState(title: tr('worker.earnings_dashboard.no_transactions'), description: 'Earnings transactions will appear here.')
+                  FixKaroEmptyState(title: tr('worker.earnings_dashboard.no_transactions'), description: tr('worker.earnings_dashboard.transactions_appear_here'))
                 else ..._transactions.take(20).map((t) => ListTile(
-                  title: Text(t['bookingId']?.toString() ?? t['description'] ?? 'Transaction'),
+                  title: Text(t['bookingId']?.toString() ?? t['description'] ?? tr('worker.earnings_dashboard.transaction')),
                   subtitle: Text(tr('worker.common.pair_dot', {'a': t['date'] ?? t['createdAt'], 'b': t['paymentMethod'] ?? ''})),
                   trailing: Text(tr('worker.common.rupees_amount', {'amount': (t['amountPaise'] ?? 0) / 100}), style: const TextStyle(fontWeight: FontWeight.bold)),
                 )),

@@ -209,9 +209,9 @@ class WorkerLocationService {
           distanceFilter: 15, // 15m distance threshold to conserve battery
           forceLocationManager: false,
           intervalDuration: const Duration(seconds: 10),
-          foregroundNotificationConfig: const ForegroundNotificationConfig(
-            notificationTitle: 'FixKaro Specialist En Route',
-            notificationText: 'Sharing real-time navigation updates with customer',
+          foregroundNotificationConfig: ForegroundNotificationConfig(
+            notificationTitle: tr('worker.gps.notification_title'),
+            notificationText: tr('worker.gps.notification_text'),
             enableWakeLock: true,
           ),
         );
@@ -237,17 +237,17 @@ class WorkerLocationService {
           if (errStr.contains('permission') || err is PermissionDeniedException) {
             _updateTelemetry(
               status: WorkerGpsStatus.permissionDenied,
-              errorMessage: 'Location permission was revoked.',
+              errorMessage: tr('worker.gps.permission_revoked'),
             );
           } else if (errStr.contains('disabled') || errStr.contains('service') || err is LocationServiceDisabledException) {
             _updateTelemetry(
               status: WorkerGpsStatus.gpsDisabled,
-              errorMessage: 'Device GPS hardware was turned off.',
+              errorMessage: tr('worker.gps.hardware_off'),
             );
           } else {
             _updateTelemetry(
               status: WorkerGpsStatus.error,
-              errorMessage: 'GPS Stream Error: $err',
+              errorMessage: tr('worker.gps.error'),
             );
           }
         },
@@ -273,12 +273,12 @@ class WorkerLocationService {
       } on PermissionDeniedException {
         _updateTelemetry(
           status: WorkerGpsStatus.permissionDenied,
-          errorMessage: 'Location permission was revoked.',
+          errorMessage: tr('worker.gps.permission_revoked'),
         );
       } on LocationServiceDisabledException {
         _updateTelemetry(
           status: WorkerGpsStatus.gpsDisabled,
-          errorMessage: 'Device GPS hardware was turned off.',
+          errorMessage: tr('worker.gps.hardware_off'),
         );
       } catch (_) {}
     });

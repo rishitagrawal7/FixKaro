@@ -9,7 +9,9 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/worker_repository.dart';
+import '../../../core/l10n/status_labels.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/network/user_message.dart';
 
 class WorkerSupportScreen extends StatefulWidget {
   const WorkerSupportScreen({super.key, this.repository});
@@ -73,12 +75,20 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
           Future<void> pickAndUpload(ImageSource source) async {
             if (pickedPhotos.length >= 3) return;
             final picker = ImagePicker();
-            final XFile? file = await picker.pickImage(
-              source: source,
-              imageQuality: 75,
-              maxWidth: 1280,
-            );
-            if (file == null) return;
+            final XFile? chosen;
+            try {
+              chosen = await picker.pickImage(
+                source: source,
+                imageQuality: 75,
+                maxWidth: 1280,
+                maxHeight: 1280,
+              );
+            } catch (_) {
+              setSheetState(() => uploadError = tr('err_photo_unreadable'));
+              return;
+            }
+            if (chosen == null) return;
+            final XFile file = chosen;
 
             setSheetState(() {
               isUploadingPhoto = true;
@@ -96,7 +106,7 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
               setSheetState(() {
                 pickedPhotos.removeLast();
                 isUploadingPhoto = false;
-                uploadError = tr('worker.support.photo_upload_failed_please');
+                uploadError = userMessage(e, fallbackKey: 'worker.support.photo_upload_failed_please');
               });
             }
           }
@@ -562,8 +572,8 @@ class _WorkerSupportScreenState extends State<WorkerSupportScreen> {
                             size: 20,
                           ),
                         ),
-                        title: Text(t['subject'] ?? 'Support Ticket', style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text(tr('worker.support.category_status', {'category': t['category'] ?? 'General', 'status': status})),
+                        title: Text(t['subject'] ?? tr('worker.support.support_ticket'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text(tr('worker.support.category_status', {'category': t['category'] ?? tr('worker.support.general'), 'status': ticketStatusLabel(status.toString())})),
                         trailing: const Icon(Icons.chevron_right_rounded),
                       ),
                     );
@@ -649,7 +659,7 @@ class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.ticket['subject'] ?? 'Ticket Discussion'),
+        title: Text(widget.ticket['subject'] ?? tr('worker.support.ticket_discussion')),
       ),
       body: Column(
         children: [
@@ -662,8 +672,8 @@ class _WorkerTicketDetailScreenState extends State<WorkerTicketDetailScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(tr('worker.support.category_value', {'category': widget.ticket['category'] ?? 'General'}), style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Chip(label: Text(status, style: const TextStyle(fontSize: 11))),
+                    Text(tr('worker.support.category_value', {'category': widget.ticket['category'] ?? tr('worker.support.general')}), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Chip(label: Text(ticketStatusLabel(status.toString()), style: const TextStyle(fontSize: 11))),
                   ],
                 ),
                 if (widget.ticket['description'] != null) ...[

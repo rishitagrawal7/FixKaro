@@ -215,7 +215,9 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
                               const SizedBox(height: 12),
-                              Row(
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 4,
                                 children: [
                                   ChoiceChip(
                                     label: Text(tr('select_address.myself')),
@@ -225,7 +227,6 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
                                       if (val) setState(() => _isForSelf = true);
                                     },
                                   ),
-                                  const SizedBox(width: 10),
                                   ChoiceChip(
                                     label: Text(tr('select_address.someone_else')),
                                     selected: !_isForSelf,

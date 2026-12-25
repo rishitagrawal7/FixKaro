@@ -2,6 +2,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminSubscriptionManagementView extends StatefulWidget {
   const AdminSubscriptionManagementView({super.key});
@@ -53,8 +54,9 @@ class _AdminSubscriptionManagementViewState extends State<AdminSubscriptionManag
   }
 
   Future<void> _revokeMembership(String id) async {
-    final success = await _repository.revokeMembership(id);
-    if (success) _loadData();
+    await runAdminAction(context, () => _repository.revokeMembership(id),
+        failure: 'Membership not revoked', success: 'Membership revoked');
+    if (mounted) _loadData();
   }
 
   Future<void> _openCreatePlanModal() async {

@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
+import '../../../core/widgets/load_failed_view.dart';
 import '../data/worker_repository.dart';
 import '../domain/worker_task_model.dart';
 import '../services/worker_language_voice_service.dart';
@@ -218,8 +219,8 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
     required String emptySubtitle,
   }) {
     if (tasks.isEmpty) {
-      return Center(
-        child: Padding(
+      final empty = Center(
+        child: SingleChildScrollView(child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -259,7 +260,17 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
               ),
             ],
           ),
-        ),
+        )),
+      );
+      // "No jobs" only when the server said so
+      return ValueListenableBuilder<({bool loading, bool failed, bool historyFailed})>(
+        valueListenable: WorkerRepository.instance.tasksLoadNotifier,
+        builder: (context, load, child) => load.loading
+            ? const Center(child: CircularProgressIndicator())
+            : load.failed || (category == TaskTabCategory.completed && load.historyFailed)
+                ? LoadFailedView(onRetry: WorkerRepository.instance.refreshTasksFromBackend)
+                : child!,
+        child: empty,
       );
     }
 
@@ -475,7 +486,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                   Expanded(
                     child: Text(
                       task.status == WorkerTaskStatus.pending
-                          ? '${task.city}${task.pincode.isNotEmpty ? ' - ${task.pincode}' : ''} (Full address after accept)'
+                          ? tr('worker.tasks.full_address_after_accept', {'place': '${task.city}${task.pincode.isNotEmpty ? ' - ${task.pincode}' : ''}'})
                           : '${task.address}, ${task.city}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

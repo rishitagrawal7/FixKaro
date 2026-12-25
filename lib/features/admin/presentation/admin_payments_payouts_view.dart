@@ -3,6 +3,8 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import '../../../core/l10n/strings_common.dart';
+import 'admin_action_dialog.dart';
 
 class AdminPaymentsPayoutsView extends StatefulWidget {
   const AdminPaymentsPayoutsView({
@@ -128,64 +130,58 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
 
     if (confirmed != true || !mounted) return;
 
-    final success = await _repository.initiateRefund(
-      paymentId,
-      amountPaise: amountPaise,
-      reason: reasonController.text.trim(),
+    await runAdminAction(
+      context,
+      () => _repository.initiateRefund(paymentId, amountPaise: amountPaise, reason: reasonController.text.trim()),
+      failure: 'Refund failed',
+      success: 'Refund processed successfully.',
     );
-
-    if (!mounted) return;
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Refund processed successfully.'), backgroundColor: FixKaroDesignSystem.successGreen),
-      );
-      _loadFinancials();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to process refund.')),
-      );
-    }
+    if (mounted) _loadFinancials();
   }
 
   Future<void> _handlePayoutDecision(String payoutId, String decision) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(decision == 'PAID' ? 'Approve & Release Payout' : 'Reject Payout'),
-        content: Text('Confirm mark payout transaction as $decision?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: decision == 'PAID' ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
-              foregroundColor: Colors.white,
+    // The admin panel is English only. PROCESSING is a retry of a failed payout, not a rejection.
+    final en = commonStrings['en']!;
+    final (title, question, action, color) = switch (decision) {
+      'PAID' => ('Approve & Release Payout', en['admin.payout.confirm_paid']!, 'Approve', FixKaroDesignSystem.successGreen),
+      'PROCESSING' => (en['admin.payout.retry_title']!, en['admin.payout.confirm_retry']!, en['admin.payout.retry']!, FixKaroDesignSystem.brandNavy),
+      _ => ('Reject Payout', en['admin.payout.confirm_reject']!, 'Reject', FixKaroDesignSystem.errorRose),
+    };
+    // The server refuses a rejection without a reason
+    String? reason;
+    if (decision == 'FAILED') {
+      reason = await askAdminReason(context, title: title, body: question, confirmLabel: action);
+      if (reason == null) return;
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(question),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: color,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(action),
             ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(decision == 'PAID' ? 'Approve' : 'Reject'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    final success = await _repository.updatePayoutStatus(payoutId, status: decision);
-    if (!mounted) return;
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Payout marked as $decision.'),
-          backgroundColor: decision == 'PAID' ? FixKaroDesignSystem.successGreen : FixKaroDesignSystem.errorRose,
+          ],
         ),
       );
-      _loadFinancials();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to update payout status.')),
-      );
+      if (confirmed != true) return;
     }
+    if (!mounted) return;
+
+    await runAdminAction(
+      context,
+      () => _repository.updatePayoutStatus(payoutId, status: decision, reason: reason),
+      failure: 'Payout not updated',
+      success: 'Payout marked as $decision.',
+    );
+    if (mounted) _loadFinancials();
   }
 
   @override

@@ -62,7 +62,9 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
         );
       } else {
         setState(() {
-          _errorMessage = otpFailureMessage(repo.lastLoginErrorCode, repo.lastLoginError?.statusCode, fallback: 'worker.login.could_not_send_otp');
+          _errorMessage = repo.lastLoginError?.outcomeUnknown == true
+              ? tr('err_result_unknown')
+              : otpFailureMessage(repo.lastLoginErrorCode, repo.lastLoginError?.statusCode, fallback: 'worker.login.could_not_send_otp');
           _isLoading = false;
         });
       }

@@ -10,7 +10,7 @@ void main() {
     final state = await service.detectCurrentLocation();
 
     expect(state.status, FixKaroLocationStatus.unavailable);
-    expect(state.message, contains('currently available on web browsers'));
+    expect(state.message, contains('We cannot read your location here'));
   });
 
   test('FixKaroLocationState uses detected cityName for displayName', () {

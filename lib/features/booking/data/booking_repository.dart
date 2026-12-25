@@ -456,7 +456,11 @@ class BookingRepository {
     return false;
   }
 
+  /// True when the last [cancelBookingWithBackend] got no answer, so the booking may be cancelled.
+  bool cancelOutcomeUnknown = false;
+
   Future<bool> cancelBookingWithBackend(String bookingId, {String reason = 'Customer request'}) async {
+    cancelOutcomeUnknown = false;
     final currentBookings = List<BookingModel>.from(bookingsNotifier.value);
     final index = currentBookings.indexWhere((b) => b.id == bookingId);
     if (index == -1) return false;
@@ -469,6 +473,7 @@ class BookingRepository {
       await cancelBookingOnBackend(bookingId, reason: reason);
     } catch (e) {
       debugPrint('BookingRepository: cancelBookingWithBackend backend call failed: $e');
+      cancelOutcomeUnknown = e is ApiException && e.outcomeUnknown;
       return false;
     }
 
@@ -817,6 +822,8 @@ class BookingRepository {
       return true;
     } catch (e) {
       debugPrint('BookingRepository: recordCashPaymentOnBackend failed: $e');
+      // No answer is not a "no": the recorder tells the customer to check
+      if (e is ApiException && e.outcomeUnknown) rethrow;
       return false;
     }
   }
@@ -928,9 +935,9 @@ class BookingRepository {
   // ------------------------------------------------------
 
   /// Reloads one booking with its live job details (codes, arrival, ETA), and returns the raw
-  /// tracking data. Null when the server could not be reached.
-  Future<Map<String, dynamic>?> refreshLiveBooking(String bookingId) async {
-    final tracking = await fetchBookingTracking(bookingId);
+  /// tracking data. Null when the server could not be reached. [onError] hears why either read failed.
+  Future<Map<String, dynamic>?> refreshLiveBooking(String bookingId, {void Function(Object error)? onError}) async {
+    final tracking = await fetchBookingTracking(bookingId, onError: onError);
     if (tracking == null) return null;
     try {
       var booking = BookingModel.fromJson(await fetchBookingByIdFromApi(bookingId));
@@ -958,16 +965,18 @@ class BookingRepository {
       bookingsNotifier.value = list;
     } catch (e) {
       debugPrint('BookingRepository: refreshLiveBooking failed: $e');
+      onError?.call(e);
     }
     return tracking;
   }
 
-  Future<Map<String, dynamic>?> fetchBookingTracking(String bookingId) async {
+  Future<Map<String, dynamic>?> fetchBookingTracking(String bookingId, {void Function(Object error)? onError}) async {
     try {
       final res = await ApiClient().get(ApiConfig.bookingTracking(bookingId));
       if (res is Map<String, dynamic>) return res;
     } catch (e) {
       debugPrint('BookingRepository: fetchBookingTracking failed: $e');
+      onError?.call(e);
     }
     return null;
   }
@@ -1263,12 +1272,14 @@ class BookingRepository {
   }
 
   // Job & Booking Chat Methods
-  Future<List<Map<String, dynamic>>> fetchJobChatMessages(String jobId) async {
+  /// With [throwOnError] a failed read throws, so the chat does not say "no messages yet".
+  Future<List<Map<String, dynamic>>> fetchJobChatMessages(String jobId, {bool throwOnError = false}) async {
     try {
       final res = await ApiClient().get(ApiConfig.workerJobMessages(jobId));
       if (res is List) return res.cast<Map<String, dynamic>>();
     } catch (e) {
       debugPrint('BookingRepository: fetchJobChatMessages failed: $e');
+      if (throwOnError) rethrow;
     }
     return [];
   }

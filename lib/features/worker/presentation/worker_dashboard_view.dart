@@ -114,7 +114,7 @@ class WorkerDashboardView extends StatelessWidget {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(b['title']?.toString() ?? 'Partner Notice', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                        Text(b['title']?.toString() ?? tr('worker.dashboard.partner_notice'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                         if ((b['subtitle']?.toString() ?? '').isNotEmpty)
                                           Text(b['subtitle'].toString(), style: const TextStyle(fontSize: 11, color: FixKaroTheme.mutedText)),
                                       ],
@@ -182,7 +182,19 @@ class WorkerDashboardView extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       if (todaysJobs.isEmpty)
-                        FixKaroSectionCard(
+                        ValueListenableBuilder<({bool loading, bool failed, bool historyFailed})>(
+                          valueListenable: repository.tasksLoadNotifier,
+                          builder: (context, load, child) => load.loading
+                              ? const FixKaroLoadingState()
+                              : load.failed
+                                  ? FixKaroErrorState(
+                                      key: const Key('dashboard_jobs_failed'),
+                                      title: tr('common.load_failed'),
+                                      message: tr('common.check_internet'),
+                                      onRetry: repository.refreshTasksFromBackend,
+                                    )
+                                  : child!,
+                          child: FixKaroSectionCard(
                           padding: const EdgeInsets.all(20),
                           child: Column(
                             children: [
@@ -249,7 +261,7 @@ class WorkerDashboardView extends StatelessWidget {
                               ),
                             ],
                           ),
-                        )
+                        ))
                       else ...[
 
                         if (pendingTasks.isNotEmpty) ...[
@@ -355,7 +367,7 @@ class WorkerDashboardView extends StatelessWidget {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        tr('worker.dashboard.rating_rating_totaljobscompleted_jobs', {'rating': profile.rating, 'totalJobsCompleted': profile.totalJobsCompleted}),
+                        tr('worker.dashboard.rating_rating_totaljobscompleted_jobs', {'rating': profile.rating > 0 ? profile.rating : '—', 'totalJobsCompleted': profile.totalJobsCompleted}),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
@@ -762,7 +774,8 @@ class WorkerDashboardView extends StatelessWidget {
             _buildStatCard(
               context,
               title: l10n?.todaysEarnings ?? "Today's Earnings",
-              value: '₹${profile.todayEarnings.toStringAsFixed(0)}',
+              // The server sends no figure for today: only what this phone has counted is shown, never a made-up ₹0
+              value: profile.earnedToday != null ? '₹${profile.earnedToday!.toStringAsFixed(0)}' : '—',
               subtitle: l10n?.todaysEarnings ?? "Today's job earnings",
               icon: Icons.currency_rupee_rounded,
               color: FixKaroDesignSystem.successGreen,
@@ -786,7 +799,7 @@ class WorkerDashboardView extends StatelessWidget {
             _buildStatCard(
               context,
               title: l10n?.cashInHand ?? 'Cash in Hand',
-              value: '₹${profile.cashInHand.toStringAsFixed(0)}',
+              value: profile.hasCashInHand ? '₹${profile.cashInHand.toStringAsFixed(0)}' : '—',
               subtitle: tr('worker.dashboard.limit_amount', {'amount': profile.cashLimit.toStringAsFixed(0)}),
               icon: Icons.payments_outlined,
               color: profile.cashInHand >= profile.cashLimit

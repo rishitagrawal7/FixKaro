@@ -147,7 +147,8 @@ if (-not $AllowWrites) {
   $results[$writeName] = 'FAIL'; $reasons.Add("${writeName}: -AllowWrites needs -Phone +91XXXXXXXXXX (a number kept for testing)")
 } else {
   $confirmed = $true
-  if ($kind -eq 'production') {
+  # The pilot itself runs on a staging-api host, so every host but this PC needs the confirmation
+  if ($kind -ne 'local') {
     Write-Host "`n'$apiHost' does not look like a local or staging host. -AllowWrites would create a test customer and booking there." -ForegroundColor Yellow
     $typed = $ConfirmHost
     if (-not $typed -and [Environment]::UserInteractive) {
@@ -161,7 +162,7 @@ if (-not $AllowWrites) {
   }
   if ($confirmed) {
     $pc = @('-BaseUrl', $ApiBaseUrl, '-Pincode', $Pincode, '-SmsUrl', $SmsUrl, '-Staging', '-Phone', $Phone, '-AllowWrites')
-    if ($kind -eq 'production') { $pc += '-ConfirmHost', $apiHost }
+    if ($kind -ne 'local') { $pc += '-ConfirmHost', $apiHost }
     [void](Invoke-Check $writeName (Join-Path $repo 'scripts\dev\pilot_check.ps1') $pc)
   }
 }

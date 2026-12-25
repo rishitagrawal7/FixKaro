@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/worker_repository.dart';
@@ -22,6 +23,8 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
   EarningsPeriod _selectedPeriod = EarningsPeriod.today;
   final WorkerRepository _repository = WorkerRepository.instance;
   bool _isLoading = false;
+  bool _loadFailed = false;
+  bool _loaded = false; // balances and payouts have been read at least once
 
   Map<String, dynamic>? _paymentAccount;
   List<Map<String, dynamic>> _payoutHistory = [];
@@ -35,17 +38,20 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      final account = await _repository.fetchPaymentAccount();
-      final payouts = await _repository.fetchPayouts();
+      final account = await _repository.fetchPaymentAccount(throwOnError: true);
+      final payouts = await _repository.fetchPayouts(throwOnError: _repository.isLoggedInNotifier.value);
 
       if (mounted) {
         setState(() {
           _paymentAccount = account;
           _payoutHistory = payouts;
+          _loadFailed = false;
+          _loaded = true;
         });
       }
     } catch (_) {
-      // Gracefully fall back to local profile state
+      // The profile's job earnings stay on screen; balances and payouts are not guessed
+      if (mounted) setState(() => _loadFailed = true);
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -58,30 +64,30 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
     return ValueListenableBuilder<WorkerProfile>(
       valueListenable: _repository.profileNotifier,
       builder: (context, profile, _) {
-        final double earned;
+        final double? earned; // null: no figure for this period, shown as "—"
         final double pending;
         final double paid;
 
         // Authoritative figures from backend account if loaded, else fallback to profile
         if (_paymentAccount != null) {
-          final availPaise = _paymentAccount!['availableBalancePaise'] as num? ?? 0;
-          final earnedPaise = _paymentAccount!['totalEarnedPaise'] as num? ?? 0;
           final pendingPaise = _paymentAccount!['pendingPayoutPaise'] as num? ?? 0;
           final withdrawnPaise = _paymentAccount!['totalWithdrawnPaise'] as num? ?? 0;
 
           switch (_selectedPeriod) {
             case EarningsPeriod.today:
-              earned = profile.todayEarnings > 0 ? profile.todayEarnings : (availPaise / 100.0);
+              // The account has no figure for today, and the balance waiting to be paid out is not one
+              earned = profile.earnedToday;
               pending = pendingPaise / 100.0;
               paid = withdrawnPaise / 100.0;
               break;
             case EarningsPeriod.week:
-              earned = profile.weekEarnings > 0 ? profile.weekEarnings : (earnedPaise / 100.0);
+              // The account's total is for all time, so it is never a week's or a month's figure
+              earned = profile.earnedThisWeek;
               pending = pendingPaise / 100.0;
               paid = withdrawnPaise / 100.0;
               break;
             case EarningsPeriod.month:
-              earned = (earnedPaise > 0 ? earnedPaise / 100.0 : profile.weekEarnings * 4);
+              earned = profile.earnedThisMonth;
               pending = pendingPaise / 100.0;
               paid = withdrawnPaise / 100.0;
               break;
@@ -89,17 +95,17 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
         } else {
           switch (_selectedPeriod) {
             case EarningsPeriod.today:
-              earned = profile.todayEarnings;
+              earned = profile.earnedToday;
               pending = 0;
               paid = 0;
               break;
             case EarningsPeriod.week:
-              earned = profile.weekEarnings;
+              earned = profile.earnedThisWeek;
               pending = 0;
               paid = 0;
               break;
             case EarningsPeriod.month:
-              earned = profile.weekEarnings * 4;
+              earned = profile.earnedThisMonth;
               pending = 0;
               paid = 0;
               break;
@@ -126,16 +132,34 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                       ),
                       const SizedBox(height: 8),
                     ],
+                    if (_loadFailed) ...[
+                      FixKaroSectionCard(
+                        key: const Key('earnings_load_failed'),
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.cloud_off_rounded, color: FixKaroDesignSystem.errorRose),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text([tr('worker.earnings.payout_data_failed'), tr('common.check_internet')].join(' ')),
+                            ),
+                            TextButton(onPressed: _loadData, child: Text(tr('retry'))),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     // Period Selector
                     _buildPeriodSelector(),
                     const SizedBox(height: 16),
 
-                    // Primary Hero Card
-                    _buildHeroEarningsCard(earned: earned),
+                    // Primary Hero Card: no figure, not even ₹0, before a read has succeeded
+                    if (_loaded) _buildHeroEarningsCard(earned: earned),
                     const SizedBox(height: 16),
 
                     // 3-Way Financial Status Grid
-                    _buildStatusGrid(earned: earned, pending: pending, paid: paid),
+                    if (_loaded)
+                      _buildStatusGrid(earned: earned, pending: pending, paid: paid),
                     const SizedBox(height: 16),
 
                     // Quick Financial Actions
@@ -143,7 +167,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
                     const SizedBox(height: 20),
 
                     // Recent Settlements / Payout History
-                    _buildRecentPayoutsSection(context),
+                    if (_loaded) _buildRecentPayoutsSection(context),
                   ],
                 ),
               ),
@@ -198,7 +222,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
     );
   }
 
-  Widget _buildHeroEarningsCard({required double earned}) {
+  Widget _buildHeroEarningsCard({required double? earned}) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -259,7 +283,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
           ),
           const SizedBox(height: 12),
           Text(
-            tr('worker.earnings.earned', {'earned': rupeeText(earned)}),
+            earned == null ? '—' : tr('worker.earnings.earned', {'earned': rupeeText(earned)}),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 34,
@@ -310,7 +334,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
     }
   }
 
-  Widget _buildStatusGrid({required double earned, required double pending, required double paid}) {
+  Widget _buildStatusGrid({required double? earned, required double pending, required double paid}) {
     return Row(
       children: [
         Expanded(
@@ -345,7 +369,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
 
   Widget _buildStatusCard({
     required String title,
-    required double amount,
+    required double? amount,
     required Color color,
     required IconData icon,
   }) {
@@ -378,7 +402,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              tr('worker.earnings.amount', {'amount': rupeeText(amount)}),
+              amount == null ? '—' : tr('worker.earnings.amount', {'amount': rupeeText(amount)}),
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color),
             ),
           ),

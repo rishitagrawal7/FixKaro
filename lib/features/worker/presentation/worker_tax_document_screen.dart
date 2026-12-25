@@ -114,8 +114,8 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
-    final pan = _taxData?['panNumber'] ?? 'NOT LINKED';
-    final workerName = _taxData?['workerName'] ?? 'Partner';
+    final pan = _taxData?['panNumber'] ?? tr('worker.tax.not_linked');
+    final workerName = _taxData?['workerName'] ?? tr('worker.tax.partner');
     final complianceNote = _taxData?['complianceNote'] ??
         tr('worker.tax_document.tds_deducted_under_section');
 
@@ -331,7 +331,7 @@ class _WorkerTaxDocumentScreenState extends State<WorkerTaxDocumentScreen> {
         child: ListTile(
           leading: const Icon(Icons.calendar_today_outlined),
           title: Text(
-            m['month']?.toString() ?? 'Month',
+            m['month']?.toString() ?? tr('worker.tax.month'),
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           subtitle: Text(tr('worker.tax_document.month_jobs_tds', {'jobs': m['jobs'], 'tds': m['tds']})),

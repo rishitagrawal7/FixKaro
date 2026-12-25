@@ -32,6 +32,16 @@ String refundStatusLabel(String? status) {
   }
 }
 
+/// A worker-side status code (PENDING, PAID, APPROVED, ...) in the reader's language; unknown codes stay as sent.
+String workerStatusLabel(String? status) {
+  const known = {
+    'pending', 'processing', 'processed', 'requested', 'paid', 'failed', 'cancelled', 'approved', 'rejected',
+    'purchased', 'settled', 'verified', 'active', 'credited', 'submitted', 'not_uploaded', 'bank',
+  };
+  final code = status?.toLowerCase() ?? '';
+  return known.contains(code) ? tr('code_status_$code') : status ?? '';
+}
+
 /// A booking time slot in the reader's language. The slot itself (like "Custom Slot (5 Oct, 2:30 PM)")
 /// is stored and sent to the server as written, so only what is shown is translated.
 String timeSlotLabel(String slot) {

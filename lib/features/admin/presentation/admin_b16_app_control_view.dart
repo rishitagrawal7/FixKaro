@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 // ======================================================================
 // AdminAppControlPanelView – master hub with tabs A1-A6
@@ -1371,12 +1372,13 @@ class _AdminDamageClaimsViewState extends State<AdminDamageClaimsView> {
             return;
           }
           Navigator.pop(ctx);
-          try {
-            await widget.repository.approveDamageClaim(claim['id'], int.tryParse(liabilityCtrl.text) ?? 0, reasonCtrl.text.trim());
-            _load();
-          } catch (e) {
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-          }
+          await runAdminAction(
+            context,
+            () => widget.repository.approveDamageClaim(claim['id'], int.tryParse(liabilityCtrl.text) ?? 0, reasonCtrl.text.trim()),
+            failure: 'Claim not approved',
+            success: 'Claim approved',
+          );
+          if (mounted) _load();
         }, child: const Text('Approve')),
       ],
     ));

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/save_text_file.dart';
 import '../data/admin_workers_360_repository.dart';
 import 'widgets/admin_pager.dart';
+import 'admin_action_dialog.dart';
 
 class AdminWorkers360View extends StatefulWidget {
   const AdminWorkers360View({super.key, this.initialCashOverLimit = false, this.repository});
@@ -289,14 +290,18 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
               onPressed: () async {
                 final rupees = double.tryParse(amountController.text.trim()) ?? 0;
                 final reason = reasonController.text.trim();
-                if (rupees <= 0 || reason.isEmpty) return;
+                if (rupees <= 0 || reason.length < 3) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter an amount and a reason of at least 3 characters')));
+                  return;
+                }
                 Navigator.pop(ctx);
-                await _repository.addPenaltyBonus(workerId, {
-                  'type': type,
-                  'amountPaise': (rupees * 100).toInt(),
-                  'reason': reason,
-                });
-                _loadWorkers();
+                await runAdminAction(
+                  context,
+                  () => _repository.addPenaltyBonus(workerId, {'type': type, 'amountPaise': (rupees * 100).round(), 'reason': reason}),
+                  failure: 'Ledger entry not saved',
+                  success: 'Ledger entry saved',
+                );
+                if (mounted) _loadWorkers();
               },
               child: const Text('Submit Ledger Entry'),
             ),
@@ -344,10 +349,14 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
               onPressed: () async {
                 final reason = reasonController.text.trim();
-                if (reason.isEmpty) return;
+                if (reason.length < 3) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reason: at least 3 characters')));
+                  return;
+                }
                 Navigator.pop(ctx);
-                await _repository.updateStatus(workerId, status, reason);
-                _loadWorkers();
+                await runAdminAction(context, () => _repository.updateStatus(workerId, status, reason),
+                    failure: 'Status not updated', success: 'Status updated');
+                if (mounted) _loadWorkers();
               },
               child: const Text('Confirm Status'),
             ),
