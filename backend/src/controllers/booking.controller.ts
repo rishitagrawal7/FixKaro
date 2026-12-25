@@ -27,6 +27,7 @@ import { notifyEligibleWorkers, reassignBookingToNextCandidate } from '../servic
 import { findArrival, reserveRefunds, sendRefunds } from '../services/booking-cancellation.service.js';
 import { evaluateCoupon, redeemCoupon, reverseCouponForBooking } from './coupon.controller.js';
 import { notifyAssignedWorker } from '../services/worker-notify.service.js';
+import { wasReopened, adminCancelDenial } from '../services/booking-admin-guard.service.js';
 import { completeReferralOnFirstBooking } from './referral.controller.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
@@ -1754,6 +1755,13 @@ const cancelBookingSchema = z.object({
   reason: z.string().optional()
 });
 
+/** Tickets the customer opened on this booking, or null when that cannot be read. */
+async function customerTicketIds(prisma: any, bookingId: string): Promise<string[] | null> {
+  if (!prisma.auditLog?.findMany) return null;
+  const rows = await prisma.auditLog.findMany({ where: { entityId: bookingId, action: 'CUSTOMER_OPENED_DISPUTE' } });
+  return rows.map((row: any) => row.newState?.ticketId).filter(Boolean);
+}
+
 export async function cancelCustomerBookingHandler(request: FastifyRequest, reply: FastifyReply) {
   const { id: bookingId } = request.params as { id: string };
   const parseResult = cancelBookingSchema.safeParse(request.body || {});
@@ -1812,6 +1820,18 @@ export async function cancelCustomerBookingHandler(request: FastifyRequest, repl
     const worker = await db.workerProfile?.findUnique?.({ where: { id: current.workerId }, select: { userId: true } });
     return Boolean(worker && await findArrival(db, current.id, worker.userId));
   };
+  if (await wasReopened(prisma, booking.id)) {
+    return reply.status(400).send({
+      success: false,
+      error: { code: 'CANCELLATION_NOT_ALLOWED', message: 'This job was already completed. Please contact FixKaro Support.', requestId: request.id }
+    });
+  }
+  if (['ADMIN', 'SUPER_ADMIN'].includes(request.user!.role)) {
+    const denial = await adminCancelDenial(prisma, booking, request.user!, { refund: true });
+    if (denial) {
+      return reply.status(denial.status).send({ success: false, error: { code: denial.code, message: denial.message, requestId: request.id } });
+    }
+  }
   if (await customerAfterArrival(prisma, booking)) {
     return reply.status(400).send({
       success: false,
@@ -2421,8 +2441,10 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
 
   // Prevent duplicate open disputes for the same booking
   if ((prisma as any).workerSupportTicket) {
+    const own = await customerTicketIds(prisma, booking.id);
     const existingOpenDispute = await prisma.workerSupportTicket.findFirst({
       where: {
+        ...(own ? { id: { in: own } } : {}),
         bookingId: { in: [booking.id, booking.bookingReference] },
         status: { in: ['OPEN', 'IN_PROGRESS'] }
       }
@@ -2572,11 +2594,13 @@ export async function getCustomerDisputesHandler(request: FastifyRequest, reply:
 
   let tickets: any[] = [];
   if ((prisma as any).workerSupportTicket) {
+    const own = ['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(request.user!.role) ? null : await customerTicketIds(prisma, booking.id);
     tickets = await prisma.workerSupportTicket.findMany({
-      where: { bookingId: { in: [booking.id, booking.bookingReference] } },
+      where: { bookingId: { in: [booking.id, booking.bookingReference] }, ...(own ? { id: { in: own } } : {}) },
       include: { messages: true },
       orderBy: { createdAt: 'desc' }
     });
+    if (own) tickets = tickets.map(({ workerId: _worker, ...ticket }: any) => ticket);
   }
 
   return reply.status(200).send({
@@ -2637,7 +2661,8 @@ export async function addCustomerDisputeMessageHandler(request: FastifyRequest, 
   if ((prisma as any).workerSupportTicket && typeof (prisma as any).workerSupportTicket.findUnique === 'function') {
     try {
       const ticket = await prisma.workerSupportTicket.findUnique({ where: { id: ticketId } });
-      if (!ticket || (ticket.bookingId !== booking.id && ticket.bookingId !== bookingId)) {
+      const own = ['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(request.user!.role) ? null : await customerTicketIds(prisma, booking.id);
+      if (!ticket || (own && !own.includes(ticket.id)) || (ticket.bookingId !== booking.id && ticket.bookingId !== bookingId)) {
         return reply.status(404).send({
           success: false,
           error: { code: 'NOT_FOUND', message: 'Dispute ticket not found for this booking.', requestId: request.id }

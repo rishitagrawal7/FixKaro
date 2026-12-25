@@ -1,3 +1,4 @@
+import { adjustedTodayPaise, paidTodayPaise, lockWorker } from '../services/daily-money-limit.service.js';
 import { getPlatformControls, isSuperAdmin } from '../services/platform-control.service.js';
 import { notifyEligibleWorkers } from '../services/worker-dispatch.service.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
@@ -612,64 +613,25 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message } });
     }
     const { items, reason } = parsed.data;
+    if (process.env.PAYOUT_BATCHES_ENABLED !== 'true') {
+      return reply.status(409).send({ success: false, error: { code: 'PAYOUT_BATCHES_DISABLED', message: 'Payout batches are off during the pilot. Pay each request and record its UTR.' } });
+    }
+    if (items) {
+      return reply.status(400).send({ success: false, error: { code: 'MANUAL_BATCH_REMOVED', message: 'A batch is made from the workers\' payout requests, not from typed amounts.' } });
+    }
     const batchNumber = `${PAYOUT_BATCH_PREFIX}${Date.now()}`;
 
-    if (!items) {
-      try {
-        const { batch, skipped } = await prisma.$transaction((tx) => batchWaitingPayouts(tx, req, batchNumber, reason));
-        return reply.status(201).send({
-          success: true,
-          data: { ...batch, totalAmountPaise: Number(batch.totalAmountPaise), items: batch.items.map((i: any) => ({ ...publicBatchItem(i), amountPaise: Number(i.amountPaise) })), skipped },
-          message: 'Payout batch created and submitted for approval',
-        });
-      } catch (err: any) {
-        if (err instanceof MoneyHubOperationError) {
-          return reply.status(err.statusCode).send({ success: false, error: { code: err.code, message: err.message } });
-        }
-        return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
-      }
-    }
-
-    // Payout never negative
-    if (items.some(i => i.amountPaise <= 0)) {
-      return reply.status(400).send({ success: false, error: { code: 'NEGATIVE_PAYOUT', message: 'Payout amount cannot be zero or negative' } });
-    }
-
-    const totalAmountPaise = items.reduce((acc, it) => acc + it.amountPaise, 0);
-
     try {
-      const created = await prisma.$transaction(async (tx) => {
-        const batch = await tx.payoutBatch.create({
-          data: {
-            batchNumber,
-            totalAmountPaise: BigInt(totalAmountPaise),
-            workerCount: items.length,
-            status: 'PENDING_APPROVAL',
-            requesterId: getActorId(req),
-            requesterName: getActorName(req),
-            items: {
-              create: items.map(it => ({
-                workerId: it.workerId,
-                workerName: it.workerName,
-                amountPaise: BigInt(it.amountPaise),
-                ...batchAccountFields(it.bankAccount),
-                ifscCode: it.ifscCode || null,
-                status: 'PENDING',
-              })),
-            },
-          },
-          include: { items: true },
-        });
-        await writeAuditLog(tx, req, 'PAYOUT_BATCH_CREATED', 'PayoutBatch', batch.id, { batchNumber, totalAmountPaise, workerCount: items.length, reason });
-        return batch;
+      const { batch, skipped } = await prisma.$transaction((tx) => batchWaitingPayouts(tx, req, batchNumber, reason));
+      return reply.status(201).send({
+        success: true,
+        data: { ...batch, totalAmountPaise: Number(batch.totalAmountPaise), items: batch.items.map((i: any) => ({ ...publicBatchItem(i), amountPaise: Number(i.amountPaise) })), skipped },
+        message: 'Payout batch created and submitted for approval',
       });
-      const batch = {
-        ...created,
-        totalAmountPaise: Number(created.totalAmountPaise),
-        items: created.items.map((i: any) => ({ ...publicBatchItem(i), amountPaise: Number(i.amountPaise) })),
-      };
-      return reply.status(201).send({ success: true, data: batch, message: 'Payout batch created and submitted for approval' });
     } catch (err: any) {
+      if (err instanceof MoneyHubOperationError) {
+        return reply.status(err.statusCode).send({ success: false, error: { code: err.code, message: err.message } });
+      }
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
@@ -712,6 +674,14 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         const totalPaise = items.reduce((sum: number, i: any) => sum + Number(i.amountPaise), 0);
         if (!founder && totalPaise > Number(payoutBatchApprovalLimitPaise)) {
           throw { status: 403, message: 'This batch is over the founder approval limit. Only the founder can approve it.' };
+        }
+        if (!founder) {
+          for (const item of items as any[]) {
+            const paid = await paidTodayPaise(tx, await lockWorker(tx, item.workerId));
+            if (paid + BigInt(item.amountPaise) > BigInt(payoutBatchApprovalLimitPaise)) {
+              throw { status: 403, message: 'With what was paid today, a worker in this batch is over the founder limit. Only the founder can approve it.' };
+            }
+          }
         }
         // A worker put on hold or suspended since the batch was made must not be paid by it
         const blocked = await tx.workerProfile.findMany({
@@ -1348,7 +1318,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     }
     const target = await prisma.payment.findUnique({ where: { id }, select: { bookingId: true, gateway: true, gatewayOrderId: true, status: true } }).catch(() => null);
     if (target && (await bookingUsedUpi(prisma, target.bookingId))) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
-    if (target?.gateway === 'RAZORPAY' && target.gatewayOrderId && target.status !== 'CAPTURED') {
+    if (target?.gateway === 'RAZORPAY' && target.gatewayOrderId && ['CREATED', 'AUTHORIZED'].includes(target.status)) {
       return reply.status(400).send({ success: false, error: { code: 'USE_VERIFY_GATEWAY', message: 'This is an online payment. Use Verify with Gateway; it is marked paid only if the gateway has the money.' } });
     }
     try {
@@ -1362,7 +1332,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
           const payment = await tx.payment.findUnique({ where: { id } });
           return { payment, replay: true as const };
         }
-        const p = await tx.payment.update({ where: { id }, data: { status: 'CAPTURED' } });
+        const p = await tx.payment.update({ where: { id, status: { in: ['CREATED', 'AUTHORIZED'] } }, data: { status: 'CAPTURED' } });
         await linkIdempotencyKey(tx, idempotencyKey, id);
         await tx.financialLedgerEntry.createMany({
           data: [
@@ -1385,6 +1355,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         ...(result.replay ? { note: 'Idempotent replay' } : {}),
       });
     } catch (err: any) {
+      if (err?.code === 'P2025' && target) return reply.status(409).send({ success: false, error: { code: 'INVALID_PAYMENT_STATE', message: 'Only a payment that is still waiting can be changed here.' } });
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
       rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
@@ -1401,7 +1372,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     const target = await prisma.payment.findUnique({ where: { id }, select: { bookingId: true, gateway: true, gatewayPaymentId: true, status: true } }).catch(() => null);
     if (target && (await bookingUsedUpi(prisma, target.bookingId))) return reply.status(400).send({ success: false, error: { code: 'USE_UPI_CONFIRM', message: 'UPI (YouPI) payments are confirmed only with the UTR and amount, under UPI pilot.' } });
     if (target?.status === 'REFUNDED' || (target?.gateway === 'RAZORPAY' && target.gatewayPaymentId && target.status === 'CAPTURED')) {
-      return reply.status(400).send({ success: false, error: { code: 'GATEWAY_PAYMENT_CAPTURED', message: 'This money was received. Refund it instead of marking it failed.' } });
+      return reply.status(409).send({ success: false, error: { code: 'GATEWAY_PAYMENT_CAPTURED', message: 'This money was received. Refund it instead of marking it failed.' } });
     }
     try {
       const result = await prisma.$transaction(async (tx) => {
@@ -1414,8 +1385,8 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
           const payment = await tx.payment.findUnique({ where: { id } });
           return { payment, replay: true as const };
         }
-        // Only from the status checked above: a capture landing meanwhile is not overwritten
-        const payment = await tx.payment.update({ where: { id, ...(target ? { status: target.status } : {}) }, data: { status: 'FAILED' } });
+        // Only a waiting payment: a capture landing meanwhile is not overwritten
+        const payment = await tx.payment.update({ where: { id, status: { in: ['CREATED', 'AUTHORIZED'] } }, data: { status: 'FAILED' } });
         await linkIdempotencyKey(tx, idempotencyKey, id);
         await writeAuditLog(tx, req, 'PAYMENT_MARKED_FAILED', 'Payment', id, { reason, idempotencyKey });
         return { payment, replay: false as const };
@@ -1432,6 +1403,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
         ...(result.replay ? { note: 'Idempotent replay' } : {}),
       });
     } catch (err: any) {
+      if (err?.code === 'P2025' && target) return reply.status(409).send({ success: false, error: { code: 'INVALID_PAYMENT_STATE', message: 'Only a payment that is still waiting can be changed here.' } });
       if (err?.code === 'P2025') return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Payment not found' } });
       rethrowIfPrismaError(err);
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
@@ -1540,9 +1512,7 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     const { workerId, workerName, type, amountPaise, reasonCode, reason, idempotencyKey } = parsed.data;
     const userId = (req as any).user?.userId;
     const { payoutAdjustmentLimitPaise } = await getPlatformControls(prisma);
-    if (BigInt(amountPaise) > BigInt(payoutAdjustmentLimitPaise) && !(await isSuperAdmin(userId, prisma))) {
-      return reply.status(403).send({ success: false, error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'This amount is over the founder approval limit. Only the founder can add it.' } });
-    }
+    const founder = await isSuperAdmin(userId, prisma);
 
     try {
       const actor = getActorName(req);
@@ -1561,6 +1531,11 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
           const existing = await tx.workerAdjustment.findUnique({ where: { id: keyRecord.entityId } });
           if (!existing || existing.workerId !== workerId) return { conflict: true as const };
           return { adjustment: existing, replay: true as const };
+        }
+
+        // The limit is on what this worker has had today, not on one request
+        if (!founder && await adjustedTodayPaise(tx, await lockWorker(tx, workerId), type) + BigInt(amountPaise) > BigInt(payoutAdjustmentLimitPaise)) {
+          return { overLimit: true as const };
         }
 
         const created = await tx.workerAdjustment.create({
@@ -1591,6 +1566,9 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
       });
       if ('conflict' in result) {
         return reply.status(409).send({ success: false, error: { code: 'IDEMPOTENCY_CONFLICT', message: 'Idempotency key is already associated with another worker adjustment' } });
+      }
+      if ('overLimit' in result) {
+        return reply.status(403).send({ success: false, error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'With what this worker has had today, this is over the founder limit. Only the founder can add it.' } });
       }
       return reply.send({
         success: true,

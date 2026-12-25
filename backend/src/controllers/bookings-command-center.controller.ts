@@ -1,6 +1,8 @@
 import { notifyBookingStatus } from '../services/booking-state.service.js';
 import { claimedJobIds, sendFcmNotificationToWorker } from './worker.controller.js';
 import { notifyAssignedWorker } from '../services/worker-notify.service.js';
+import { assignOpenJob } from '../services/job-assignment.service.js';
+import { adminCancelDenial, forceStatusDenial, REOPENED_ACTION } from '../services/booking-admin-guard.service.js';
 import { bookingUsedUpi } from '../services/youpi.service.js';
 import { createWithUniqueReference } from '../services/booking-reference.service.js';
 import { refundView } from './pilot-ops.controller.js';
@@ -803,6 +805,8 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           error: { code: 'TERMINAL_STATE', message: `Cannot cancel a ${booking.status} booking` },
         });
       }
+      const denied = await adminCancelDenial(prisma, booking, (req as any).user, { refund: refundChoice !== 'NONE', feePaise });
+      if (denied) return reply.status(denied.status).send({ success: false, error: { code: denied.code, message: denied.message } });
       // A carried late fee stays settled when the money that paid it is kept
       const keptFees = refundChoice === 'NONE'
         && (await prisma.payment?.count({ where: { bookingId: id, status: { in: PAID_ONLINE_STATUSES } } })) > 0
@@ -938,8 +942,16 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
       return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Booking not found' } });
     }
 
+      const role = (req as any).user?.role;
+      const denied = forceStatusDenial(booking.status, dbStatus, role);
+      if (denied) return reply.status(denied.status).send({ success: false, error: { code: denied.code, message: denied.message } });
+      // Recorded first: a reopened job must never be refunded by a later cancel without anyone deciding to
+      if (['COMPLETED', 'DISPUTED'].includes(booking.status)) {
+        await (prisma as any).auditLog.create({ data: { actorId: (req as any).user?.userId, action: REOPENED_ACTION, entityType: 'Booking', entityId: id, oldState: { status: booking.status }, newState: { status: dbStatus, reason } } });
+      }
+      // Only from the status just checked
       const updated = await prisma.booking.update({
-        where: { id },
+        where: { id, status: booking.status },
         data: { status: dbStatus as any },
       });
 
@@ -1229,21 +1241,31 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
 
     for (const bId of bookingIds) {
       try {
+        const current = action === 'ASSIGN' ? null : await prisma.booking.findUnique?.({ where: { id: bId }, select: { id: true, status: true } });
         if (action === 'CANCEL') {
+          if (current && await adminCancelDenial(prisma, current, (req as any).user, { refund: true })) continue;
           await cancelBookingWithRefund(prisma, { bookingId: bId, actorUserId: (req as any).user?.userId, reason });
           affectedCount++;
         } else if (action === 'ASSIGN' && workerId) {
-          await prisma.booking.update({
-            where: { id: bId },
-            data: { status: 'ASSIGNED', workerId, ...CLEARED_JOB_CODES },
-          });
+          const moved = await assignOpenJob(prisma, bId, workerId, (req as any).user?.userId, reason);
+          if (!moved) continue;
+          claimedJobIds.delete(bId);
+          if (moved.previousWorkerId !== workerId) {
+            await notifyAssignedWorker(prisma, moved.previousWorkerId, 'removed', bId);
+            await notifyAssignedWorker(prisma, workerId, 'assigned', bId);
+          }
           affectedCount++;
         } else if (action === 'FORCE_STATUS' && targetStatus && targetStatus !== 'CANCELLED') {
-          await prisma.booking.update({
-            where: { id: bId },
-            data: { status: targetStatus as any },
+          const next = targetStatus === 'IN_PROGRESS' ? 'WORK_IN_PROGRESS' : targetStatus;
+          if (!current || forceStatusDenial(current.status, next, (req as any).user?.role)) continue;
+          if (current && ['COMPLETED', 'DISPUTED'].includes(current.status)) {
+            await (prisma as any).auditLog.create({ data: { actorId: (req as any).user?.userId, action: REOPENED_ACTION, entityType: 'Booking', entityId: bId, oldState: { status: current.status }, newState: { status: next, reason } } });
+          }
+          const moved = await prisma.booking.updateMany({
+            where: { id: bId, status: current.status },
+            data: { status: next as any },
           });
-          affectedCount++;
+          affectedCount += moved.count;
         }
       } catch (dbError) { rethrowIfDatabaseError(dbError);
         // Only report bookings that really changed
