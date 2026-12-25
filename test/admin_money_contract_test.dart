@@ -295,6 +295,18 @@ void main() {
       expect(find.text('Batch not marked paid: That UTR is already used.'), findsOneWidget);
     });
 
+    testWidgets('disabled payout batches say why and switch the button off', (tester) async {
+      const why = 'Payout batches are off during the pilot. Pay each request and record its UTR.';
+      await open(tester, 3, {'POST /money-hub/payout-batches/create': refuse(409, 'PAYOUT_BATCHES_DISABLED', why)}, (_) async {
+        // Tapped directly: ensureVisible would scroll the tab view on to the next tab
+        await tester.tap(find.text('Create Batch'));
+        await tester.pumpAndSettle();
+        await press(tester, inDialog('Generate Batch'));
+      });
+      expect(find.text(why), findsOneWidget);
+      expect(tester.widget<ButtonStyleButton>(find.ancestor(of: find.text('Create Batch'), matching: find.bySubtype<ButtonStyleButton>())).onPressed, isNull);
+    });
+
     testWidgets('create batch blocks a short reason', (tester) async {
       final fake = await open(tester, 3, {}, (_) async {
         await press(tester, find.text('Create Batch'));
@@ -381,6 +393,31 @@ void main() {
     expect((fake.writes.single.$3 as Map)['action'], 'APPROVE');
     expect(find.text('Withdrawal not updated: Withdrawal already PAID'), findsOneWidget);
   });
+
+  for (final (status, button) in [('PROCESSING', 'Approve'), ('APPROVED', 'Mark Paid')]) {
+    testWidgets('$button on a payout needs the bank UTR, sends it and shows a refusal', (tester) async {
+      final fake = FakeApi({
+        'GET /admin/payouts': ok([
+          {'id': 'p1', 'status': status, 'amountPaise': 50000, 'workerId': 'w1'},
+        ]),
+        'PATCH /admin/payouts/p1/status': refuse(409, 'UTR_ALREADY_USED', 'That UTR is already used.'),
+      });
+      await fake.run(() async {
+        await screen(tester, const AdminPaymentsPayoutsView());
+        await press(tester, find.byType(Tab).at(1));
+        await press(tester, find.text(button));
+        await press(tester, confirmReason);
+        await tester.enterText(reasonField, '  12345 ');
+        await press(tester, confirmReason);
+        expect(find.text('Bank UTR: at least 6 characters'), findsOneWidget);
+        expect(fake.writes, isEmpty);
+        await tester.enterText(reasonField, ' HDFC123456 ');
+        await press(tester, confirmReason);
+      });
+      expect(fake.writes.single.$3, {'status': 'PAID', 'utrNumber': 'HDFC123456'});
+      expect(find.text('Payout not updated: That UTR is already used.'), findsOneWidget);
+    });
+  }
 
   testWidgets('bonus reward approval that fails says why', (tester) async {
     final fake = FakeApi({
