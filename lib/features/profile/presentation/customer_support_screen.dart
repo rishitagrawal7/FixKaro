@@ -430,11 +430,18 @@ class _CustomerTicketsTabState extends State<CustomerTicketsTab> {
         (widget.loadTickets == null
             ? () => ApiClient().get('${ApiConfig.baseUrl}/api/v1/customer/warranty-claims')
             : () async => const []))();
+    // Claims failing must not hide the tickets; with no tickets it is an error, never "none"
+    Object? claimsError;
     final results = await Future.wait<dynamic>([
       (widget.loadTickets ?? () => ApiClient().get(ApiConfig.customerSupportTickets))(),
-      claims,
+      claims.then<dynamic>((value) => value, onError: (Object e) {
+        claimsError = e;
+        return const [];
+      }),
     ]);
-    return {'tickets': _ticketsOf(results[0]), 'claims': results[1]};
+    final tickets = _ticketsOf(results[0]);
+    if (claimsError != null && tickets.isEmpty) throw claimsError!;
+    return {'tickets': tickets, 'claims': results[1]};
   }
 
   static List<dynamic> _ticketsOf(dynamic data) {

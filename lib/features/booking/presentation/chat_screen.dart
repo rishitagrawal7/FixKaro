@@ -343,11 +343,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                       ? CrossAxisAlignment.end
                                       : CrossAxisAlignment.start,
                                   children: [
-                                    if (photo.startsWith('http'))
+                                    if (photo.startsWith('http') || photo.startsWith('data:image/'))
                                       Padding(
                                         padding: const EdgeInsets.only(bottom: 6),
-                                        child: Image.network(
-                                          photo,
+                                        child: Image(
+                                          image: photo.startsWith('http')
+                                              ? NetworkImage(photo)
+                                              : MemoryImage(UriData.parse(photo).contentAsBytes()) as ImageProvider,
                                           key: const Key('chat_photo'),
                                           width: 200,
                                           fit: BoxFit.cover,

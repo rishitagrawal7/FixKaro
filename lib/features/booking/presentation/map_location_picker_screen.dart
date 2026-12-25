@@ -109,6 +109,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
       } else if (state.status == FixKaroLocationStatus.unavailable || state.status == FixKaroLocationStatus.error) {
         _permissionError = state.message ?? tr('map_location_picker.detection_unavailable');
       } else if (state.latitude != null && state.longitude != null) {
+        _pinChosen = true; // GPS found the spot, even if the camera does not move
         _latitude = state.latitude!;
         _longitude = state.longitude!;
         _detectedCity = state.cityName;

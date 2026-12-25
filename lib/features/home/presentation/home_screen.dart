@@ -1355,6 +1355,8 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
     });
   }
 
+  bool _checkingArea = false;
+
   Future<void> _detectGpsLocation() async {
     setState(() {
       _isDetectingGps = true;
@@ -1393,8 +1395,14 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
 
   Future<void> _applyPinLocation() async {
     if (_pinResult.status == PinCodeStatus.success && _pinResult.city != null) {
-      final outside = await _isOutsideServiceArea(_pinResult.pincode!);
-      if (!mounted) return;
+      // A second tap while the server is asked must not close two screens
+      if (_checkingArea) return;
+      _checkingArea = true;
+      final asked = _pinResult.pincode!;
+      final outside = await _isOutsideServiceArea(asked);
+      _checkingArea = false;
+      // The sheet may have been closed, or another PIN typed, while we waited
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true) || _pinResult.pincode != asked) return;
       if (outside) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(tr('area.pin_not_served', {'pincode': _pinResult.pincode}))),
