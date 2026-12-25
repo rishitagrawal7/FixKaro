@@ -132,15 +132,11 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     final workerId = booking.assignedProfessional?.id ?? '';
     _trackingRepo.startTrackingSession(booking.id, workerId);
     _pollWorkerLocation(); // immediate first poll
-    final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-        WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-    if (!isFlutterTest) {
-      _trackingPollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-        if (!mounted) return;
-        _pollTick.value++;
-        _pollWorkerLocation();
-      });
-    }
+    _trackingPollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!mounted) return;
+      _pollTick.value++;
+      _pollWorkerLocation();
+    });
   }
 
   Future<void> _pollWorkerLocation() async {
@@ -830,39 +826,22 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    if (statusEnum == BookingStatus.arrived) ...[
-                      ElevatedButton.icon(
-                        onPressed: _isConfirming ? null : () async {
-                          setState(() => _isConfirming = true);
-                          final messenger = ScaffoldMessenger.of(context);
-                          await BookingRepository.instance.confirmServiceStart(booking.id);
-                          if (!mounted) return;
-                          setState(() {
-                            _isConfirming = false;
-                            _activeBooking = _activeBooking?.copyWith(status: BookingStatus.serviceStarted.displayName);
-                          });
-                          messenger.showSnackBar(
-                            SnackBar(content: Text(tr('web.tracking.service_started_specialist_is_now'))),
-                          );
-                        },
-                        icon: _isConfirming
-                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : const Icon(Icons.play_arrow_rounded, size: 18),
-                        label: Text(tr('web.tracking.confirm_entry_start_service')),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: FixKaroDesignSystem.successGreen,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        ),
-                      ),
-                    ],
                     if (statusEnum == BookingStatus.serviceStarted) ...[
                       ElevatedButton.icon(
                         onPressed: _isConfirming ? null : () async {
                           setState(() => _isConfirming = true);
                           final messenger = ScaffoldMessenger.of(context);
-                          await BookingRepository.instance.confirmServiceCompletion(booking.id);
+                          // Completed only when the server says so: a refused or unanswered call changes nothing
+                          final res = await BookingRepository.instance.confirmServiceOnBackend(booking.id);
                           if (!mounted) return;
+                          if (res == null) {
+                            setState(() => _isConfirming = false);
+                            messenger.showSnackBar(
+                              SnackBar(content: Text(tr('booking_tracking.unable_to_confirm_service_please'))),
+                            );
+                            return;
+                          }
+                          BookingRepository.instance.updateBookingStatus(booking.id, BookingStatus.serviceCompleted);
                           setState(() {
                             _isConfirming = false;
                             _activeBooking = _activeBooking?.copyWith(status: BookingStatus.serviceCompleted.displayName);

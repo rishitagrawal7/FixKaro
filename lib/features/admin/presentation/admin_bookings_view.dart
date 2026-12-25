@@ -1104,7 +1104,8 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                                                   const Icon(Icons.access_time_rounded, size: 14, color: Color(0xFF9CA3AF)),
                                                   const SizedBox(width: 4),
                                                   Text(
-                                                    b['scheduledStartTime']?.toString() ?? 'Standard Doorstep Slot',
+                                                    // The server sends UTC; staff read the appointment in their own time
+                                                    DateTime.tryParse('${b['scheduledStartTime']}')?.toLocal().toString().substring(0, 16) ?? 'Standard Doorstep Slot',
                                                     style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
                                                   ),
                                                 ],

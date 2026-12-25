@@ -268,11 +268,13 @@ class UserAddress {
       'houseFlatNumber': houseFlatNumber,
       'buildingSociety': buildingSociety,
       'street': street,
-      'streetArea': sArea,
+      // Required by the server (address.controller.ts:28): with no street typed, the flat line is all there is
+      'streetArea': sArea.isNotEmpty ? sArea : hFlat,
       'area': area,
       'locality': locality,
       'city': city,
-      'state': state,
+      // The server refuses a null state (it only fills in a missing one)
+      if (state != null && state!.isNotEmpty) 'state': state,
       'pincode': pincode,
       'landmark': landmark,
       'contactNumber': contactNumber,

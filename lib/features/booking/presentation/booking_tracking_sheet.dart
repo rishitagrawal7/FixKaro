@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/network/user_message.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/booking_repository.dart';
 import '../../../core/services/localization_service.dart';
@@ -359,11 +360,13 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
                   return;
                 }
                 Navigator.pop(dialogContext);
+                Object? failure;
                 final res = await _repo.createDisputeOnBackend(
                   widget.bookingId,
                   category: selectedCategory,
                   subject: categories[selectedCategory] ?? 'Complaint',
                   description: desc.isNotEmpty ? desc : (categories[selectedCategory] ?? 'Complaint'),
+                  onError: (e) => failure = e,
                 );
                 if (!mounted) return;
                 if (res != null) {
@@ -373,7 +376,8 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
                   _loadTracking();
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(tr('booking_tracking.unable_to_submit_dispute_or'))),
+                    // Already reported, signed out, offline: each said as such
+                    SnackBar(content: Text(userMessage(failure ?? '', fallbackKey: 'booking_tracking.unable_to_submit_dispute_or'))),
                   );
                 }
               },
@@ -543,6 +547,8 @@ class _StatusBadge extends StatelessWidget {
     if (progress == 'IN_PROGRESS' || status == 'WORK_IN_PROGRESS') return (tr('booking_tracking.st_in_progress'), Colors.blue);
     if (status == 'WORKER_EN_ROUTE') return (tr('booking_tracking.st_on_the_way'), const Color(0xFF7B5EA7));
     if (status == 'ASSIGNED') return (tr('booking_tracking.st_assigned'), const Color(0xFF4A90D9));
+    // Nobody yet, or the last one was taken off the job: not the same as a plain confirmation
+    if (status == 'ASSIGNING_WORKER') return (tr('booking_tracking.st_searching'), Colors.orange);
     return (tr('booking_tracking.st_confirmed'), Colors.teal);
   }
 

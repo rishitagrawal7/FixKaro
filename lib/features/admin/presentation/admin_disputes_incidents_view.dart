@@ -226,6 +226,10 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
           const SnackBar(content: Text('Internal staff note recorded.'), backgroundColor: FixKaroDesignSystem.successGreen),
         );
         _loadData();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Not saved: the server did not store the note.'), backgroundColor: FixKaroDesignSystem.errorRose),
+        );
       }
     }
   }
@@ -424,8 +428,7 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                       items: const [
                         DropdownMenuItem(value: 'ALL', child: Text('All Statuses')),
                         DropdownMenuItem(value: 'OPEN', child: Text('OPEN')),
-                        DropdownMenuItem(value: 'UNDER_REVIEW', child: Text('UNDER_REVIEW')),
-                        DropdownMenuItem(value: 'ACTION_REQUIRED', child: Text('ACTION_REQUIRED')),
+                        DropdownMenuItem(value: 'IN_PROGRESS', child: Text('IN_PROGRESS')),
                         DropdownMenuItem(value: 'RESOLVED', child: Text('RESOLVED')),
                         DropdownMenuItem(value: 'CLOSED', child: Text('CLOSED')),
                       ],

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'support/fake_backend.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/core/network/auth_repository.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_booking_view.dart';
@@ -7,7 +10,14 @@ import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
 import 'package:fixkaro_app/features/profile/domain/user_profile_model.dart';
 
 void main() {
-  setUp(() {
+  final backend = FakeBackend();
+
+  setUp(() async {
+    backend.reset();
+    // The web app books only for a signed-in customer
+    SharedPreferences.setMockInitialValues({});
+    await FixKaroStorageService.instance.init();
+    await FixKaroStorageService.instance.saveAuthTokens(accessToken: 'test-token', refreshToken: 'test-refresh');
     AuthRepository.instance.currentUserNotifier.value = const AuthUser(
       id: 'usr-test-900',
       phone: '+919825084623',
@@ -34,7 +44,7 @@ void main() {
     description: 'Complete ceiling fan inspection, capacitor replacement and motor repair.',
   );
 
-  testWidgets('CustomerWebBookingView renders at 900px viewport without overflow', (WidgetTester tester) async {
+  testWidgets('CustomerWebBookingView renders at 900px viewport without overflow', (WidgetTester tester) => backend.run(() async {
     tester.view.physicalSize = const Size(900, 900);
     tester.view.devicePixelRatio = 1.0;
 
@@ -95,9 +105,9 @@ void main() {
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
-  });
+  }));
 
-  testWidgets('CustomerWebBookingView renders at 320px mobile viewport without overflow', (WidgetTester tester) async {
+  testWidgets('CustomerWebBookingView renders at 320px mobile viewport without overflow', (WidgetTester tester) => backend.run(() async {
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1.0;
 
@@ -158,5 +168,5 @@ void main() {
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
-  });
+  }));
 }
