@@ -127,13 +127,15 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                   onPressed: () async {
                     if (codeCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) return;
                     Navigator.pop(ctx);
-                    await _repository.addOrUpdateLocale(
+                    final ok = await _repository.addOrUpdateLocale(
                       code: codeCtrl.text.trim(),
                       name: nameCtrl.text.trim(),
                       isDefault: isDefault,
                       isActive: isActive,
                       direction: direction,
                     );
+                    if (!mounted) return;
+                    if (!ok) ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Locale not saved'), backgroundColor: Colors.red));
                     _loadAllData();
                   },
                   child: const Text('Save Locale'),
@@ -233,13 +235,15 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                     map[k] = v.text.trim();
                   }
                 });
-                await _repository.addOrUpdateTranslationKey(
+                final ok = await _repository.addOrUpdateTranslationKey(
                   key: keyCtrl.text.trim(),
                   category: catCtrl.text.trim(),
                   defaultText: defTextCtrl.text.trim(),
                   translations: map,
                   description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
                 );
+                if (!mounted) return;
+                if (!ok) ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Translation not saved'), backgroundColor: Colors.red));
                 _loadAllData();
               },
               child: const Text('Save Key'),
@@ -518,7 +522,9 @@ class _AdminLocalizationViewState extends State<AdminLocalizationView> with Sing
                                   Switch(
                                     value: isActive,
                                     onChanged: (val) async {
-                                      await _repository.addOrUpdateLocale(code: code, name: name, isActive: val);
+                                      final ok = await _repository.addOrUpdateLocale(code: code, name: name, isActive: val);
+                                      if (!mounted) return;
+                                      if (!ok) ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Locale not saved'), backgroundColor: Colors.red));
                                       _loadAllData();
                                     },
                                   ),

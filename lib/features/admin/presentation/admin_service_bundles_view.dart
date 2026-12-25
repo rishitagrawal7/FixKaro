@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminServiceBundlesView extends StatefulWidget {
   const AdminServiceBundlesView({super.key});
@@ -85,15 +86,21 @@ class _AdminServiceBundlesViewState extends State<AdminServiceBundlesView> {
             ElevatedButton(
               onPressed: () async {
                 if (titleCtrl.text.trim().isEmpty || priceCtrl.text.trim().isEmpty) return;
+                if (!adminNumbersOk(context, decimal: {'Bundle Package Price': priceCtrl}, whole: {'Package Validity (Days)': valDaysCtrl})) return;
                 final serviceIds = serviceIdsCtrl.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
                 final ok = await _repository.createServiceBundle(
                   title: titleCtrl.text.trim(),
                   description: descCtrl.text.trim(),
-                  bundlePrice: double.tryParse(priceCtrl.text.trim()) ?? 0.0,
+                  bundlePrice: double.parse(priceCtrl.text.trim()),
                   serviceIds: serviceIds,
-                  validityDays: int.tryParse(valDaysCtrl.text.trim()) ?? 90,
+                  validityDays: int.parse(valDaysCtrl.text.trim()),
                 );
                 if (ok && mounted) {
+                  // A bundle row keeps neither its services nor a validity
+                  showAdminSaved(ScaffoldMessenger.of(this.context), notKept: [
+                    if (serviceIds.isNotEmpty) 'the service IDs',
+                    'the validity days',
+                  ]);
                   Navigator.pop(ctx);
                   _loadData();
                 }

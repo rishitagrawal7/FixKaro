@@ -1,6 +1,7 @@
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminPlatformSettingsView extends StatefulWidget {
   const AdminPlatformSettingsView({super.key});
@@ -106,7 +107,7 @@ class _AdminPlatformSettingsViewState extends State<AdminPlatformSettingsView> {
     final fin = _settings?['finance'] as Map<String, dynamic>? ?? {};
     final commCtrl = TextEditingController(text: (fin['platformCommissionPercent'] ?? 15.0).toString());
     final gstCtrl = TextEditingController(text: (fin['gstPercent'] ?? 18.0).toString());
-    final minPayoutCtrl = TextEditingController(text: (((fin['minPayoutThresholdPaise'] ?? 50000) as num) / 100).toStringAsFixed(0));
+    final minPayoutCtrl = TextEditingController(text: rupeesText((fin['minPayoutThresholdPaise'] ?? 50000) as num));
 
     final updated = await showDialog<bool>(
       context: context,
@@ -135,15 +136,16 @@ class _AdminPlatformSettingsViewState extends State<AdminPlatformSettingsView> {
 
     if (updated != true || !mounted) return;
 
-    final comm = double.tryParse(commCtrl.text.trim()) ?? 15.0;
-    final gst = double.tryParse(gstCtrl.text.trim()) ?? 18.0;
-    final minPayoutRupees = double.tryParse(minPayoutCtrl.text.trim()) ?? 500;
+    if (!adminNumbersOk(context, decimal: {'Platform Commission': commCtrl, 'GST Tax Rate': gstCtrl, 'Minimum Worker Payout': minPayoutCtrl})) return;
+    final comm = double.parse(commCtrl.text.trim());
+    final gst = double.parse(gstCtrl.text.trim());
+    final minPayoutRupees = double.parse(minPayoutCtrl.text.trim());
 
     final ok = await _repository.updatePlatformSettings({
       'finance': {
         'platformCommissionPercent': comm,
         'gstPercent': gst,
-        'minPayoutThresholdPaise': (minPayoutRupees * 100).toInt(),
+        'minPayoutThresholdPaise': (minPayoutRupees * 100).round(),
       }
     });
 

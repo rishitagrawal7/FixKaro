@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminSubscriptionAmcView extends StatefulWidget {
   const AdminSubscriptionAmcView({super.key});
@@ -126,13 +127,14 @@ class _AdminSubscriptionAmcViewState extends State<AdminSubscriptionAmcView> wit
             ElevatedButton(
               onPressed: () async {
                 if (nameCtrl.text.trim().isEmpty || priceCtrl.text.trim().isEmpty) return;
+                if (!adminNumbersOk(context, whole: {'Price': priceCtrl, 'Included Visits': visitsCtrl, 'Duration (Months)': durationCtrl})) return;
                 Navigator.pop(ctx);
                 final servicesList = servicesCtrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
                 await _repository.createAmcPlan(
                   name: nameCtrl.text.trim(),
-                  pricePaise: (int.tryParse(priceCtrl.text) ?? 4999) * 100,
-                  includedVisits: int.tryParse(visitsCtrl.text) ?? 4,
-                  durationMonths: int.tryParse(durationCtrl.text) ?? 12,
+                  pricePaise: int.parse(priceCtrl.text.trim()) * 100,
+                  includedVisits: int.parse(visitsCtrl.text.trim()),
+                  durationMonths: int.parse(durationCtrl.text.trim()),
                   eligibleServices: servicesList,
                   description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
                 );

@@ -145,13 +145,14 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
                 ElevatedButton(
                   onPressed: () async {
                     if (nameCtrl.text.trim().isEmpty || ownerCtrl.text.trim().isEmpty) return;
+                    if (!adminNumbersOk(context, whole: {'Rate Limit': rateLimitCtrl})) return;
                     Navigator.pop(ctx);
                     final result = await _repository.createApiApplication(
                       clientName: nameCtrl.text.trim(),
                       owner: ownerCtrl.text.trim(),
                       environment: env,
                       scopes: selectedScopes,
-                      rateLimitRpm: int.tryParse(rateLimitCtrl.text) ?? 1000,
+                      rateLimitRpm: int.parse(rateLimitCtrl.text.trim()),
                       webhookUrl: webhookCtrl.text.trim().isEmpty ? null : webhookCtrl.text.trim(),
                     );
                     if (result != null && result['rawSecretKey'] != null) {

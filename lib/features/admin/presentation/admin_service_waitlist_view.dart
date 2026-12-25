@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminServiceWaitlistView extends StatefulWidget {
   const AdminServiceWaitlistView({super.key});
@@ -96,13 +97,14 @@ class _AdminServiceWaitlistViewState extends State<AdminServiceWaitlistView> {
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0EA5E9)),
             onPressed: () async {
               if (customerCtrl.text.isEmpty || serviceCtrl.text.isEmpty) return;
+              if (!adminNumbersOk(context, whole: {'Priority Score': priorityCtrl})) return;
               final success = await _repository.createWaitlistRecord(
                 customerId: customerCtrl.text.trim(),
                 serviceId: serviceCtrl.text.trim(),
                 city: cityCtrl.text.trim(),
                 pinCode: pinCtrl.text.trim(),
                 preferredSlot: slotCtrl.text.trim(),
-                priorityScore: int.tryParse(priorityCtrl.text.trim()) ?? 0,
+                priorityScore: int.parse(priorityCtrl.text.trim()),
               );
               if (ctx.mounted) Navigator.pop(ctx);
               if (success) _loadData();

@@ -2,6 +2,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminWorkerRecruitmentView extends StatefulWidget {
   const AdminWorkerRecruitmentView({super.key});
@@ -89,11 +90,12 @@ class _AdminWorkerRecruitmentViewState extends State<AdminWorkerRecruitmentView>
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
             onPressed: () async {
               if (nameCtrl.text.isEmpty || phoneCtrl.text.isEmpty) return;
+              if (!adminNumbersOk(context, decimal: {'Experience': expCtrl})) return;
               final ok = await _repository.createRecruitmentCandidate(
                 fullName: nameCtrl.text.trim(),
                 phone: phoneCtrl.text.trim(),
                 primarySkill: skillCtrl.text.trim(),
-                experienceYears: num.tryParse(expCtrl.text) ?? 0,
+                experienceYears: num.parse(expCtrl.text.trim()),
               );
               if (ctx.mounted && ok) {
                 Navigator.of(ctx).pop();

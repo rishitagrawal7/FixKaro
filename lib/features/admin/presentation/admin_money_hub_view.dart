@@ -1563,10 +1563,11 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                   icon: const Icon(Icons.save),
                   label: const Text('Save Financial Controls'),
                   onPressed: () async {
+                    if (!adminNumbersOk(context, decimal: {'Refund Approval Limit': refundCtrl, 'Payout Batch Limit': batchCtrl, 'Cash-In-Hand Limit': cashCtrl})) return;
                     try {
-                      final rVal = (double.tryParse(refundCtrl.text) ?? 2000) * 100;
-                      final bVal = (double.tryParse(batchCtrl.text) ?? 50000) * 100;
-                      final cVal = (double.tryParse(cashCtrl.text) ?? 5000) * 100;
+                      final rVal = double.parse(refundCtrl.text.trim()) * 100;
+                      final bVal = double.parse(batchCtrl.text.trim()) * 100;
+                      final cVal = double.parse(cashCtrl.text.trim()) * 100;
                       await _hubRepo.updateSettings({
                         'refundApprovalLimitPaise': rVal.round(),
                         'payoutBatchApprovalLimitPaise': bVal.round(),
@@ -1754,8 +1755,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     );
 
     if (ok == true && mounted) {
+      if (!adminNumbersOk(context, decimal: {'Commission Rate': rateCtrl})) return;
       try {
-        final rate = double.tryParse(rateCtrl.text.trim()) ?? 15.0;
+        final rate = double.parse(rateCtrl.text.trim());
         await _hubRepo.createCommission({
           'scope': scope,
           'ratePercent': rate,

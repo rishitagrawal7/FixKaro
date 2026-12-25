@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../../core/services/localization_service.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 /// The rupee amount the guard checked (paise / 100 when the server sends only paise); what the card shows.
 num approvalDisplayRupees(Map<String, dynamic> req) {
@@ -127,7 +128,8 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
     final reason = reasonCtrl.text.trim();
     if (reason.isEmpty) return;
 
-    final amt = int.tryParse(amountCtrl.text.trim()) ?? 0;
+    if (!adminNumbersOk(context, whole: {'Amount': amountCtrl})) return;
+    final amt = int.parse(amountCtrl.text.trim());
     final ok = await _repository.createApprovalRequest(
       entityType: entityTypeCtrl.text.trim(),
       actionType: actionTypeCtrl.text.trim(),

@@ -57,12 +57,13 @@ class _AdminWorkerIncentivesViewState extends State<AdminWorkerIncentivesView> {
           ElevatedButton(
             onPressed: () async {
               if (nameCtrl.text.isNotEmpty) {
+                if (!adminNumbersOk(context, whole: {'Target Jobs Count': targetCtrl}, decimal: {'Reward Amount': rewardCtrl})) return;
                 final created = await runAdminAction(
                   ctx,
                   () => _repository.createIncentiveProgram(
                     programName: nameCtrl.text.trim(),
-                    targetJobs: num.tryParse(targetCtrl.text) ?? 15,
-                    rewardRupees: num.tryParse(rewardCtrl.text) ?? 2000,
+                    targetJobs: int.parse(targetCtrl.text.trim()),
+                    rewardRupees: num.parse(rewardCtrl.text.trim()),
                   ),
                   failure: 'Program not created',
                 );
