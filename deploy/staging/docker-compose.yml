@@ -9,17 +9,25 @@ x-logging: &default-logging
     max-size: "20m"
     max-file: "5"
 
+# Images are pinned by digest (tag kept for reading). Update monthly: new digests, then a deploy.
+# No service may gain privileges; the node services and Caddy also lose every capability they do not need.
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+
 services:
   # Self-signed TLS certificate for Postgres, made once: the backend refuses a database URL without TLS.
   pg-certs:
-    image: alpine:3.20
+    <<: *hardening
+    mem_limit: 64m
+    image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
     command:
       - sh
       - -c
       - |
         set -e
-        apk add --no-cache openssl >/dev/null
         if [ ! -f /certs/server.key ]; then
+          # Only here: a start with a certificate already made must not need the internet
+          apk add --no-cache openssl >/dev/null
           openssl req -new -x509 -days 3650 -nodes -subj "/CN=postgres" \
             -keyout /certs/server.key -out /certs/server.crt
         fi
@@ -30,7 +38,10 @@ services:
     restart: "no"
 
   postgres:
-    image: postgres:16-alpine
+    <<: *hardening
+    mem_limit: 768m
+    pids_limit: 200
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     restart: unless-stopped
     logging: *default-logging
     depends_on:
@@ -60,7 +71,10 @@ services:
     networks: [internal]
 
   redis:
-    image: redis:7-alpine
+    <<: *hardening
+    mem_limit: 256m
+    pids_limit: 100
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     logging: *default-logging
     command: redis-server --appendonly yes
@@ -76,12 +90,18 @@ services:
   # Stand-in SMS gateway: the backend's real production SMS code posts here, so OTP login works
   # without sending real SMS. The latest code per phone is readable only from the server itself.
   sms-stub:
-    image: node:22-alpine
+    <<: *hardening
+    user: node
+    cap_drop: [ALL]
+    mem_limit: 128m
+    pids_limit: 100
+    image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
     restart: unless-stopped
     logging: *default-logging
     command: ["node", "/app/sms-stub.mjs"]
     environment:
-      SMS_STUB_API_KEY: ${SMS_API_KEY:?set SMS_API_KEY in staging.env}
+      # Its own key: in pilot mode SMS_API_KEY is the real MSG91 key, which the stub must never hold
+      SMS_STUB_API_KEY: ${SMS_STUB_API_KEY:?set SMS_STUB_API_KEY in staging.env (staging mode - same as SMS_API_KEY)}
     volumes:
       - ./sms-stub.mjs:/app/sms-stub.mjs:ro
     ports:
@@ -89,6 +109,10 @@ services:
     networks: [internal]
 
   backend:
+    <<: *hardening
+    cap_drop: [ALL]
+    mem_limit: 900m
+    pids_limit: 300
     build:
       context: ../../backend
       dockerfile: Dockerfile
@@ -131,12 +155,19 @@ services:
 
   # HTTPS (Let's Encrypt, automatic), static customer and admin web, API reverse proxy
   caddy:
-    image: caddy:2-alpine
+    <<: *hardening
+    cap_drop: [ALL]
+    # Ports 80/443, and reading the web builds whatever their owner and mode on the host
+    cap_add: [NET_BIND_SERVICE, DAC_OVERRIDE]
+    mem_limit: 256m
+    pids_limit: 200
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     logging: *default-logging
     depends_on:
       backend:
-        condition: service_healthy
+        # Not service_healthy: the web apps stay up when the API is not ready (Caddy health-checks it itself)
+        condition: service_started
     environment:
       STAGING_DOMAIN: ${STAGING_DOMAIN:?set STAGING_DOMAIN in staging.env}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in staging.env}

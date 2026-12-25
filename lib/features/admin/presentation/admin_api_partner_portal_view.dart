@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminApiPartnerPortalView extends StatefulWidget {
   const AdminApiPartnerPortalView({super.key});
@@ -263,8 +264,9 @@ class _AdminApiPartnerPortalViewState extends State<AdminApiPartnerPortalView> {
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
               onPressed: () async {
                 Navigator.pop(ctx);
-                await _repository.revokeApiKey(app['id']);
-                _loadApplications();
+                await runAdminAction(context, () => _repository.revokeApiKey(app['id']),
+                    failure: 'Key revoke failed', success: 'Key revoked');
+                if (mounted) _loadApplications();
               },
               child: const Text('Revoke Key'),
             ),

@@ -33,8 +33,8 @@ void main() {
 
     test('less the fee once they are on the way', () {
       final notice = booking(status: 'WORKER_EN_ROUTE').cancellationNotice;
-      expect(notice, contains('fee of ₹99.00'));
-      expect(notice, contains('₹607.82 will be refunded'));
+      expect(notice, contains('cancelling costs ₹99.00'));
+      expect(notice, contains('You will get ₹607.82 back'));
     });
 
     test('counting only what was paid, when extra work is still unpaid', () {
@@ -42,8 +42,8 @@ void main() {
         'id': 'b1', 'status': 'WORKER_EN_ROUTE', 'paymentStatus': 'Partially Paid',
         'totalPaise': 100682, 'amountDuePaise': 30000, 'cancellationFeePaise': 9900,
       }).cancellationNotice;
-      expect(notice, contains('fee of ₹99.00'));
-      expect(notice, contains('₹607.82 will be refunded'));
+      expect(notice, contains('cancelling costs ₹99.00'));
+      expect(notice, contains('You will get ₹607.82 back'));
     });
   });
 

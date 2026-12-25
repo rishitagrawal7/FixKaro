@@ -484,10 +484,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
     final fullStreet = flat.isNotEmpty
         ? (street.isNotEmpty ? '$flat, $street' : flat)
         : (street.isNotEmpty ? street : (_selectedAddress?.street ?? ''));
-    final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-        WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-    // Require authentication prior to booking creation (in browser runtime)
-    if (!isFlutterTest && !AuthRepository.instance.isAuthenticated) {
+    // Require authentication prior to booking creation
+    if (!AuthRepository.instance.isAuthenticated) {
       final loginSuccess = await CustomerWebAuthModal.show(context);
       if (loginSuccess != true && !AuthRepository.instance.isAuthenticated) {
         setState(() {
@@ -510,6 +508,8 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         street: fullStreet,
         area: effectiveArea,
         city: effectiveCity,
+        // Only a state the chosen location actually gave; without one the server applies its own default
+        state: CustomerWebLocationNotifier.instance.stateFor(effectiveCity),
         pincode: effectivePincode,
         isDefault: true,
       );
@@ -531,11 +531,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       if (created != null && created.id.isNotEmpty && !created.id.startsWith('addr-')) {
         addressToUse = created;
         _selectedAddress = created;
-      } else if (isFlutterTest) {
-        // In Flutter widget tests where HttpClient returns 400 mock, assign a deterministic test UUID
-        if (addressToUse.id.startsWith('addr-')) {
-          addressToUse = addressToUse.copyWith(id: '30000000-0000-0000-0000-000000000001');
-        }
       } else {
         setState(() {
           _isSubmitting = false;
@@ -544,7 +539,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         return;
       }
     }
-    if (!isFlutterTest && _quote == null) {
+    if (_quote == null) {
       final shown = _computePayableAmount();
       final answered = await _loadQuote();
       if (!mounted) return;
@@ -661,39 +656,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           _unpaidBooking = null;
           rethrow;
         }
-        final isFlutterTest = const bool.fromEnvironment('FLUTTER_TEST') ||
-            WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-        if (isFlutterTest) {
-          if (hasMultiCart) {
-            confirmedBooking = _bookingRepository.createCartBooking(
-              cartItems: widget.cartItems!,
-              address: addressToUse,
-              date: bookingDate,
-              timeSlot: _selectedTimeSlot,
-              recipient: recipient,
-              instructions: instructions,
-              paymentMethod: _selectedPaymentMethod.displayName,
-              paymentStatus: 'Pending',
-              discountAmount: _discountAmount,
-              couponCode: _appliedCoupon,
-            );
-          } else {
-            confirmedBooking = _bookingRepository.createBooking(
-              service: configuredService,
-              address: addressToUse,
-              date: bookingDate,
-              timeSlot: _selectedTimeSlot,
-              recipient: recipient,
-              instructions: instructions,
-              paymentMethod: _selectedPaymentMethod.displayName,
-              paymentStatus: 'Pending',
-              discountAmount: _discountAmount,
-              couponCode: _appliedCoupon,
-            );
-          }
-        } else {
-          rethrow;
-        }
+        rethrow;
       }
       // createBookingFromApi() already emits BookingCreatedEvent internally — do not emit again.
       if (_useYoupi && payable > 0) {

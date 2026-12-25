@@ -64,6 +64,7 @@ class WorkerRepository {
     await _storage.remove(_keyRegistered);
     profileNotifier.value = const WorkerProfile();
     tasksNotifier.value = [];
+    _dismissedOffers.clear(); // the next worker on this phone has turned nothing down
     notificationsNotifier.value = [];
     _tasksLoaded = false;
     tasksLoadNotifier.value = (loading: false, failed: false, historyFailed: false);
@@ -465,6 +466,8 @@ class WorkerRepository {
 
     try {
       await _api.updateAvailability(isOnline);
+      // An older choice still waiting to be sent must not overwrite this one later
+      unawaited(WorkerOfflineSyncService.instance.dropQueued('UPDATE_AVAILABILITY'));
       return true;
     } catch (e) {
       debugPrint('WorkerRepository: toggleAvailability failed: $e');
@@ -483,6 +486,8 @@ class WorkerRepository {
         targetId: 'availability',
         payload: {'isOnline': isOnline},
       );
+      // Kept to send later, but the server has not heard yet: the screen must not call it done
+      lastActionError = tr('worker.dashboard.availability_not_sent');
       return true;
     }
   }
@@ -771,13 +776,16 @@ class WorkerRepository {
       final data = res['data'] as List<dynamic>? ?? [];
       final fetchedTasks = data
           .map((item) => WorkerTask.fromBackendJson(item as Map<String, dynamic>))
+          .where((task) => !_dismissedOffers.contains(task.id))
           .toList();
 
-      if (fetchedTasks.isNotEmpty) {
-        final existingIds = fetchedTasks.map((t) => t.id).toSet();
-        final remaining = tasksNotifier.value.where((t) => !existingIds.contains(t.id)).toList();
-        tasksNotifier.value = [...fetchedTasks, ...remaining];
-      }
+      // An open job the server no longer offers (cancelled, taken by someone else) leaves the list
+      final existingIds = fetchedTasks.map((t) => t.id).toSet();
+      final remaining = tasksNotifier.value
+          // A job being accepted right now is no longer open, but is not gone either
+          .where((t) => !existingIds.contains(t.id) && (t.status != WorkerTaskStatus.pending || _acceptsInFlight.containsKey(t.id)))
+          .toList();
+      tasksNotifier.value = [...fetchedTasks, ...remaining];
       return tasksNotifier.value;
     } catch (e) {
       _taskFetchFailed = true;
@@ -933,6 +941,9 @@ class WorkerRepository {
     }
   }
 
+  /// Open offers this worker turned down. The server has no route for that, so it keeps listing them.
+  final Set<String> _dismissedOffers = {};
+
   Future<bool> rejectTask(String taskId, String reason) async {
     final now = DateTime.now();
     lastActionError = null;
@@ -940,6 +951,7 @@ class WorkerRepository {
     // An open offer is only hidden on this phone; a job already given to this worker goes back
     // to dispatch, which only the server can do
     final isOpenOffer = getTaskById(taskId)?.status == WorkerTaskStatus.pending;
+    if (isOpenOffer) _dismissedOffers.add(taskId);
     if (!isOpenOffer && isLoggedInNotifier.value) {
       try {
         await _api.declineJob(taskId);
@@ -1747,6 +1759,11 @@ class WorkerRepository {
     String? priority,
   }) async {
     if (!isLoggedInNotifier.value) return null;
+    // The server looks the job up by its ID; the worker knows it by the reference on screen (FK-...)
+    final typed = bookingId?.toUpperCase();
+    for (final task in tasksNotifier.value) {
+      if (typed != null && task.taskNumber.toUpperCase() == typed) bookingId = task.id;
+    }
     try {
       final res = await _api.createSupportTicket(
         category: category,

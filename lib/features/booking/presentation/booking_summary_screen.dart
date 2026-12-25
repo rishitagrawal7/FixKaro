@@ -253,8 +253,8 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
 
     try {
       final shown = _breakdown.totalAmount;
-      final isTest = WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
-      if (!isTest && (_quote == null || _isQuoteStale)) {
+      // (an address with no server ID gets its own message below)
+      if (widget.address.id.isNotEmpty && (_quote == null || _isQuoteStale)) {
         final answered = await _loadQuote();
         if (!mounted) return;
         if (!answered || (_breakdown.totalAmount - shown).abs() >= 0.5) {
@@ -353,6 +353,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
             scaffoldMessenger.showSnackBar(
               SnackBar(
                 content: Text(paymentResult.message ?? tr('booking_summary.payment_failed_retry')),
+                duration: const Duration(seconds: 10),
                 backgroundColor: FixKaroDesignSystem.errorRose,
               ),
             );

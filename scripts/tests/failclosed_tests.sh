@@ -7,7 +7,7 @@
 set -uo pipefail
 # shellcheck source=scripts/tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-GROUPS_WANTED="${*:-smoke image local env deploy monitor bootstrap gonogo build ops evidence workflow cloud}"
+GROUPS_WANTED="${*:-smoke image local env deploy monitor bootstrap gonogo hardening build ops evidence workflow cloud}"
 
 # ---------------------------------------------------------------------------------------------------------------
 if want smoke; then
@@ -78,6 +78,30 @@ if want local; then
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
+if want hardening; then
+  C="${ROOT}/deploy/staging/docker-compose.yml"
+  holds() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+  svc() { awk -v s="  $1:" '{sub(/\r$/,"")} $0==s{f=1;next} f&&/^(  [a-z]|[a-z])/{exit} f' "${C}"; }
+  holds 'hardening: every pulled image is pinned by digest' '! grep -E "^\s+image: " "${C}" | grep -v "fixkaro-backend:" | grep -qv "@sha256:[0-9a-f]\{64\}" && ! grep -h "amazon/aws-cli" "${ROOT}"/deploy/staging/{backup,restore-test}.sh | grep -qv "@sha256:[0-9a-f]\{64\}"'
+  for s in pg-certs postgres redis sms-stub backend caddy; do
+    holds "hardening: ${s} cannot gain privileges and has a memory limit" 'svc ${s} | grep -q "<<: \*hardening" && svc ${s} | grep -q "mem_limit:"'
+  done
+  holds 'hardening: the hardening block forbids new privileges' 'grep -q "security_opt: \[\"no-new-privileges:true\"\]" "${C}"'
+  for s in sms-stub backend caddy; do holds "hardening: ${s} drops every capability" 'svc ${s} | grep -q "cap_drop: \[ALL\]"'; done
+  holds 'hardening: the SMS stub is not root' 'svc sms-stub | grep -q "user: node"'
+  holds 'hardening: Postgres, Redis and the backend publish no port' '[ -n "$(svc postgres)" ] && ! svc postgres | grep -q "ports:" && ! svc redis | grep -q "ports:" && ! svc backend | grep -q "ports:"'
+  holds 'hardening: the SMS stub listens on this box only' 'svc sms-stub | grep -q "\"127.0.0.1:8025:8025\""'
+  holds 'hardening: a restart needs no package download once the certificate exists' 'svc pg-certs | grep -B3 "apk add" | grep -q "if \[ ! -f /certs/server.key \]"'
+  Y="${ROOT}/deploy/staging/Caddyfile"
+  api() { sed -n '/^staging-api\./,$p' "${Y}"; }
+  holds 'hardening: the API site has HSTS, CSP and frame headers' 'api | grep -q Strict-Transport-Security && api | grep -q "?Content-Security-Policy" && api | grep -q "X-Frame-Options \"DENY\""'
+  holds 'hardening: the edge caps the request body' 'api | grep -q "max_size 6MB"'
+  holds 'hardening: the edge times slow clients out' 'grep -q "read_header 10s" "${Y}" && grep -q "read_body 60s" "${Y}"'
+  N="${ROOT}/backend/deployment/nginx.conf"
+  holds 'hardening: the old stack logs no query string and sends HSTS' 'grep -q "\$request_method \$uri" "${N}" && ! grep -qF "\"\$request\"" "${N}" && ! grep -qF "http_referer\"" "${N}" && grep -q "add_header Strict-Transport-Security" "${N}"'
+fi
+
+# ---------------------------------------------------------------------------------------------------------------
 if want env; then
   E="${T}/env"; mkdir -p "${E}/st" "${E}/home/.fixkaro-deploy"
   cp "${ROOT}/deploy/staging/server_env_check.sh" "${E}/st/"
@@ -100,6 +124,16 @@ if want env; then
     run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"
     expect "server_env_check: refuses '${extra//$'\r'/ (CRLF)}'" 1 --not 'SERVER ENV OK'
   done
+  # ---- pilot: the bucket copy must be encrypted and the SMS stub must not hold the MSG91 key
+  echo pilot > "${E}/home/.fixkaro-deploy/mode"
+  pilotenv() { { cat "${E}/good.env"; echo 'SMS_ADAPTER=msg91'; for k in SMS_TEMPLATE_ID SMS_SENDER_ID SMS_DLT_ENTITY_ID SMS_DLT_TEMPLATE_ID; do echo "${k}=fake"; done; echo 'SMS_API_KEY=fake'; echo "SMS_STUB_API_KEY=$1"; } > "${E}/st/staging.env"; }
+  envcheck() { run env PATH="${E}/bin:${PATH}" HOME="${E}/home" bash "${E}/st/server_env_check.sh"; }
+  echo "BACKUP_AGE_RECIPIENT=age1$(printf '%058d' 0)" > "${E}/st/backup.env"
+  pilotenv other-fake; envcheck; expect 'server_env_check: complete pilot env passes (control)' 0 --has 'SERVER ENV OK'
+  pilotenv fake; envcheck; expect 'server_env_check: pilot with the MSG91 key in the stub is refused' 1 --has 'FAIL  pilot: the SMS stub'
+  pilotenv other-fake; : > "${E}/st/backup.env"; envcheck
+  expect 'server_env_check: pilot without backup encryption is refused' 1 --has 'FAIL  pilot: bucket backups are encrypted'
+  echo staging > "${E}/home/.fixkaro-deploy/mode"
   cp "${E}/good.env" "${E}/st/staging.env"; echo 'STAGING_DOMAIN=fixkaro-sim.in' >> "${E}/st/staging.env"
   nonce="$(printf 'a%.0s' $(seq 32))"
   shim "${E}/bin/docker" 'case "$*" in compose*) echo cid;; *Created*) echo "${CREATED}";; *Running*) echo "${RUNNING:-true}";; *.Image*) echo "${IMG:-sha256:run}";; *StartedAt*) echo 2099-01-01T00:00:00Z;; esac'
@@ -229,6 +263,7 @@ if want monitor; then
   mon() { run env PATH="${M}/bin:${PATH}" FIXKARO_STAGING="${M}/st" FIXKARO_ALERT_ENV="${M}/none" FIXKARO_MONITOR_STATE="${M}/state" FIXKARO_MONITOR_LOG="${M}/log" "$@" bash "${ROOT}/deploy/staging/monitoring/monitor.sh" --status; }
   mon DOCKER_DOWN=1; expect 'monitor: docker not answering is a failure, exit 1' 1 --has 'docker did not answer' --not 'ok containers'
   mon DOCKER_DOWN=;  expect 'monitor: healthy fake exits 0 (control)' 0 --has 'ok containers'
+  : > "${M}/reboot"; mon REBOOT_FILE="${M}/reboot"; expect 'monitor: a pending reboot is reported' 1 --has 'needs a reboot'
   printf 'TELEGRAM_BOT_TOKEN=1:fake\nTELEGRAM_CHAT_ID=1\nFAIL_AFTER=1\n' > "${M}/alert.env"
   shim "${M}/bin/stat" 'case "$*" in *%a*) echo 600;; *%u*) echo 0;; *) date +%s;; esac'
   shim "${M}/bin/flock" 'exit 0'
@@ -356,6 +391,9 @@ if want gonogo; then
   expect 'go_nogo: a 30 day old restore test is NO-GO' 1 --has 'older than 7 days' --has 'NO-GO'
   run ps "$(win "${N}/scripts/release/go_nogo.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -WebUrl https://staging-api.fixkaro-sim.in -AdminUrl https://staging-api.fixkaro-sim.in -ServerRestoreTested "$(date +%F)" -ServerEnvChecked -ExpectMode staging
   expect 'go_nogo: a staging GO exits 2, not 0' 2 --has 'NOT for real users'
+  mkdir -p "${N}/scripts/dev"; stub "${N}/scripts/dev/pilot_check.ps1" 'Write-Host "BOOKING RUN STARTED"; exit 0'
+  run ps "$(win "${N}/scripts/release/go_nogo.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -WebUrl https://staging-api.fixkaro-sim.in -AdminUrl https://staging-api.fixkaro-sim.in -ServerRestoreTested "$(date +%F)" -ServerEnvChecked -AllowWrites -Phone +919000000001 < /dev/null
+  expect 'go_nogo: writing on a staging-api host needs the host confirmed' 1 --has 'was not confirmed' --not 'BOOKING RUN STARTED'
   run ps "$(win "${N}/scripts/release/go_nogo.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -WebUrl https://staging.fixkaro-sim.in -ServerRestoreTested "$(date +%F)"
   expect 'go_nogo: admin site not given is NO-GO' 1 --has 'missing -AdminUrl' --has 'NO-GO'
 

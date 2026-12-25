@@ -20,7 +20,7 @@ Future<bool> payOnlineForBooking(
   );
   if (!result.isSuccess) {
     messenger.showSnackBar(
-      SnackBar(content: Text(result.message ?? tr('pay_online.failed'))),
+      SnackBar(content: Text(result.message ?? tr('pay_online.failed')), duration: const Duration(seconds: 10)),
     );
     return false;
   }

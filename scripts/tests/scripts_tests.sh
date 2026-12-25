@@ -45,13 +45,14 @@ DOCKER_RUN() { [ -n "${VOLUME_EXISTS:-}" ]; }
 stat() { echo "${FAKE_MODE:-600}"; }
 chmod() { echo "chmod $*" >> "$PWD/chmod.log"; command chmod "$@"; }
 STAGING="$PWD"; STATE_DIR="$PWD/state"; mkdir -p "$STATE_DIR"; MODE=staging; PAYMENT=""; ASSUME_YES=true
-DEK_BACKED_UP="${DEK_FLAG:-true}"; DOMAIN=fixkaro-sim.in; EMAIL=ops@fixkaro-sim.in; NEWVAL=""
+MODE="${MODE_FLAG:-staging}"; PAYMENT=cash; DEK_BACKED_UP="${DEK_FLAG:-true}"; DOMAIN=fixkaro-sim.in; EMAIL=ops@fixkaro-sim.in; NEWVAL=""
 . ./section.sh
 EOF
   bs() { ( cd "${G}" && env "$@" bash h.sh ) > "${T}/out" 2>&1; RC=$?; }
   secrets() { grep -E '^(POSTGRES_PASSWORD|JWT_SECRET|SMS_API_KEY|DATA_ENCRYPTION_KEY)=' "${G}/staging.env"; }
   bs X=1; expect 'bootstrap: first run writes staging.env' 0 --has 'DATA_ENCRYPTION_KEY set'
   check 'bootstrap: the four secrets are generated' '[ "$(secrets | grep -cE "=.{24,}")" = 4 ]'
+  check 'bootstrap: staging gives the SMS stub the same throwaway key' '[ "$(grep ^SMS_STUB_API_KEY= "${G}/staging.env" | cut -d= -f2)" = "$(grep ^SMS_API_KEY= "${G}/staging.env" | cut -d= -f2)" ]'
   check 'bootstrap: no generated secret is printed' '! grep -qF -f <(secrets | cut -d= -f2-) "${T}/out"'
   cp "${G}/staging.env" "${G}/first.env"; before="$(/usr/bin/stat -c %Y "${G}/staging.env")"; sleep 2
   : > "${G}/chmod.log"
@@ -61,6 +62,22 @@ EOF
   check 'bootstrap: no needless chmod on a re-run (it would void the live check)' '! grep -q " staging.env$" "${G}/chmod.log"'
   : > "${G}/chmod.log"; bs FAKE_MODE=644
   check 'bootstrap: a wrong mode is still put back to 600' 'grep -qx "chmod 600 staging.env" "${G}/chmod.log"'
+  cp "${G}/staging.env" "${G}/keep.env"
+  sed -i 's/^SMS_ADAPTER=.*/SMS_ADAPTER=msg91/' "${G}/staging.env"; grep -q ^SMS_ADAPTER= "${G}/staging.env" || echo SMS_ADAPTER=msg91 >> "${G}/staging.env"
+  for k in SMS_TEMPLATE_ID SMS_SENDER_ID SMS_DLT_ENTITY_ID SMS_DLT_TEMPLATE_ID; do sed -i "/^${k}=/d" "${G}/staging.env"; echo "${k}=fake" >> "${G}/staging.env"; done
+  bs MODE_FLAG=pilot; check 'bootstrap: pilot gives the SMS stub a key that is not the MSG91 key' '[ "${RC}" = 0 ] && [ "$(grep ^SMS_STUB_API_KEY= "${G}/staging.env" | cut -d= -f2)" != "$(grep ^SMS_API_KEY= "${G}/staging.env" | cut -d= -f2)" ]'
+  sed -i 's/^SMS_API_KEY=.*/SMS_API_KEY=real-msg91-key-fake/' "${G}/staging.env"; bs X=1
+  check 'bootstrap: a pilot box re-run as staging never hands the stub the MSG91 key' '! grep -qx "SMS_STUB_API_KEY=real-msg91-key-fake" "${G}/staging.env"'
+  cp "${G}/keep.env" "${G}/staging.env"
+  # ---- the sshd section, with fake sudo and sshd
+  sed -n '/^# SSH: keys only, no root/,/^sudo tee \/etc\/apt/p' "${ROOT}/deploy/staging/bootstrap_server.sh" | sed '$d' | sed 's#/etc/ssh/sshd_config.d#./sshd.d#g' > "${G}/ssh.sh"
+  mkdir -p "${G}/home/.ssh" "${G}/sshd.d"
+  sshsec() { rm -f "${G}"/sshd.d/*; ( cd "${G}" && HOME="${G}/home" SSHD_RC="$1" bash -c 'ok() { echo "$*"; }; warn() { echo "$*"; }; systemctl() { :; }; sudo() { if [ "$1" = sshd ]; then return "${SSHD_RC}"; fi; "$@"; }; . ./ssh.sh' ) > "${T}/out" 2>&1; }
+  rm -f "${G}/home/.ssh/authorized_keys"; sshsec 0
+  check 'bootstrap: without a key, password login is never turned off' '[ ! -e "${G}/sshd.d/00-fixkaro.conf" ]'
+  echo 'ssh-ed25519 AAAAfake x' > "${G}/home/.ssh/authorized_keys"; sshsec 0
+  check 'bootstrap: with a key, sshd gets keys-only and no root' 'grep -qx "PasswordAuthentication no" "${G}/sshd.d/00-fixkaro.conf" && grep -qx "PermitRootLogin no" "${G}/sshd.d/00-fixkaro.conf"'
+  sshsec 1; check 'bootstrap: a setting sshd rejects is removed again' '[ ! -e "${G}/sshd.d/00-fixkaro.conf" ]'
   sed -n '/^# For server_env_check.sh --proof/,/^fi # running record$/p' "${ROOT}/deploy/staging/bootstrap_server.sh" > "${G}/record.sh"
   rec_boot() { ( cd "${G}" && STATE_DIR="${G}" APP_DIR=x DIRTY="$1" bash -c 'git() { case "$*" in *status*) echo "${DIRTY}";; *) echo abc123;; esac; }; warn() { echo "$*"; }; DOCKER_RUN() { case "$*" in *inspect*) echo sha256:boot;; *) echo cid;; esac; }; COMPOSE=(dc); . ./record.sh' ) > "${T}/out" 2>&1; }
   rec_boot ''
@@ -98,11 +115,11 @@ case "$*" in
   *pg_dump*) [ -n "${DUMP_FAILS:-}" ] && exit 1; [ -n "${DUMP_EMPTY:-}" ] && exit 0; echo PGDMP;;
   *"pg_restore --list"*) cat >/dev/null; [ -z "${LIST_FAILS:-}" ] || exit 1;;
   *"pg_restore -U"*) cat >/dev/null; [ -z "${RESTORE_FAILS:-}" ] || exit 1;;
-  *"s3 ls"*) for d in ${LISTING:-20260101T213000Z}; do echo "x x 1 fixkaro-staging-$d.dump"; done;;
+  *"s3 ls"*) for d in ${LISTING:-20260101T213000Z}; do echo "x x 1 fixkaro-staging-$d.dump${SUFFIX:-}"; done;;
   *"s3 cp /backups"*) [ -z "${UPLOAD_FAILS:-}" ] || exit 1;;
-  *"s3 cp s3://"*) [ -z "${DOWNLOAD_FAILS:-}" ] || exit 1; echo PGDMP > backups/restore-test.dump;;
+  *"s3 cp s3://"*) [ -z "${DOWNLOAD_FAILS:-}" ] || exit 1; case "$*" in *restore-test.age*) echo "${AGE_HEAD:-age-encryption.org/v1}" > backups/restore-test.age;; *) echo PGDMP > backups/restore-test.dump;; esac;;
   *"s3 rm"*) echo "RM ${@: -2:1}" >> "${SIM}/rm.log";;
-  *"migrate status"*) [ -n "${DB_DOWN:-}" ] && { echo "Error: P1001 can not reach database"; exit 1; }; echo "1 migration not yet been applied"; exit 1;;
+  *"migrate status"*) [ -n "${DB_DOWN:-}" ] && { echo "Error: P1001 can not reach database"; exit 1; }; echo "1 migration not yet been applied"; [ -z "${PENDING_NAME:-}" ] || echo "${PENDING_NAME}"; exit 1;;
   *"migrate deploy"*) echo "applied";;
   *psql*) case "$*" in *_prisma_migrations*) echo "${MIGRATIONS:-43}|1|1|1";; *) :;; esac;;
 esac
@@ -135,6 +152,21 @@ if want backup; then
   sed -i 's/^BACKUP_KEEP_MONTHLY=.*/BACKUP_KEEP_MONTHLY=13/' "${B}/st/backup.env"; : > "${B}/rm.log"; om="$(date -u -d '200 days ago' +%Y%m)"
   st "${B}" backup.sh LISTING="${om}01T213000Z ${om}02T213000Z"
   check 'backup: the first copy of a kept month survives, the second goes' 'grep -q "${om}02" "${B}/rm.log" && ! grep -q "${om}01" "${B}/rm.log"'
+  # ---- client-side encryption of the bucket copy, and log size
+  shim "${B}/bin/age" 'while [ $# -gt 0 ]; do case "$1" in -r) shift 2;; -o) out="$2"; shift 2;; *) shift;; esac; done; echo age-encryption.org/v1 > "$out"'
+  KEY="age1$(printf '%058d' 0)"; rm -f "${B}"/st/backups/*
+  : > "${B}/calls.log"; st "${B}" backup.sh BACKUP_AGE_RECIPIENT="${KEY}"
+  check 'backup: with a key, only the encrypted file is uploaded' '[ "${RC}" = 0 ] && grep -q "s3 cp /backups/fixkaro-staging-.*\.dump\.age " "${B}/calls.log" && ! grep -qE "s3 cp /backups/[^ ]*\.dump " "${B}/calls.log"'
+  check 'backup: ... and the local dump is still there, the .age copy is not' '[ "$(dumps "${B}")" = 1 ] && [ -z "$(ls "${B}"/st/backups/*.age 2>/dev/null)" ]'
+  st "${B}" backup.sh BACKUP_AGE_RECIPIENT=AGE-SECRET-KEY-1XXXX; expect 'backup: a private key as recipient is refused' 1 --has 'public key'
+  : > "${B}/rm.log"; st "${B}" backup.sh SUFFIX=.age LISTING="${om}01T213000Z ${om}02T213000Z"
+  check 'backup: retention also deletes old encrypted copies' 'grep -q "${om}02T213000Z.dump.age" "${B}/rm.log"'
+  st "${B}" restore-test.sh SUFFIX=.age LISTING=20990101T000000Z; expect 'restore-test: an encrypted copy without its local twin fails' 1 --has 'no local copy'
+  echo PGDMP > "${B}/st/backups/fixkaro-staging-20990101T000000Z.dump"
+  st "${B}" restore-test.sh SUFFIX=.age LISTING=20990101T000000Z; expect 'restore-test: an encrypted copy with its local twin passes' 0 --has 'RESTORE TEST PASSED'
+  st "${B}" restore-test.sh SUFFIX=.age LISTING=20990101T000000Z AGE_HEAD=PGDMP; expect 'restore-test: a bucket copy that is not an age file fails' 1 --has 'not an age file'
+  head -c 6000000 /dev/zero | tr '\0' 'x' | fold -w 80 > "${B}/st/backups/backup.log"
+  st "${B}" backup.sh X=1; check 'backup: an oversized log is trimmed' '[ "$(wc -c < "${B}/st/backups/backup.log")" -lt 1000000 ]'
   st "${B}" restore-test.sh FAKE_MODE=644; expect 'restore-test: world-readable env file is refused' 1 --has 'chmod 600'
   : > "${B}/calls.log"; st "${B}" restore-test.sh X=1
   check 'restore-test: the dump is restored into the scratch database only' 'grep -q "pg_restore -U" "${B}/calls.log" && ! grep "pg_restore -U" "${B}/calls.log" | grep -qv -- "-d fixkaro_restore_test "'
@@ -178,6 +210,12 @@ if want migrate; then
   echo PGDMP > "${M}/st/backups/fixkaro-staging-20260101T000000Z.dump"; touch -d '3 hours ago' "${M}/st/backups/"*.dump
   : > "${M}/calls.log"; st "${M}" migrate.sh X=1; check 'migrate: an old backup is refused' '[ "${RC}" != 0 ] && nodeploy'
   touch "${M}/st/backups/"*.dump
+  : > "${M}/calls.log"; st "${M}" migrate.sh X=1; check 'migrate: a dump that never left the box is refused' '[ "${RC}" != 0 ] && grep -q "was not uploaded" "${T}/out" && nodeploy'
+  : > "${M}/st/backups/fixkaro-staging-20260101T000000Z.dump.uploaded"
+  risky=20260102000000_drop_thing; mkdir -p "${M}/st/../../backend/prisma/migrations/${risky}"
+  echo 'ALTER TABLE t DROP COLUMN c;' > "${M}/st/../../backend/prisma/migrations/${risky}/migration.sql"
+  : > "${M}/calls.log"; st "${M}" migrate.sh PENDING_NAME=${risky}; check 'migrate: a data-removing migration needs its own yes' '[ "${RC}" != 0 ] && grep -q "${risky}" "${T}/out" && nodeploy'
+  : > "${M}/calls.log"; ARGS=--yes-destructive st "${M}" migrate.sh PENDING_NAME=${risky}; check 'migrate: with --yes-destructive it applies' '[ "${RC}" = 0 ] && ! nodeploy'
   : > "${M}/calls.log"; st "${M}" migrate.sh FAKE_MODE=644; check 'migrate: world-readable env file is refused' '[ "${RC}" != 0 ] && grep -q "chmod 600" "${T}/out" && nodeploy'
   : > "${M}/calls.log"; ARGS=--dry-run st "${M}" migrate.sh X=1; check 'migrate: --dry-run applies nothing' '[ "${RC}" = 0 ] && nodeploy'
   : > "${M}/calls.log"; st "${M}" migrate.sh DB_DOWN=1; check 'migrate: unreachable database applies nothing' '[ "${RC}" != 0 ] && nodeploy'

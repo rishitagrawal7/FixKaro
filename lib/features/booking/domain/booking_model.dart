@@ -268,11 +268,13 @@ class UserAddress {
       'houseFlatNumber': houseFlatNumber,
       'buildingSociety': buildingSociety,
       'street': street,
-      'streetArea': sArea,
+      // Required by the server (address.controller.ts:28): with no street typed, the flat line is all there is
+      'streetArea': sArea.isNotEmpty ? sArea : hFlat,
       'area': area,
       'locality': locality,
       'city': city,
-      'state': state,
+      // The server refuses a null state (it only fills in a missing one)
+      if (state != null && state!.isNotEmpty) 'state': state,
       'pincode': pincode,
       'landmark': landmark,
       'contactNumber': contactNumber,
@@ -635,6 +637,9 @@ class BookingModel {
   /// Paid in full, online or in cash: no "Payment due" card. The server sends 'Paid in Cash' after the
   /// professional confirms cash (PJ-12); the other two are older labels kept for safety.
   bool get isPaymentSettled => const {'Paid Online', 'Paid in Cash', 'Settled in Cash', 'Paid via Cash'}.contains(paymentStatus);
+
+  /// Money may still arrive, so a finished job is worth watching. A refunded or part-paid one is not polled for ever.
+  bool get isAwaitingPayment => !isPaymentSettled && !const {'Refunded', 'Refund Processing', 'Partially Paid'}.contains(paymentStatus);
 
   /// The payment status in the reader's language. [paymentStatus] stays the server's value for logic.
   String get paymentStatusLabel => switch (paymentStatus) {
