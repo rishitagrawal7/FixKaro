@@ -66,8 +66,9 @@ fi
 if want local; then
   B="${T}/lc/bin"; R="${T}/lc/repo"
   mkdir -p "${R}/deploy/staging" "${R}/scripts/staging"
-  cp "${ROOT}"/deploy/staging/{local_check.sh,image_checks.sh,staging.env.example,docker-compose.yml} "${R}/deploy/staging/"
-  shim "${B}/docker" 'case "$1" in inspect) echo healthy;; compose) case "$*" in *" ps -q"*) echo cid;; esac;; esac; exit 0'
+  cp "${ROOT}"/deploy/staging/{local_check.sh,image_checks.sh,db_roles.sh,staging.env.example,docker-compose.yml} "${R}/deploy/staging/"
+  shim "${B}/docker" 'case "$1" in inspect) echo healthy;; compose) case "$*" in *" ps -q"*) echo cid;; *"psql -X"*) cat >/dev/null;; esac;; esac; exit 0'
+  shim "${B}/stat" 'case "$*" in *%a*) echo 600;; *) /usr/bin/stat "$@";; esac'
   shim "${B}/curl" 'case "$*" in *ready*) echo "{\"database\":\"connected\"}";; *health*) echo "{\"status\":\"ok\"}";; esac'
   printf '#!/usr/bin/env bash\necho "PASS  /health"\nexit 1\n' > "${R}/scripts/staging/smoke.sh"
   run env PATH="${B}:${PATH}" bash "${R}/deploy/staging/local_check.sh"

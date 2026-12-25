@@ -30,6 +30,10 @@
 `STAGING_RUNBOOK.md`, including `bash db_roles.sh`. The old `deploy_update.sh` does not know the roles: with no
 pending migration it fails to start the new backend and rolls back.
 
+**Merge blocker:** `b17-app-control-extended.controller.ts` runs `CREATE TABLE IF NOT EXISTS config_lifecycle` on each
+request. The app role may not, so the admin Config Lifecycle screen returns an error. Remove
+`ensureConfigLifecycleTable` (a migration already makes the table) before this is deployed.
+
 ## Rate limits: ACCEPTED as they are
 
 Standard Caddy has no rate limiting; it needs a plugin (custom image). The backend limits, per IP or signed-in user

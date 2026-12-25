@@ -189,6 +189,7 @@ docker compose --env-file staging.env exec -T postgres psql -U fixkaro -d postgr
 docker compose --env-file staging.env exec -T postgres psql -U fixkaro -d postgres -c "CREATE DATABASE fixkaro"
 docker compose --env-file staging.env exec -T postgres pg_restore -U fixkaro -d fixkaro --no-owner --no-privileges < backups/<dump-file>   # streamed from the host: dumps are 600 and owned by you
 git checkout <previous-tag>
+if [ -f db_roles.sh ]; then bash db_roles.sh; fi   # the restore removed the app's table rights
 docker compose --env-file staging.env up -d --build
 ```
 If the whole server is lost: create a new instance from the latest automatic snapshot (Lightsail →
