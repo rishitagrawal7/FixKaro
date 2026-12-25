@@ -311,6 +311,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 (msg['senderType'] == 'customer') ||
                                 (msg['isCustomer'] == true);
                             final text = msg['messageText'] ?? msg['text'] ?? '';
+                            final photo = msg['attachmentUrl']?.toString() ?? '';
                             final timeStr = chatTimeLabel(msg['createdAt']);
 
                             return Align(
@@ -342,6 +343,17 @@ class _ChatScreenState extends State<ChatScreen> {
                                       ? CrossAxisAlignment.end
                                       : CrossAxisAlignment.start,
                                   children: [
+                                    if (photo.startsWith('http'))
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 6),
+                                        child: Image.network(
+                                          photo,
+                                          key: const Key('chat_photo'),
+                                          width: 200,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined, size: 40),
+                                        ),
+                                      ),
                                     Text(
                                       text.toString(),
                                       style: TextStyle(

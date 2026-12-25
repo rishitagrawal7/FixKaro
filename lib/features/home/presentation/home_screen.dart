@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/network/api_client.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -1380,8 +1381,26 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
     }
   }
 
-  void _applyPinLocation() {
+  /// Only a clear "no" from the server stops the PIN; offline browsing still works.
+  Future<bool> _isOutsideServiceArea(String pincode) async {
+    try {
+      final area = await const HomeRepository().checkServiceArea(pincode);
+      return area['isServiceable'] == false;
+    } catch (e) {
+      return e is ApiException && e.statusCode == 404;
+    }
+  }
+
+  Future<void> _applyPinLocation() async {
     if (_pinResult.status == PinCodeStatus.success && _pinResult.city != null) {
+      final outside = await _isOutsideServiceArea(_pinResult.pincode!);
+      if (!mounted) return;
+      if (outside) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('area.pin_not_served', {'pincode': _pinResult.pincode}))),
+        );
+        return;
+      }
       final state = FixKaroLocationState(
         label:
             tr('home.fmt_selectedlocalityname_city', {'_selectedLocalityName': _selectedLocalityName ?? _pinResult.city, 'city': _pinResult.city}),

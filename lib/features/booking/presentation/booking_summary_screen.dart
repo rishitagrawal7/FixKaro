@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:async';
 import '../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart';
@@ -511,11 +512,11 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
       return DateTime(date.year, date.month, date.day, date.hour, date.minute);
     }
     try {
-      final match = RegExp(r'(\d{1,2}):(\d{2})\s*(AM|PM)', caseSensitive: false).firstMatch(timeSlot);
+      final match = RegExp(r'(\d{1,2}):(\d{2})\s*(AM|PM)?', caseSensitive: false).firstMatch(timeSlot);
       if (match != null) {
         var hour = int.parse(match.group(1)!);
         final minute = int.parse(match.group(2)!);
-        final ampm = match.group(3)!.toUpperCase();
+        final ampm = match.group(3)?.toUpperCase();
         if (ampm == 'PM' && hour != 12) hour += 12;
         if (ampm == 'AM' && hour == 12) hour = 0;
         return DateTime(date.year, date.month, date.day, hour, minute);
@@ -936,9 +937,11 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                     const SizedBox(height: 8),
                                     ...<PaymentMethodType>[
                                       PaymentMethodType.payOnCompletion,
-                                      PaymentMethodType.upi,
-                                      PaymentMethodType.creditDebitCard,
-                                      PaymentMethodType.netBanking,
+                                      if (FeatureFlagService.instance.offerOnlinePayment) ...[
+                                        PaymentMethodType.upi,
+                                        PaymentMethodType.creditDebitCard,
+                                        PaymentMethodType.netBanking,
+                                      ],
                                     ].map((PaymentMethodType method) {
                                       final isSelected =
                                           _selectedPaymentMethod == method;

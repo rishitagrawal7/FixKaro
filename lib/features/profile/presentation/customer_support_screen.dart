@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/booking/presentation/help_cards.dart';
 import 'package:flutter/material.dart';
 import '../../../core/config/support_config.dart';
 import '../../../core/widgets/grievance_officer_section.dart';
@@ -303,15 +304,30 @@ class CustomerSupportScreen extends StatelessWidget {
     if (bookings.isEmpty) {
       showDialog(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: Text(tr('customer_support.booking_linked_support')),
-          content: Text(
-            tr('customer_support.official_support_tickets_are_linked', {'categoryTitle': categoryTitle}),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(tr('customer_support.official_support_tickets_are_linked', {'categoryTitle': categoryTitle})),
+                const SizedBox(height: 12),
+                const HelpContacts(),
+              ],
+            ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => Navigator.of(dialogContext).pop(),
               child: Text(tr('customer_support.understood')),
+            ),
+            ElevatedButton(
+              key: const Key('support_report_problem'),
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                ReportProblemSheet.show(context);
+              },
+              child: Text(tr('customer_support.report_a_problem')),
             ),
           ],
         ),
@@ -392,7 +408,10 @@ class CustomerSupportScreen extends StatelessWidget {
 
 /// "My tickets": loads once, shows an error with Retry when it cannot, and can be pulled to refresh.
 class CustomerTicketsTab extends StatefulWidget {
-  const CustomerTicketsTab({super.key, this.loadTickets});
+  const CustomerTicketsTab({super.key, this.loadTickets, this.loadClaims});
+
+  /// Fetches warranty claims; tests pass their own.
+  final Future<dynamic> Function()? loadClaims;
 
   /// Fetches the tickets; tests pass their own. Errors are shown, never turned into an empty list.
   final Future<dynamic> Function()? loadTickets;
@@ -404,7 +423,41 @@ class CustomerTicketsTab extends StatefulWidget {
 class _CustomerTicketsTabState extends State<CustomerTicketsTab> {
   late Future<dynamic> _tickets;
 
-  Future<dynamic> _load() => (widget.loadTickets ?? () => ApiClient().get(ApiConfig.customerSupportTickets))();
+  /// Warranty claims are filed apart from tickets; both belong in this list.
+  Future<dynamic> _load() async {
+    // A test that supplies the tickets supplies the claims too, or has none
+    final claims = (widget.loadClaims ??
+        (widget.loadTickets == null
+            ? () => ApiClient().get('${ApiConfig.baseUrl}/api/v1/customer/warranty-claims')
+            : () async => const []))();
+    final results = await Future.wait<dynamic>([
+      (widget.loadTickets ?? () => ApiClient().get(ApiConfig.customerSupportTickets))(),
+      claims,
+    ]);
+    return {'tickets': _ticketsOf(results[0]), 'claims': results[1]};
+  }
+
+  static List<dynamic> _ticketsOf(dynamic data) {
+    if (data is! Map) return const [];
+    if (data['data'] is Map && data['data']['tickets'] is List) return data['data']['tickets'] as List;
+    return data['tickets'] is List ? data['tickets'] as List : const [];
+  }
+
+  static List<dynamic> _claimTickets(dynamic data) {
+    final list = data is Map ? data['data'] : data;
+    if (list is! List) return const [];
+    return [
+      for (final claim in list.whereType<Map>())
+        <String, dynamic>{
+          'status': claim['status'],
+          'subject': tr('customer_support.warranty_claim'),
+          'category': claim['issueCategory'],
+          'description': claim['description'],
+          'agentNotes': claim['resolutionNotes'],
+          'createdAt': claim['createdAt'],
+        },
+    ];
+  }
 
   @override
   void initState() {
@@ -473,14 +526,7 @@ class _CustomerTicketsTabState extends State<CustomerTicketsTab> {
         }
 
         final data = snapshot.data;
-        List<dynamic> tickets = [];
-        if (data is Map<String, dynamic>) {
-          if (data['data'] is Map && data['data']['tickets'] is List) {
-            tickets = data['data']['tickets'] as List;
-          } else if (data['tickets'] is List) {
-            tickets = data['tickets'] as List;
-          }
-        }
+        final tickets = data is Map ? [..._claimTickets(data['claims']), ...data['tickets'] as List] : const [];
 
         if (tickets.isEmpty) {
           return _refreshable(

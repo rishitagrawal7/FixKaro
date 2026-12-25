@@ -1,3 +1,5 @@
+import 'package:fixkaro_app/features/booking/presentation/help_cards.dart';
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -373,7 +375,7 @@ class _ActiveBookingTrackingScreenState
                               const SizedBox(height: 14),
                               Row(
                                 children: [
-                                  Expanded(
+                                  if (FeatureFlagService.instance.offerOnlinePayment) Expanded(
                                     child: ElevatedButton.icon(
                                       key: const Key('tracking_retry_payment'),
                                       onPressed: _payBusy ? null : () => _payOnline(
@@ -695,8 +697,9 @@ class _ActiveBookingTrackingScreenState
                                   CircleAvatar(
                                     radius: 26,
                                     backgroundColor: FixKaroTheme.softFawn,
+                                    foregroundImage: (pro.avatarUrl?.startsWith('http') ?? false) ? NetworkImage(pro.avatarUrl!) : null,
                                     child: Text(
-                                      pro.name.substring(0, 1),
+                                      pro.name.isEmpty ? '?' : pro.name.substring(0, 1),
                                       style: const TextStyle(
                                         fontSize: 20,
                                         fontWeight: FontWeight.bold,
@@ -809,6 +812,7 @@ class _ActiveBookingTrackingScreenState
                           ),
                         ),
                         const SizedBox(height: FixKaroDesignSystem.spacingLg),
+                        SlowSearchNotice(since: booking.createdAt),
                       ],
 
                       // Google Maps Integration Boundary Container
@@ -830,6 +834,9 @@ class _ActiveBookingTrackingScreenState
                           );
                         },
                       ),
+                      const SizedBox(height: FixKaroDesignSystem.spacingLg),
+
+                      BookingHelpCard(booking: booking),
                       const SizedBox(height: FixKaroDesignSystem.spacingLg),
 
                       // Post-Service Settlement Section (UPI QR & Cash Settlement)
@@ -894,7 +901,7 @@ class _ActiveBookingTrackingScreenState
                                 const SizedBox(height: 16),
                                 Row(
                                   children: [
-                                    Expanded(
+                                    if (FeatureFlagService.instance.offerOnlinePayment) Expanded(
                                       child: ElevatedButton.icon(
                                         key: const Key('tracking_pay_online'),
                                         onPressed: _payBusy ? null : () => _payOnline(
@@ -1493,7 +1500,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
                   BookingTrackingSheet.show(
                     context,
                     bookingId: widget.bookingId,
-                    bookingReference: widget.bookingId,
+                    bookingReference: BookingRepository.instance.bookingsNotifier.value.where((b) => b.id == widget.bookingId).firstOrNull?.displayReference ?? widget.bookingId,
                     customerLatitude: widget.address.latitude,
                     customerLongitude: widget.address.longitude,
                   );

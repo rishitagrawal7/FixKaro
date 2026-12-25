@@ -11,6 +11,7 @@ const _known = {
   'SLOT_UNAVAILABLE': 'err_slot_taken',
   'SLOT_CONFLICT': 'err_slot_taken',
   'SERVICE_AREA_NOT_SERVICEABLE': 'err_not_serviceable',
+  'AREA_NOT_SERVICEABLE': 'err_not_serviceable',
   'AREA_TEMPORARILY_UNAVAILABLE': 'err_not_serviceable',
   'SERVICE_TEMPORARILY_UNAVAILABLE': 'err_service_paused',
   'MIN_ORDER_NOT_MET': 'err_coupon_min_order',

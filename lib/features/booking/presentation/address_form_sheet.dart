@@ -287,7 +287,9 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
       );
     } else {
       setState(() {
-        _gpsMessage = detected.message ?? tr('address_form.location_unavailable');
+        _gpsMessage = detected.latitude != null && detected.longitude != null
+            ? tr('address_form.gps_saved_type_city')
+            : detected.message ?? tr('address_form.location_unavailable');
       });
     }
   }

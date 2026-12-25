@@ -1009,6 +1009,33 @@ class BookingRepository {
     return null;
   }
 
+  /// [checkServiceEligibility], except that nobody being online right now is not a refusal: the server
+  /// still takes the booking for a served PIN and assigns someone later. Adds `noProOnline` then.
+  Future<Map<String, dynamic>?> checkAreaBookable({
+    String? serviceId,
+    String? categorySlug,
+    String? pincode,
+    String? city,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final result = await checkServiceEligibility(
+        serviceId: serviceId,
+        categorySlug: categorySlug,
+        pincode: pincode,
+        city: city,
+        latitude: latitude,
+        longitude: longitude);
+    if (result == null || result['serviceAvailable'] != false || (pincode ?? '').isEmpty) return result;
+    try {
+      final area = await const HomeRepository().checkServiceArea(pincode!);
+      if (area['isServiceable'] == true) return {...result, 'serviceAvailable': true, 'noProOnline': true};
+    } catch (e) {
+      debugPrint('BookingRepository: service area lookup failed: $e');
+    }
+    return result;
+  }
+
   Future<Map<String, dynamic>?> rescheduleBookingOnBackend(
     String bookingId, {
     required String newScheduledDate,

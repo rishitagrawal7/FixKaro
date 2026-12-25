@@ -67,11 +67,15 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
   String? _detectedRoad;
   String? _permissionError;
 
+  /// False while the pin is only our starting guess.
+  bool _pinChosen = false;
+
   @override
   void initState() {
     super.initState();
-    _latitude = widget.initialLatitude ?? 28.6139;
-    _longitude = widget.initialLongitude ?? 77.2090;
+    _latitude = widget.initialLatitude ?? 26.2183; // Gwalior, the pilot city
+    _longitude = widget.initialLongitude ?? 78.1828;
+    _pinChosen = widget.initialLatitude != null && widget.initialLongitude != null;
     _detectedCity = widget.initialCity;
     _detectedPincode = widget.initialPincode;
 
@@ -166,6 +170,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
 
   void _onCoordinatesNudge(double deltaLat, double deltaLon) {
     setState(() {
+      _pinChosen = true;
       _latitude = (_latitude + deltaLat).clamp(-90.0, 90.0);
       _longitude = (_longitude + deltaLon).clamp(-180.0, 180.0);
     });
@@ -211,6 +216,9 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
               _mapController = controller;
             },
             onCameraMove: (position) {
+              if (!_pinChosen && (position.target.latitude != _latitude || position.target.longitude != _longitude)) {
+                setState(() => _pinChosen = true);
+              }
               _latitude = position.target.latitude;
               _longitude = position.target.longitude;
               _currentZoom = position.zoom;
@@ -433,7 +441,7 @@ class _MapLocationPickerScreenState extends State<MapLocationPickerScreen> {
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         // Not while the address is still being looked up
-                        onPressed: _isGeocoding ? null : _confirmLocation,
+                        onPressed: _isGeocoding || !_pinChosen ? null : _confirmLocation,
                         icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
                         label: Text(tr('map_location_picker.confirm_service_location')),
                       ),

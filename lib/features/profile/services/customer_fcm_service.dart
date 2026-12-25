@@ -117,6 +117,23 @@ class CustomerFcmService {
   void _handleIncomingMessage(RemoteMessage message) {
     // Refresh customer bookings in foreground so UI stays synchronized
     BookingRepository.instance.syncBookingsFromBackend();
+    showForegroundBanner(message);
+  }
+
+  /// Android shows nothing for a push while the app is open, so show it here.
+  @visibleForTesting
+  void showForegroundBanner(RemoteMessage message) {
+    final context = FixKaroApp.navigatorKey.currentContext;
+    if (context == null) return;
+    final text = [message.notification?.title, message.notification?.body]
+        .where((part) => part != null && part.isNotEmpty)
+        .join('\n');
+    if (text.isEmpty) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      key: const Key('push_banner'),
+      content: Text(text),
+      duration: const Duration(seconds: 8),
+    ));
   }
 
   void _handleNotificationTap(RemoteMessage message) {
