@@ -46,7 +46,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
 
   void _showConfigDialog() {
     final referrerRewardCtrl = TextEditingController(text: rupeesText((_config?['referrerRewardPaise'] ?? 25000) as num));
-    final inviteeRewardCtrl = TextEditingController(text: rupeesText((_config?['inviteeRewardPaise'] ?? 25000) as num));
+    final inviteeRewardCtrl = TextEditingController(text: rupeesText((_config?['refereeRewardPaise'] ?? 15000) as num));
     final minQualifyingCtrl = TextEditingController(text: rupeesText((_config?['minQualifyingAmountPaise'] ?? 50000) as num));
     final maxReferralsCtrl = TextEditingController(text: (_config?['maxReferralsPerUser'] ?? 10).toString());
     bool fraudCheck = _config?['abuseFraudCheckEnabled'] == true;
@@ -118,7 +118,7 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                     final messenger = ScaffoldMessenger.of(this.context);
                     final saved = await _repository.updateReferralConfig({
                       'referrerRewardPaise': (double.parse(referrerRewardCtrl.text.trim()) * 100).round(),
-                      'inviteeRewardPaise': (double.parse(inviteeRewardCtrl.text.trim()) * 100).round(),
+                      'refereeRewardPaise': (double.parse(inviteeRewardCtrl.text.trim()) * 100).round(),
                       'minQualifyingAmountPaise': (double.parse(minQualifyingCtrl.text.trim()) * 100).round(),
                       'maxReferralsPerUser': int.parse(maxReferralsCtrl.text.trim()),
                       'abuseFraudCheckEnabled': fraudCheck,

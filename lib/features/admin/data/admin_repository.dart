@@ -6666,7 +6666,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().get(
-        '${ApiConfig.baseUrl}/api/v1/admin/fraud-cases',
+        '${ApiConfig.baseUrl}/api/v1/admin/fraud/cases',
       );
       if (apiData(res) != null) {
         return (apiData(res) as Map).cast<String, dynamic>();
@@ -6708,7 +6708,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().patch(
-        '${ApiConfig.baseUrl}/api/v1/admin/fraud-cases/$caseId',
+        '${ApiConfig.baseUrl}/api/v1/admin/fraud/cases/$caseId',
         body: updates ?? {},
       );
       return apiOk(res);
@@ -7053,7 +7053,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().get(
-        '${ApiConfig.baseUrl}/api/v1/admin/platform-rules',
+        '${ApiConfig.baseUrl}/api/v1/admin/rules',
       );
       if (apiData(res) is List) {
         return (apiData(res) as List).cast<Map<String, dynamic>>();
@@ -7090,7 +7090,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/platform-rules/test',
+        '${ApiConfig.baseUrl}/api/v1/admin/rules/test',
         body: sampleContext ?? {},
       );
       if (apiData(res) is Map) {
@@ -7109,7 +7109,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/platform-rules/$ruleId/approval',
+        '${ApiConfig.baseUrl}/api/v1/admin/rules/$ruleId/approval',
         body: {'action': action ?? approvalStatus},
       );
       return apiOk(res);
@@ -7223,7 +7223,7 @@ class AdminRepository {
   }) async {
     try {
       final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/privacy-requests/$reqId/legal-hold',
+        '${ApiConfig.baseUrl}/api/v1/admin/privacy/requests/$reqId/legal-hold',
         body: {
           'legalHold': legalHold,
           'legalHoldReason': ?legalHoldReason,

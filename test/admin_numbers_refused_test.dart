@@ -260,7 +260,7 @@ void main() {
   });
 
   testWidgets('referral rewards keep their paise in the box and when saved', (tester) async {
-    final api = FakeApi({'GET /referrals/program-config': ok({'referrerRewardPaise': 25050, 'inviteeRewardPaise': 10000, 'minQualifyingAmountPaise': 49999})});
+    final api = FakeApi({'GET /referrals/program-config': ok({'referrerRewardPaise': 25050, 'refereeRewardPaise': 10000, 'minQualifyingAmountPaise': 49999})});
     await api.run(() async {
       await screen(tester, const AdminReferralGrowthView());
       await press(tester, find.text('Program Controls'));
@@ -268,7 +268,7 @@ void main() {
       await press(tester, find.text('Save Program Settings'));
     });
     final sent = api.writes.single.$2 as Map;
-    expect([sent['referrerRewardPaise'], sent['inviteeRewardPaise'], sent['minQualifyingAmountPaise']], [25050, 10000, 49999]);
+    expect([sent['referrerRewardPaise'], sent['refereeRewardPaise'], sent['minQualifyingAmountPaise']], [25050, 10000, 49999]);
   });
 
   testWidgets('a referral save the server refuses is shown, not swallowed', (tester) async {
@@ -279,6 +279,15 @@ void main() {
       await press(tester, find.text('Save Program Settings'));
     });
     expect(find.text('Referral settings were not saved. Please try again.'), findsOneWidget);
+  });
+
+  test('the fraud and rule lists are read where the server serves them', () async {
+    final api = FakeApi();
+    await api.run(() async {
+      await AdminRepository.instance.fetchFraudCases();
+      await AdminRepository.instance.fetchPlatformRules();
+    });
+    expect([for (final u in api.reads) u.path], ['/api/v1/admin/fraud/cases', '/api/v1/admin/rules']);
   });
 
   testWidgets('the payout threshold keeps its paise', (tester) async {
