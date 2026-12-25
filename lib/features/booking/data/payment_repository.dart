@@ -10,6 +10,7 @@ import '../../../core/services/analytics_service.dart';
 import '../../profile/data/profile_repository.dart';
 import '../domain/payment_model.dart';
 import 'booking_repository.dart';
+import 'cash_payment_recorder.dart';
 import 'razorpay_web.dart';
 
 class PaymentResult {
@@ -227,6 +228,20 @@ class PaymentRepository {
     required double amount,
     bool forceSimulatedFailure = false,
   }) async {
+    if (CashPaymentRecorder.blocksOnlinePayment(bookingId)) {
+      return PaymentResult(
+        isSuccess: false,
+        transaction: PaymentTransaction(
+          transactionId: 'TXN-CASH-CLAIMED',
+          bookingId: bookingId,
+          method: method,
+          amount: amount,
+          status: PaymentStatus.cancelled,
+          createdAt: DateTime.now(),
+        ),
+        message: tr('pay_msg_cash_claimed'),
+      );
+    }
     if (_isPaying) {
       return PaymentResult(
         isSuccess: false,

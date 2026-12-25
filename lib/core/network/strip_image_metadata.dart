@@ -4,20 +4,38 @@ import 'api_client.dart';
 
 /// Removes GPS, EXIF, XMP and text metadata from a photo before it leaves the phone (audit U-04).
 /// The server stores the bytes as they arrive, so every upload goes through this. A JPEG keeps only its
-/// orientation, so it is not shown rotated. PDFs and other files come back untouched.
+/// orientation, so it is not shown rotated.
 ///
-/// A damaged image is sent as it is only when it holds nothing that looks like metadata; otherwise it is
-/// refused with an [ApiException], because it cannot be cleaned.
+/// Anything that cannot be cleaned is refused with an [ApiException] rather than sent: a damaged image, a
+/// file of another type, and a PDF that carries a photo's EXIF or XMP. Other PDFs come back untouched.
 Uint8List stripImageMetadata(Uint8List bytes) {
   try {
     if (_has(bytes, const [0xFF, 0xD8, 0xFF])) return _jpeg(bytes);
     if (_has(bytes, const [0x89, 0x50, 0x4E, 0x47])) return _png(bytes);
     if (_has(bytes, 'RIFF'.codeUnits) && _has(bytes, 'WEBP'.codeUnits, 8)) return _webp(bytes);
-    return bytes;
+    if (_has(bytes, '%PDF'.codeUnits)) return _pdf(bytes);
   } on FormatException {
-    if (!_mayHoldMetadata(bytes)) return bytes;
-    throw const ApiException(code: 'PHOTO_UNREADABLE', message: 'The photo could not be read.', statusCode: 415);
+    throw _unreadable;
+  } on RangeError {
+    throw _unreadable;
   }
+  throw const ApiException(code: 'UNSUPPORTED_FILE', message: 'Unsupported format.', statusCode: 415);
+}
+
+const _unreadable = ApiException(code: 'PHOTO_UNREADABLE', message: 'The photo could not be read.', statusCode: 415);
+
+/// An embedded JPEG keeps its own EXIF or XMP, and rewriting a PDF safely is not worth it: refuse it.
+/// A photo packed inside a compressed PDF stream cannot be seen here.
+Uint8List _pdf(Uint8List bytes) {
+  for (final marker in ['Exif\u0000\u0000', 'http://ns.adobe.com/xap/1.0/\u0000']) {
+    final m = marker.codeUnits;
+    for (var i = bytes.indexOf(m[0]); i >= 0; i = bytes.indexOf(m[0], i + 1)) {
+      if (_has(bytes, m, i)) {
+        throw const ApiException(code: 'PDF_HAS_PHOTO_DATA', message: 'This PDF holds photo details.', statusCode: 415);
+      }
+    }
+  }
+  return bytes;
 }
 
 bool _has(Uint8List bytes, List<int> signature, [int offset = 0]) {
@@ -26,19 +44,6 @@ bool _has(Uint8List bytes, List<int> signature, [int offset = 0]) {
     if (bytes[offset + i] != signature[i]) return false;
   }
   return true;
-}
-
-bool _mayHoldMetadata(Uint8List bytes) {
-  final markers = [
-    for (final m in const ['Exif\u0000', 'Photoshop 3.0', 'ns.adobe.com/', '<x:xmpmeta', 'eXIf', 'tEXt', 'zTXt', 'iTXt', 'EXIF', 'XMP '])
-      m.codeUnits,
-  ];
-  for (var i = 0; i < bytes.length; i++) {
-    for (final m in markers) {
-      if (bytes[i] == m[0] && _has(bytes, m, i)) return true;
-    }
-  }
-  return false;
 }
 
 // ── JPEG ──────────────────────────────────────────────────────────────────
@@ -102,10 +107,11 @@ Uint8List _jpeg(Uint8List b) {
   return out.takeBytes();
 }
 
-/// Of the application segments only JFIF, the colour profile and Adobe's colour flag are picture data.
+/// Frames, tables and scans (C0 to DF) are picture data; of the application segments only JFIF, the colour
+/// profile and Adobe's colour flag are. Comments, reserved and extension markers are dropped.
 bool _keepJpegSegment(Uint8List b, int marker, int payload) {
-  if (marker == 0xFE) return false; // comment
-  if (marker < 0xE0 || marker > 0xEF) return true;
+  if (marker >= 0xC0 && marker <= 0xDF) return true;
+  if (marker < 0xE0 || marker > 0xEF) return false;
   if (marker == 0xE0) return _has(b, 'JFIF\u0000'.codeUnits, payload);
   if (marker == 0xE2) return _has(b, 'ICC_PROFILE\u0000'.codeUnits, payload);
   return marker == 0xEE && _has(b, 'Adobe'.codeUnits, payload);
@@ -164,27 +170,41 @@ Uint8List _png(Uint8List b) {
 
 const _webpChunks = {'VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP'};
 
+/// Copies the picture chunks between [i] and [end]; an animation frame holds chunks of its own.
+void _webpKeep(Uint8List b, int i, int end, BytesBuilder out) {
+  final data = ByteData.sublistView(b);
+  while (i + 8 <= end) {
+    final length = data.getUint32(i + 4, Endian.little);
+    final next = i + 8 + length + (length & 1); // chunks are padded to an even length
+    if (next > end) throw const FormatException('bad chunk length');
+    final type = String.fromCharCodes(b, i, i + 4);
+    if (type == 'ANMF') {
+      if (length < 16) throw const FormatException('cut frame');
+      final frame = BytesBuilder()..add(Uint8List.sublistView(b, i + 8, i + 24));
+      _webpKeep(b, i + 24, i + 8 + length, frame);
+      final size = ByteData(4)..setUint32(0, frame.length, Endian.little);
+      out
+        ..add('ANMF'.codeUnits)
+        ..add(size.buffer.asUint8List())
+        ..add(frame.takeBytes()); // even: 16 header bytes and padded chunks
+    } else if (_webpChunks.contains(type)) {
+      var chunk = Uint8List.sublistView(b, i, next);
+      if (type == 'VP8X' && length > 0) {
+        chunk = Uint8List.fromList(chunk);
+        chunk[8] &= ~0x0C; // no EXIF, no XMP
+      }
+      out.add(chunk);
+    }
+    i = next;
+  }
+}
+
 Uint8List _webp(Uint8List b) {
   final data = ByteData.sublistView(b);
   final size = 8 + data.getUint32(4, Endian.little);
   if (size > b.length) throw const FormatException('cut file');
   final body = BytesBuilder(copy: false)..add('WEBP'.codeUnits);
-  var i = 12;
-  while (i + 8 <= size) {
-    final length = data.getUint32(i + 4, Endian.little);
-    final end = i + 8 + length + (length & 1); // chunks are padded to an even length
-    if (end > size) throw const FormatException('bad chunk length');
-    final type = String.fromCharCodes(b, i, i + 4);
-    if (_webpChunks.contains(type)) {
-      var chunk = Uint8List.sublistView(b, i, end);
-      if (type == 'VP8X' && length > 0) {
-        chunk = Uint8List.fromList(chunk);
-        chunk[8] &= ~0x0C; // no EXIF, no XMP
-      }
-      body.add(chunk);
-    }
-    i = end;
-  }
+  _webpKeep(b, 12, size, body);
   if (body.length == 4) throw const FormatException('no picture data');
   final head = ByteData(8)..setUint32(4, body.length, Endian.little);
   final out = head.buffer.asUint8List()..setAll(0, 'RIFF'.codeUnits);

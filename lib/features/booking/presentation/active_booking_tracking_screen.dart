@@ -896,8 +896,13 @@ class _ActiveBookingTrackingScreenState
                                       ),
                                 ),
                                 const SizedBox(height: 16),
+                                if (CashPaymentRecorder.isUnanswered(booking.id) && !_cashRecorder.isRunning) ...[
+                                  Text(tr('cash_claim_unanswered'), key: const Key('tracking_cash_unknown')),
+                                  const SizedBox(height: 12),
+                                ],
                                 Row(
                                   children: [
+                                    if (!CashPaymentRecorder.blocksOnlinePayment(booking.id)) ...[
                                     Expanded(
                                       child: ElevatedButton.icon(
                                         key: const Key('tracking_pay_online'),
@@ -921,6 +926,7 @@ class _ActiveBookingTrackingScreenState
                                       ),
                                     ),
                                     const SizedBox(width: 12),
+                                    ],
                                     Expanded(
                                       child: OutlinedButton.icon(
                                         onPressed: _cashRecorder.isRunning ? null : () async {
@@ -950,8 +956,9 @@ class _ActiveBookingTrackingScreenState
 
                                           if (confirmed == true) {
                                             // One request at a time; the booking turns settled when the professional confirms
-                                            setState(() {});
-                                            final outcome = await _cashRecorder.submit(booking.id, booking.totalPrice);
+                                            final sending = _cashRecorder.submit(booking.id, booking.totalPrice);
+                                            if (mounted) setState(() {});
+                                            final outcome = await sending;
                                             if (mounted) setState(() {});
                                             if (context.mounted && outcome != CashRecordOutcome.alreadyRunning) {
                                               ScaffoldMessenger.of(context).showSnackBar(

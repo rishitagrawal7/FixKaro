@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../booking/data/cash_payment_recorder.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../../../features/booking/data/payment_repository.dart';
@@ -52,7 +53,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
   @override
   void initState() {
     super.initState();
-    _isPaid = widget.booking.paymentStatus == 'Paid Online';
+    _isPaid = widget.booking.isPaymentSettled;
     if (_isPaid) _phase = 'success';
   }
 
@@ -62,7 +63,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
     if (oldWidget.booking.id != widget.booking.id ||
         oldWidget.booking.paymentStatus != widget.booking.paymentStatus) {
       setState(() {
-        _isPaid = widget.booking.paymentStatus == 'Paid Online';
+        _isPaid = widget.booking.isPaymentSettled;
         if (_isPaid) {
           _phase = 'success';
         } else if (_phase == 'success') {
@@ -124,6 +125,8 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
   @override
   Widget build(BuildContext context) {
     final isMobile = CustomerWebResponsiveContainer.isMobile(context);
+    // "I paid in cash" was sent: show where it stands, and no way to pay a second time
+    final cashClaimed = !_isPaid && CashPaymentRecorder.blocksOnlinePayment(widget.booking.id);
 
     return CustomerWebResponsiveContainer(
       padding: EdgeInsets.symmetric(
@@ -332,7 +335,14 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
                   const SizedBox(height: 20),
 
                   // ── Payment Methods Selection (when not paid) ───────
-                  if (!_isPaid) ...[
+                  if (cashClaimed)
+                    Text(
+                      CashPaymentRecorder.isUnanswered(widget.booking.id)
+                          ? tr('cash_claim_unanswered')
+                          : tr('active_booking_tracking.cash_waiting_confirm', {'totalPrice': widget.booking.totalPrice.toStringAsFixed(2)}),
+                      key: const Key('web_payment_cash_claimed'),
+                    ),
+                  if (!_isPaid && !cashClaimed) ...[
                     Text(
                       tr('web.payment.select_payment_method'),
                       style: TextStyle(

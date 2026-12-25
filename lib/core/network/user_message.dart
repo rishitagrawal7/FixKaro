@@ -55,6 +55,7 @@ const _known = {
   'UNSUPPORTED_FILE': 'err_bad_file',
   'FILE_TOO_LARGE': 'err_photo_too_large',
   'PHOTO_UNREADABLE': 'err_photo_unreadable',
+  'PDF_HAS_PHOTO_DATA': 'err_pdf_photo_data',
   'INVALID_FILE_TYPE': 'err_bad_file',
   'UNAUTHORIZED': 'err_signed_out',
   'INVALID_TOKEN': 'err_signed_out',

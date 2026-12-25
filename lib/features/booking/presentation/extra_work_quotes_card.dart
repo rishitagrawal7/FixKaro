@@ -8,6 +8,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../domain/booking_model.dart';
 import 'pay_online.dart';
 import '../../../core/services/localization_service.dart';
+import '../data/cash_payment_recorder.dart';
 
 /// Lets the customer approve or reject extra work, and pay any balance it leaves.
 /// Shows nothing when there is no extra work. Reloads whenever [refresh] fires.
@@ -175,7 +176,8 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
                   style: theme.bodySmall?.copyWith(color: FixKaroDesignSystem.successGreen),
                 ),
             ],
-            if (_amountDuePaise > 0) ...[
+            // Not after "I paid in cash": the balance is settled with the professional then
+            if (_amountDuePaise > 0 && !CashPaymentRecorder.blocksOnlinePayment(widget.booking.id)) ...[
               const Divider(height: 24),
               Text(
                 tr('extra_work_quotes.balance_due_pay_online_or', {'_amountDuePaise': _rupees(_amountDuePaise)}),

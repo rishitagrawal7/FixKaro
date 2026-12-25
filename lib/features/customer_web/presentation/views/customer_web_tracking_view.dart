@@ -878,6 +878,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                     ),
                     if (statusEnum == BookingStatus.serviceCompleted) ...[
                       if (!booking.isPaymentSettled) ...[
+                        if (!CashPaymentRecorder.blocksOnlinePayment(booking.id))
                         ElevatedButton.icon(
                           onPressed: () => payOnlineForBooking(
                             context,
@@ -895,6 +896,8 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                           ),
                         ),
+                        if (CashPaymentRecorder.isUnanswered(booking.id) && !_cashRecorder.isRunning)
+                          Text(tr('cash_claim_unanswered'), key: const Key('web_tracking_cash_unknown')),
                         if (_cashRecorder.hasRecorded(booking.id))
                           Text(
                             tr('active_booking_tracking.cash_waiting_confirm', {'totalPrice': booking.totalPrice.toStringAsFixed(2)}),

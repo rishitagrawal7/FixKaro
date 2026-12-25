@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../../core/services/storage_service.dart';
 
@@ -26,41 +28,71 @@ class CashPaymentRecorder {
   /// "waiting for the professional to confirm" instead of asking for the money again (PJ-12).
   static const _storageKey = 'customer_cash_claimed_bookings';
   static Set<String>? _toldCache;
-  static Set<String> get _told {
-    final cached = _toldCache;
-    if (cached != null) return cached;
-    var loaded = <String>{};
+  static Set<String> get _told => _toldCache ??= _load(_storageKey);
+
+  static Set<String> _load(String storageKey) {
     try {
-      loaded = (FixKaroStorageService.instance.getString(_storageKey) ?? '').split(',').where((s) => s.isNotEmpty).toSet();
-    } catch (_) {}
-    return _toldCache = loaded;
+      return (FixKaroStorageService.instance.getString(storageKey) ?? '').split(',').where((s) => s.isNotEmpty).toSet();
+    } catch (_) {
+      return <String>{};
+    }
   }
 
-  static void _saveTold() {
+  static void _save(String storageKey, Set<String> ids) {
     try {
-      final all = _told.toList();
-      FixKaroStorageService.instance.setString(_storageKey, (all.length > 100 ? all.sublist(all.length - 100) : all).join(','));
+      final all = ids.toList();
+      FixKaroStorageService.instance.setString(storageKey, (all.length > 100 ? all.sublist(all.length - 100) : all).join(','));
     } catch (_) {}
   }
+
+  /// Claims sent and not refused: still on the way, or never answered. The server may hold the cash
+  /// claim, and its booking view cannot say so (an unconfirmed claim reads as "Pending").
+  static const _unansweredKey = 'customer_cash_unanswered_bookings';
+  static Set<String>? _unansweredCache;
+  static Set<String> get _unanswered => _unansweredCache ??= _load(_unansweredKey);
 
   bool get isRunning => _running;
 
   bool hasRecorded(String bookingId) => _told.contains(bookingId);
 
+  /// No online payment may be offered: the customer said the cash is handed over, and the server did not
+  /// refuse that. Kept on this device, so it holds after a reload; another device cannot know it.
+  static bool blocksOnlinePayment(String bookingId) => _told.contains(bookingId) || _unanswered.contains(bookingId);
+
+  /// The claim got no answer, so "I paid in cash" is still offered to send it again.
+  static bool isUnanswered(String bookingId) => !_told.contains(bookingId) && _unanswered.contains(bookingId);
+
+  /// Tests only: forget what is in memory, as a page reload does.
+  @visibleForTesting
+  static void forgetMemory() {
+    _toldCache = null;
+    _unansweredCache = null;
+  }
+
   Future<CashRecordOutcome> submit(String bookingId, double amount) async {
     if (_running) return CashRecordOutcome.alreadyRunning;
     _running = true;
     final key = _keys[bookingId] ??= 'cash-$bookingId-${DateTime.now().microsecondsSinceEpoch}-${++_attempts}';
+    // Marked before sending, so a reload while it is on the way still offers no second payment
+    final wasUnanswered = !_unanswered.add(bookingId);
+    if (!wasUnanswered) _save(_unansweredKey, _unanswered);
+    // A refusal clears only a mark this attempt made: an earlier unanswered one may still have landed
+    CashRecordOutcome refused() {
+      if (!wasUnanswered && _unanswered.remove(bookingId)) _save(_unansweredKey, _unanswered);
+      return CashRecordOutcome.failed;
+    }
+
     try {
       final accepted = await record(bookingId, amount, key);
-      if (!accepted) return CashRecordOutcome.failed;
+      if (!accepted) return refused();
       _keys.remove(bookingId);
       _told.add(bookingId);
-      _saveTold();
+      _save(_storageKey, _told);
+      if (_unanswered.remove(bookingId)) _save(_unansweredKey, _unanswered);
       onRecorded(bookingId);
       return CashRecordOutcome.recorded;
     } catch (e) {
-      return e is ApiException && e.outcomeUnknown ? CashRecordOutcome.unknown : CashRecordOutcome.failed;
+      return e is ApiException && e.outcomeUnknown ? CashRecordOutcome.unknown : refused();
     } finally {
       _running = false;
     }
