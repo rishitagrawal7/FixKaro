@@ -42,6 +42,9 @@ class _AdminPlatformControlsTabState extends State<AdminPlatformControlsTab> {
 
   bool _isSuperAdmin = false;
 
+  /// Money boxes that do not hold an amount of 0 or more: nothing is saved while there is one.
+  final _badAmounts = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +72,7 @@ class _AdminPlatformControlsTabState extends State<AdminPlatformControlsTab> {
   }
 
   void _applyControlsData(Map<String, dynamic> res) {
+    _badAmounts.clear();
     _bookingsEnabled = res['bookingsEnabled'] ?? true;
     _codEnabled = res['codEnabled'] ?? true;
     _couponsEnabled = res['couponsEnabled'] ?? true;
@@ -121,6 +125,13 @@ class _AdminPlatformControlsTabState extends State<AdminPlatformControlsTab> {
   }
 
   Future<void> _saveControls() async {
+    if (_badAmounts.isNotEmpty) {
+      setState(() {
+        _successMessage = null;
+        _errorMessage = 'Not saved. Enter an amount of 0 or more: ${_badAmounts.join(', ')}';
+      });
+      return;
+    }
     final reasonController = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
@@ -317,10 +328,10 @@ class _AdminPlatformControlsTabState extends State<AdminPlatformControlsTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildSliderTile('Worker Commission', '${_commissionPercent.toStringAsFixed(1)}%', _commissionPercent, 5.0, 40.0, (v) => setState(() => _commissionPercent = v)),
-                _buildNumberField('Express Priority Fee (₹)', (_expressFeePaise / 100).toStringAsFixed(0), (v) => _expressFeePaise = (double.tryParse(v) ?? 100 * 100).toInt()),
-                _buildNumberField('Platform Convenience Fee (₹)', (_platformFeePaise / 100).toStringAsFixed(0), (v) => _platformFeePaise = (double.tryParse(v) ?? 49 * 100).toInt()),
-                _buildNumberField('Cancellation Fee (₹)', (_cancellationFeePaise / 100).toStringAsFixed(0), (v) => _cancellationFeePaise = (double.tryParse(v) ?? 99 * 100).toInt()),
-                _buildNumberField('Worker Cash-in-Hand Risk Limit (₹)', (_cashInHandRiskLimitPaise / 100).toStringAsFixed(0), (v) => _cashInHandRiskLimitPaise = (double.tryParse(v) ?? 5000 * 100).toInt()),
+                _buildMoneyField('Express Priority Fee (₹)', _expressFeePaise, (paise) => _expressFeePaise = paise),
+                _buildMoneyField('Platform Convenience Fee (₹)', _platformFeePaise, (paise) => _platformFeePaise = paise),
+                _buildMoneyField('Cancellation Fee (₹)', _cancellationFeePaise, (paise) => _cancellationFeePaise = paise),
+                _buildMoneyField('Worker Cash-in-Hand Risk Limit (₹)', _cashInHandRiskLimitPaise, (paise) => _cashInHandRiskLimitPaise = paise),
               ],
             ),
           ),
@@ -335,9 +346,9 @@ class _AdminPlatformControlsTabState extends State<AdminPlatformControlsTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildNumberField('Refund Approval Limit (₹)', (_refundApprovalLimitPaise / 100).toStringAsFixed(0), (v) => _refundApprovalLimitPaise = (double.tryParse(v) ?? 2000 * 100).toInt()),
-                _buildNumberField('Payout Adjustment Limit (₹)', (_payoutAdjustmentLimitPaise / 100).toStringAsFixed(0), (v) => _payoutAdjustmentLimitPaise = (double.tryParse(v) ?? 5000 * 100).toInt()),
-                _buildNumberField('Coupon Discount Limit (₹)', (_couponDiscountLimitPaise / 100).toStringAsFixed(0), (v) => _couponDiscountLimitPaise = (double.tryParse(v) ?? 1000 * 100).toInt()),
+                _buildMoneyField('Refund Approval Limit (₹)', _refundApprovalLimitPaise, (paise) => _refundApprovalLimitPaise = paise),
+                _buildMoneyField('Payout Adjustment Limit (₹)', _payoutAdjustmentLimitPaise, (paise) => _payoutAdjustmentLimitPaise = paise),
+                _buildMoneyField('Coupon Discount Limit (₹)', _couponDiscountLimitPaise, (paise) => _couponDiscountLimitPaise = paise),
               ],
             ),
           ),
@@ -409,6 +420,18 @@ class _AdminPlatformControlsTabState extends State<AdminPlatformControlsTab> {
       ),
     );
   }
+
+  /// Shows paise as rupees and hands back what is typed as paise.
+  Widget _buildMoneyField(String label, int paise, ValueChanged<int> onPaise) =>
+      _buildNumberField(label, (paise / 100).toStringAsFixed(paise % 100 == 0 ? 0 : 2), (v) {
+        final rupees = double.tryParse(v.trim());
+        if (rupees == null || !rupees.isFinite || rupees < 0) {
+          _badAmounts.add(label);
+        } else {
+          _badAmounts.remove(label);
+          onPaise((rupees * 100).round());
+        }
+      });
 
   Widget _buildNumberField(String label, String initialVal, ValueChanged<String> onChanged) {
     return Padding(

@@ -1175,7 +1175,7 @@ class _AdminCityLaunchManagerViewState extends State<AdminCityLaunchManagerView>
     final reason = await _inputDialog('Reason for ${city['isLive'] == true ? "taking offline" : "going live"}');
     if (reason == null || reason.isEmpty) return;
     try {
-      await widget.repository.updateCityLaunch(city['cityName'], !(city['isLive'] == true), reason);
+      await widget.repository.updateCityLaunch(city['cityName'], !(city['isLive'] == true), reason, current: city);
       _load();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));

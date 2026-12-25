@@ -343,19 +343,20 @@ class _AdjustStockDialogState extends State<AdjustStockDialog> {
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         ElevatedButton(
           onPressed: () async {
-            if (!adminNumbersOk(context, whole: {'Quantity Change': _qtyCtrl})) return;
+            if (!adminNumbersOk(context, whole: {'Quantity Change': _qtyCtrl}, signed: const {'Quantity Change'})) return;
             final rawQty = int.parse(_qtyCtrl.text.trim());
             final qtyChange = _movementType == 'OUT' ? -rawQty.abs() : rawQty;
-            final ok = await AdminRepository.instance.adjustInventoryStock(
-              widget.part['id'],
-              quantityChange: qtyChange,
-              movementType: _movementType,
-              reason: _reasonCtrl.text.trim(),
+            final ok = await runAdminAction(
+              context,
+              () => AdminRepository.instance.adjustInventoryStock(
+                widget.part['id'],
+                quantityChange: qtyChange,
+                movementType: _movementType,
+                reason: _reasonCtrl.text.trim(),
+              ),
+              failure: 'Stock not adjusted',
             );
-            if (!ok) {
-              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Stock not adjusted'), backgroundColor: Colors.red));
-              return;
-            }
+            if (!ok) return;
             widget.onAdjusted();
             if (context.mounted) Navigator.of(context).pop();
           },

@@ -79,6 +79,8 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
   }
 
   Future<void> _loadBookings() async {
+    // Also called after a dialog or a slow action, when the screen may be gone
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _errorMessage = null;

@@ -1639,31 +1639,20 @@ class AdminRepository {
     }
   }
 
-  Future<bool> adjustInventoryStock(
+  /// Throws the server's refusal. The other route, /inventory/adjust, writes a column that does not exist.
+  Future<void> adjustInventoryStock(
     String partId, {
     int? quantityChange,
     int? quantityDelta,
     String? movementType,
     required String reason,
   }) async {
-    try {
-      final delta = quantityDelta ?? quantityChange ?? 0;
-      final type = movementType ?? (delta >= 0 ? 'STOCK_IN' : 'ADJUSTMENT');
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/inventory/adjust',
-        body: {
-          'partId': partId,
-          'quantityDelta': delta,
-          'quantityChange': delta,
-          'movementType': type,
-          'reason': reason,
-        },
-      );
-      return res != null;
-    } catch (e) {
-      debugPrint('AdminRepository: adjustInventoryStock failed: $e');
-      return false;
-    }
+    final delta = quantityDelta ?? quantityChange ?? 0;
+    final type = movementType ?? (delta >= 0 ? 'STOCK_IN' : 'ADJUSTMENT');
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/inventory/parts/$partId/adjust',
+      body: {'quantityChange': delta, 'movementType': type, 'reason': reason},
+    ));
   }
 
   // Worker Attendance & Shifts
@@ -5986,49 +5975,37 @@ class AdminRepository {
     }
   }
 
-  Future<bool> processReleaseApproval(
+  Future<void> processReleaseApproval(
     String releaseId, {
     required String approvalStatus,
     String? notes,
   }) async {
-    try {
-      final res = await ApiClient().post(
-        '${ApiConfig.baseUrl}/api/v1/admin/releases/$releaseId/approval',
-        body: {
-          'approvalStatus': approvalStatus,
-          // The route reads action, and treats anything but APPROVE as a rejection
-          'action': approvalStatus == 'APPROVED' ? 'APPROVE' : 'REJECT',
-          'notes': ?notes,
-        },
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: processReleaseApproval failed: $e');
-      return false;
-    }
+    ensureApiOk(await ApiClient().post(
+      '${ApiConfig.baseUrl}/api/v1/admin/releases/$releaseId/approval',
+      body: {
+        'approvalStatus': approvalStatus,
+        // The route reads action, and treats anything but APPROVE as a rejection
+        'action': approvalStatus == 'APPROVED' ? 'APPROVE' : 'REJECT',
+        'notes': ?notes,
+      },
+    ));
   }
 
-  Future<bool> updateReleaseStatus(
+  Future<void> updateReleaseStatus(
     String releaseId, {
     required String status,
     String? notes,
     String? rollbackReference,
   }) async {
-    try {
-      final res = await ApiClient().patch(
-        '${ApiConfig.baseUrl}/api/v1/admin/releases/$releaseId/status',
-        body: {
-          'status': status,
-          // The route keeps only notes, so the rollback reference travels there too
-          'notes': ?(notes ?? rollbackReference),
-          'rollbackReference': ?rollbackReference,
-        },
-      );
-      return apiOk(res);
-    } catch (e) {
-      debugPrint('AdminRepository: updateReleaseStatus failed: $e');
-      return false;
-    }
+    ensureApiOk(await ApiClient().patch(
+      '${ApiConfig.baseUrl}/api/v1/admin/releases/$releaseId/status',
+      body: {
+        'status': status,
+        // The route keeps only notes, so the rollback reference travels there too
+        'notes': ?(notes ?? rollbackReference),
+        'rollbackReference': ?rollbackReference,
+      },
+    ));
   }
 
   Future<Map<String, dynamic>?> fetchReferralConfig() async {
@@ -6378,7 +6355,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/contracts',
-        body: data ?? {},
+        body: data ?? {'title': ?title, 'contractType': ?contractType, 'entityName': ?entityName, 'partyRegistrationNo': ?partyRegistrationNo, 'partyContactEmail': ?partyContactEmail, 'partyContactPhone': ?partyContactPhone, 'startDate': ?startDate, 'endDate': ?endDate, 'termsSummary': ?termsSummary, 'documentRef': ?documentRef, 'linkedEntityType': ?linkedEntityType, 'linkedEntityId': ?linkedEntityId},
       );
       return apiOk(res);
     } catch (e) {
@@ -6397,7 +6374,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/contracts/$contractId/versions',
-        body: versionData ?? {},
+        body: versionData ?? {'termsSummary': ?termsSummary, 'documentRef': ?documentRef, 'changeReason': ?changeReason},
       );
       return apiOk(res);
     } catch (e) {
@@ -6713,7 +6690,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/fraud-cases',
-        body: caseData ?? {},
+        body: caseData ?? {'sourceEvent': ?sourceEvent, 'entityType': ?entityType, 'entityId': ?entityId, 'entityName': ?entityName, 'riskSeverity': ?riskSeverity, 'evidenceSummary': ?evidenceSummary, 'detectionReason': ?detectionReason},
       );
       return apiOk(res);
     } catch (e) {
@@ -6769,7 +6746,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/incidents',
-        body: incData ?? {},
+        body: incData ?? {'title': ?title, 'description': ?description, 'severity': ?severity, 'customerImpact': ?customerImpact},
       );
       return apiOk(res);
     } catch (e) {
@@ -6816,7 +6793,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/incidents/$incidentId/communications',
-        body: commData ?? {},
+        body: commData ?? {'message': ?message},
       );
       return apiOk(res);
     } catch (e) {
@@ -6834,7 +6811,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/incidents/$incidentId/postmortem',
-        body: postmortemData ?? {},
+        body: postmortemData ?? {'rootCause': ?rootCause, 'impactSummary': ?impactSummary},
       );
       return apiOk(res);
     } catch (e) {
@@ -6986,7 +6963,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/localization/locales',
-        body: localeData ?? {},
+        body: localeData ?? {'code': ?code, 'name': ?name, 'isDefault': ?isDefault, 'isActive': ?isActive, 'direction': ?direction},
       );
       return apiOk(res);
     } catch (e) {
@@ -7006,7 +6983,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/localization/keys',
-        body: keyData ?? {},
+        body: keyData ?? {'key': ?key, 'category': ?category, 'defaultText': ?defaultText, 'translations': ?translations, 'description': ?description},
       );
       return apiOk(res);
     } catch (e) {
@@ -7091,7 +7068,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/platform-rules',
-        body: ruleData ?? {},
+        body: ruleData ?? {'ruleName': ?ruleName, 'category': ?category, 'conditionJson': ?conditionJson, 'valueJson': ?valueJson, 'priority': ?priority},
       );
       return apiOk(res);
     } catch (e) {
@@ -7203,7 +7180,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/privacy-requests',
-        body: reqData ?? {},
+        body: reqData ?? {'customerId': ?customerId, 'requestType': ?requestType, 'details': ?details},
       );
       return apiOk(res);
     } catch (e) {
@@ -9244,9 +9221,9 @@ class AdminRepository {
     return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
-  Future<bool> reviewProof(String bookingId, String decision, {String? reason}) async {
+  Future<void> reviewProof(String bookingId, String decision, {String? reason}) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/quality-ops/proof-queue/$bookingId/review', body: {'decision': decision, if (reason != null) 'reason': reason});
-    return apiOk(res);
+    ensureApiOk(res);
   }
 
   // ── B15: Cancellation Policy Engine ─────────────────────────────────────────
@@ -9255,9 +9232,9 @@ class AdminRepository {
     return (apiData(res) is List) ? (apiData(res) as List).cast<Map<String, dynamic>>() : [];
   }
 
-  Future<bool> createCancellationPolicy(Map<String, dynamic> body) async {
+  Future<void> createCancellationPolicy(Map<String, dynamic> body) async {
     final res = await ApiClient().post('${ApiConfig.baseUrl}/api/v1/admin/cancellation-policies', body: body);
-    return apiOk(res);
+    ensureApiOk(res);
   }
 
   Future<Map<String, dynamic>?> simulateCancellationPolicy(Map<String, dynamic> body) async {
@@ -9540,8 +9517,15 @@ class AdminRepository {
     return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 
-  Future<Map<String, dynamic>?> updateCityLaunch(String cityName, bool isLive, String goLiveReason, {int? minWorkers}) async {
-    final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/cities/$cityName', body: {'isLive': isLive, 'goLiveReason': goLiveReason, 'minWorkers': ?minWorkers});
+  Future<Map<String, dynamic>?> updateCityLaunch(String cityName, bool isLive, String goLiveReason, {int? minWorkers, Map<String, dynamic> current = const {}}) async {
+    final res = await ApiClient().put('${ApiConfig.baseUrl}/api/v1/admin/app-control/cities/$cityName', body: {
+      // The route resets whatever is left out to its default, so the city's own values go back with it
+      for (final key in const ['minWorkers', 'pincodes', 'supportPhone', 'paymentMethods'])
+        if (current[key] != null) key: current[key],
+      'isLive': isLive,
+      'goLiveReason': goLiveReason,
+      'minWorkers': ?minWorkers,
+    });
     return res is Map<String, dynamic> ? (apiData(res) as Map<String, dynamic>?) : null;
   }
 

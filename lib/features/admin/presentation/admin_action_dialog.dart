@@ -36,17 +36,22 @@ Future<bool> runAdminAction(
 }
 
 /// False, naming the box in a snackbar, when a number box does not hold a number. A blank or mistyped
-/// value used to be swapped silently for a default.
+/// value used to be swapped silently for a default. Negative numbers are refused unless the box is
+/// named in [signed].
 bool adminNumbersOk(
   BuildContext context, {
   Map<String, TextEditingController> whole = const {},
   Map<String, TextEditingController> decimal = const {},
+  Set<String> signed = const {},
 }) {
+  String? problem(String label, num? value, String kind) {
+    if (value == null || !value.isFinite) return '$label: enter $kind';
+    return value < 0 && !signed.contains(label) ? '$label: cannot be negative' : null;
+  }
+
   final bad = [
-    for (final f in whole.entries)
-      if (int.tryParse(f.value.text.trim()) == null) '${f.key}: enter a whole number',
-    for (final f in decimal.entries)
-      if (double.tryParse(f.value.text.trim()) == null) '${f.key}: enter a number',
+    for (final f in whole.entries) ?problem(f.key, int.tryParse(f.value.text.trim()), 'a whole number'),
+    for (final f in decimal.entries) ?problem(f.key, double.tryParse(f.value.text.trim()), 'a number'),
   ];
   if (bad.isEmpty) return true;
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bad.join('. ')), backgroundColor: Colors.red));

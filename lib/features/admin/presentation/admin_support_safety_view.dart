@@ -486,6 +486,7 @@ class _AdminSupportSafetyViewState extends State<AdminSupportSafetyView> with Si
 
     if (ok == true && mounted) {
       try {
+        if (!adminNumbersOk(context, decimal: {if (compCtrl.text.trim().isNotEmpty) 'Compensation': compCtrl})) return; // blank means none
         final rs = double.tryParse(compCtrl.text.trim()) ?? 0;
         await _repo.resolveDispute(
           disputeId,

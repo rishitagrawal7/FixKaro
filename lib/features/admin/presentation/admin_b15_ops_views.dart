@@ -186,7 +186,7 @@ class _AdminServiceQualityOpsViewState extends State<AdminServiceQualityOpsView>
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            TextButton(onPressed: () async { await _repo.reviewProof(p['bookingId'].toString(), 'APPROVED', reason: 'Proof verified'); _load(); }, child: const Text('Approve', style: TextStyle(color: Colors.greenAccent))),
+                            TextButton(onPressed: () async { await runAdminAction(context, () => _repo.reviewProof(p['bookingId'].toString(), 'APPROVED', reason: 'Proof verified'), failure: 'Proof not approved'); if (mounted) _load(); }, child: const Text('Approve', style: TextStyle(color: Colors.greenAccent))),
                             TextButton(onPressed: () => _rejectProof(p['bookingId'].toString()), child: const Text('Reject', style: TextStyle(color: Colors.redAccent))),
                           ],
                         ),
@@ -257,13 +257,17 @@ class _AdminCancellationPolicyViewState extends State<AdminCancellationPolicyVie
             ElevatedButton(onPressed: () async {
               if (nameCtrl.text.trim().isEmpty) { setS(() => err = 'Name required'); return; }
               if (!adminNumbersOk(ctx, whole: {'Min Hours Before Slot': minHrsCtrl}, decimal: {'Customer Fee %': feeCtrl, 'Worker Compensation %': compCtrl})) return;
-              await _repo.createCancellationPolicy({
-                'name': nameCtrl.text.trim(),
-                'minHoursBeforeSlot': int.parse(minHrsCtrl.text.trim()),
-                'customerFeePct': double.parse(feeCtrl.text.trim()),
-                'workerCompPct': double.parse(compCtrl.text.trim()),
-              });
-              if (ctx.mounted) { Navigator.pop(ctx); _load(); }
+              try {
+                await _repo.createCancellationPolicy({
+                  'name': nameCtrl.text.trim(),
+                  'minHoursBeforeSlot': int.parse(minHrsCtrl.text.trim()),
+                  'customerFeePct': double.parse(feeCtrl.text.trim()),
+                  'workerCompPct': double.parse(compCtrl.text.trim()),
+                });
+                if (ctx.mounted) { Navigator.pop(ctx); _load(); }
+              } catch (e) {
+                if (ctx.mounted) setS(() => err = adminErrorText(e));
+              }
             }, child: const Text('Create')),
           ],
         ),
@@ -448,7 +452,7 @@ class _AdminPricingToolsViewState extends State<AdminPricingToolsView> {
               ElevatedButton(
                 onPressed: _loading ? null : () async {
                   if (_reasonCtrl.text.trim().isEmpty) { setState(() => _error = 'Reason is required'); return; }
-                  if (!adminNumbersOk(context, decimal: {'Adjustment %': _pctCtrl})) return;
+                  if (!adminNumbersOk(context, decimal: {'Adjustment %': _pctCtrl}, signed: const {'Adjustment %'})) return;
                   setState(() { _loading = true; _error = null; });
                   try {
                     final p = await _repo.bulkPricePreview({'adjustmentPct': double.parse(_pctCtrl.text.trim()), 'reason': _reasonCtrl.text.trim()});

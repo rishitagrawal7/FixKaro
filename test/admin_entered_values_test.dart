@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fixkaro_app/features/admin/data/admin_bookings_center_repository.dart';
@@ -8,11 +9,18 @@ import 'package:fixkaro_app/features/admin/presentation/admin_b17_ops_views.dart
 import 'package:fixkaro_app/features/admin/presentation/admin_bookings_center_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_communications_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_coupons_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_inventory_ops_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_inventory_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_invoice_tax_document_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_live_dispatch_board_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_platform_controls_tab.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_platform_settings_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_referral_growth_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_release_governance_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_revenue_leakage_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_service_bundles_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_slot_calendar_capacity_view.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_subscription_amc_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_support_safety_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_worker_asset_equipment_view.dart';
 import 'package:flutter/material.dart';
@@ -423,7 +431,7 @@ void main() {
 
   testWidgets('a mistyped stock quantity is not recorded as 0, and a refusal is not shown as done', (tester) async {
     var adjusted = 0;
-    final api = FakeApi({'POST /inventory/adjust': refuse(400, 'NEGATIVE_STOCK_DENIED', 'Insufficient stock quantity')});
+    final api = FakeApi({'POST /inventory/parts/p1/adjust': refuse(400, 'NEGATIVE_STOCK_DENIED', 'Insufficient stock quantity')});
     await api.run(() async {
       await screen(tester, AdjustStockDialog(part: const {'id': 'p1', 'name': 'Gas'}, onAdjusted: () => adjusted++));
       await type(tester, 'Quantity Change', '1o');
@@ -434,8 +442,9 @@ void main() {
       await type(tester, 'Quantity Change', '10');
       await press(tester, find.text('Confirm Stock Adjustment'));
     });
-    expect((api.writes.single.$2 as Map)['quantityDelta'], 10);
-    expect(find.text('Stock not adjusted'), findsOneWidget);
+    expect(api.writes.single.$1, 'POST /api/v1/admin/inventory/parts/p1/adjust');
+    expect(api.writes.single.$2, {'quantityChange': 10, 'movementType': 'IN', 'reason': 'Supplier restocking'});
+    expect(find.text('Stock not adjusted: Insufficient stock quantity'), findsOneWidget);
     expect(adjusted, 0);
   });
 
@@ -485,5 +494,220 @@ void main() {
       await press(tester, find.text('Mark Rolled Back'));
     });
     expect((api.writes.single.$2 as Map)['notes'], 'v1.9.3');
+  });
+
+  Future<void> openControls(WidgetTester tester) async {
+    await screen(tester, const AdminPlatformControlsTab(initialControls: {'isSuperAdmin': true, 'expressFeePaise': 12050}));
+  }
+
+  Future<void> saveControls(WidgetTester tester) async {
+    await press(tester, find.text('Apply Controls'));
+    if (find.text('Save & Apply').evaluate().isEmpty) return;
+    await tester.enterText(find.widgetWithText(TextField, 'Audit Reason *'), 'New fee');
+    await press(tester, find.text('Save & Apply'));
+  }
+
+  testWidgets('platform money boxes show rupees and save them as paise', (tester) async {
+    final api = FakeApi();
+    await api.run(() async {
+      await openControls(tester);
+      expect(find.text('120.50'), findsOneWidget);
+      await type(tester, 'Platform Convenience Fee (₹)', '99');
+      await type(tester, 'Coupon Discount Limit (₹)', '10.25');
+      await saveControls(tester);
+    });
+    final sent = api.writes.single.$2 as Map;
+    expect(sent['platformFeePaise'], 9900);
+    expect(sent['couponDiscountLimitPaise'], 1025);
+    expect(sent['expressFeePaise'], 12050);
+  });
+
+  for (final bad in ['-5', '9o', '']) {
+    testWidgets('platform money box holding "$bad" is not saved', (tester) async {
+      final api = FakeApi();
+      await api.run(() async {
+        await openControls(tester);
+        await type(tester, 'Cancellation Fee (₹)', bad);
+        await saveControls(tester);
+      });
+      expect(api.writes, isEmpty);
+      expect(find.text('Not saved. Enter an amount of 0 or more: Cancellation Fee (₹)'), findsOneWidget);
+    });
+  }
+
+  testWidgets('Go Live sends the city its own settings back', (tester) async {
+    const own = {'minWorkers': 4, 'pincodes': ['474001'], 'supportPhone': '1800', 'paymentMethods': ['COD']};
+    final api = FakeApi({'GET /app-control/cities': ok([{'cityName': 'Gwalior', 'isLive': false, ...own}])});
+    await api.run(() async {
+      await screen(tester, AdminCityLaunchManagerView(repository: AdminRepository.instance));
+      await press(tester, find.text('Go Live'));
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'Ready');
+      await press(tester, find.descendant(of: find.byType(AlertDialog), matching: find.byType(ElevatedButton)));
+    });
+    expect(api.writes.single.$2, {...own, 'isLive': true, 'goLiveReason': 'Ready'});
+  });
+
+  testWidgets('surge multiplier is off, marked unsupported and not sent', (tester) async {
+    AdminRepository.instance.currentAdminNotifier.value = const AdminUser(id: 'a', email: 'a@x', name: 'A', role: 'SUPER_ADMIN');
+    addTearDown(() => AdminRepository.instance.currentAdminNotifier.value = null);
+    final api = FakeApi({'GET /app-controls': ok(<String, Object>{})});
+    await api.run(() async {
+      await screen(tester, AdminLiveDispatchBoardView(repository: AdminRepository.instance));
+      await press(tester, find.text('Auto-Dispatch Rules'));
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Surge Multiplier')).enabled, isFalse);
+      expect(find.text('Not supported yet: the server does not save it'), findsOneWidget);
+      await type(tester, 'Audit Reason *', 'Wider search');
+      await press(tester, find.descendant(of: find.byType(AlertDialog), matching: find.byType(ElevatedButton)));
+    });
+    expect((api.writes.single.$2 as Map).keys, isNot(contains('surgeMultiplier')));
+  });
+
+  const release = {'id': 'r1', 'appComponent': 'CUSTOMER_APP', 'version': '2.0', 'environment': 'PRODUCTION', 'status': 'PENDING', 'approvalStatus': 'PENDING'};
+  for (final (name, row, open, confirm, route, message) in [
+    ('approval', release, 'Approve', 'Approve Release', 'POST /approval', 'Release not approved'),
+    ('rollback', {...release, 'status': 'DEPLOYED', 'approvalStatus': 'APPROVED'}, 'Rollback', 'Mark Rolled Back', 'PATCH /status', 'Rollback not recorded'),
+  ]) {
+    testWidgets('a refused release $name says why', (tester) async {
+      final api = FakeApi({'GET /admin/releases': ok([row]), route: refuse(403, 'FORBIDDEN', 'Founder only')});
+      await api.run(() async {
+        await screen(tester, const AdminReleaseGovernanceView());
+        await press(tester, find.textContaining(open));
+        await press(tester, find.text(confirm));
+      });
+      expect(find.text('$message: Founder only'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a refused proof approval says why', (tester) async {
+    final api = FakeApi({
+      'GET /proof-queue': ok([{'bookingId': 'bk_1', 'status': 'PENDING'}]),
+      'POST /review': (409, {'success': false, 'error': 'Already reviewed'}),
+    });
+    await api.run(() async {
+      await screen(tester, const AdminServiceQualityOpsView());
+      await press(tester, find.text('Job Proof Review Queue'));
+      await press(tester, find.text('Approve'));
+    });
+    expect(find.textContaining('Proof not approved: '), findsOneWidget);
+    expect(find.textContaining('Already reviewed'), findsOneWidget);
+  });
+
+  testWidgets('a refused cancellation rule keeps the dialog open and says why', (tester) async {
+    final api = FakeApi({'POST /cancellation-policies': (400, {'success': false, 'error': 'Name already used'})});
+    await api.run(() async {
+      await screen(tester, const AdminCancellationPolicyView());
+      await press(tester, find.text('Add Policy'));
+      await type(tester, 'Rule Name *', 'Late');
+      await press(tester, find.descendant(of: find.byType(AlertDialog), matching: find.byType(ElevatedButton)));
+    });
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('Name already used')), findsOneWidget);
+  });
+
+  testWidgets('a negative policy fee is refused', (tester) async {
+    final api = FakeApi();
+    await api.run(() async {
+      await screen(tester, const AdminCancellationPolicyView());
+      await press(tester, find.text('Add Policy'));
+      await type(tester, 'Rule Name *', 'Late');
+      await type(tester, 'Customer Fee %', '-20');
+      await press(tester, find.descendant(of: find.byType(AlertDialog), matching: find.byType(ElevatedButton)));
+    });
+    expect(api.writes, isEmpty);
+    expect(find.text('Customer Fee %: cannot be negative'), findsOneWidget);
+  });
+
+  testWidgets('a stock correction may still be negative', (tester) async {
+    final api = FakeApi();
+    await api.run(() async {
+      await screen(tester, AdjustStockDialog(part: const {'id': 'p1', 'name': 'Gas'}, onAdjusted: () {}));
+      await type(tester, 'Quantity Change', '-2');
+      await press(tester, find.text('Confirm Stock Adjustment'));
+    });
+    expect((api.writes.single.$2 as Map)['quantityChange'], -2);
+  });
+
+  testWidgets('a refused spare part deduction says why', (tester) async {
+    final api = FakeApi({
+      'GET /inventory/parts': ok([{'id': 'p1', 'name': 'Gas', 'sku': 'G1', 'currentStock': 1}]),
+      'POST /inventory/parts/p1/adjust': refuse(400, 'NEGATIVE_STOCK_NOT_ALLOWED', 'Stock cannot drop below 0.'),
+    });
+    await api.run(() async {
+      await screen(tester, const AdminInventoryOpsView());
+      await press(tester, find.text('Adjust Stock'));
+      await press(tester, find.text('Deduction (-)'));
+      await type(tester, 'Quantity Delta', '5');
+      await type(tester, 'Mandatory Reason / Audit Note', 'Lost');
+      await press(tester, find.text('Save Adjustment'));
+    });
+    expect(api.writes.single.$2, {'quantityChange': -5, 'movementType': 'ADJUSTMENT', 'reason': 'Lost'});
+    expect(find.text('Stock not adjusted: Stock cannot drop below 0.'), findsOneWidget);
+  });
+
+  testWidgets('leaving the screen during a bulk cancel does not crash', (tester) async {
+    final answer = Completer<void>();
+    await http.runWithClient(() async {
+      await screen(tester, AdminBookingsCenterView(repository: AdminBookingsCenterRepository()));
+      await press(tester, find.byType(Checkbox));
+      await press(tester, find.textContaining('Bulk Cancel'));
+      await giveReason(tester, 'Duplicate');
+      await tester.pumpWidget(const SizedBox());
+      answer.complete();
+      await tester.pumpAndSettle();
+    }, () => MockClient((request) async {
+          if (request.method != 'GET') await answer.future;
+          final data = request.url.path.endsWith('bookings-center') ? [booking] : <Object>[];
+          return http.Response(jsonEncode({'success': true, 'data': data}), 200, headers: {'content-type': 'application/json'});
+        }));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a mistyped invoice correction is not issued as Rs 500', (tester) async {
+    final api = FakeApi({'GET /admin/invoices': ok({'data': {'data': [{'id': 'i1', 'invoiceNumber': 'INV-1'}], 'metrics': <String, Object>{}}})});
+    await api.run(() async {
+      await screen(tester, const AdminInvoiceTaxDocumentView());
+      await press(tester, find.byTooltip('Credit / Debit Correction'));
+      await type(tester, 'Adjusted Amount (\u20b9)', '5o');
+      await type(tester, 'Correction Reason', 'Overcharged');
+      await press(tester, find.text('Issue Correction'));
+    });
+    expect(api.writes, isEmpty);
+    expect(find.text('Adjusted Amount: enter a number'), findsOneWidget);
+  });
+
+  testWidgets('a mistyped payout threshold is not saved as Rs 500', (tester) async {
+    final api = FakeApi({'GET /admin/settings': ok({'finance': <String, Object>{}})});
+    await api.run(() async {
+      await screen(tester, const AdminPlatformSettingsView());
+      await press(tester, find.byTooltip('Edit Parameters').at(1));
+      await type(tester, 'Minimum Worker Payout Threshold (\u20b9)', '1,000');
+      await press(tester, find.text('Apply Financial Rules'));
+    });
+    expect(api.writes, isEmpty);
+    expect(find.text('Minimum Worker Payout: enter a number'), findsOneWidget);
+  });
+
+  testWidgets('a mistyped AMC price is not saved as Rs 4999', (tester) async {
+    final api = FakeApi();
+    await api.run(() async {
+      await screen(tester, const AdminSubscriptionAmcView());
+      await press(tester, find.text('Create AMC Plan'));
+      await type(tester, 'Plan Name (e.g. Appliance Care AMC)', 'Care');
+      await type(tester, 'Plan Price (\u20b9)', '1,999');
+      await press(tester, find.text('Create Plan'));
+    });
+    expect(api.writes, isEmpty);
+    expect(find.text('Price: enter a whole number'), findsOneWidget);
+  });
+
+  testWidgets('a mistyped referral reward is not saved as Rs 250', (tester) async {
+    final api = FakeApi({'GET /referrals/config': ok(<String, Object>{})});
+    await api.run(() async {
+      await screen(tester, const AdminReferralGrowthView());
+      await press(tester, find.text('Program Controls'));
+      await type(tester, 'Referrer Reward (\u20b9)', '1o0');
+      await press(tester, find.text('Save Program Settings'));
+    });
+    expect(api.writes, isEmpty);
+    expect(find.text('Referrer reward: enter a whole number'), findsOneWidget);
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminReferralGrowthView extends StatefulWidget {
   const AdminReferralGrowthView({super.key});
@@ -112,12 +113,13 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                 ),
                 ElevatedButton(
                   onPressed: () async {
+                    if (!adminNumbersOk(context, whole: {'Referrer reward': referrerRewardCtrl, 'Invitee reward': inviteeRewardCtrl, 'Minimum qualifying amount': minQualifyingCtrl, 'Max referrals': maxReferralsCtrl})) return;
                     Navigator.pop(ctx);
                     await _repository.updateReferralConfig({
-                      'referrerRewardPaise': (int.tryParse(referrerRewardCtrl.text) ?? 250) * 100,
-                      'inviteeRewardPaise': (int.tryParse(inviteeRewardCtrl.text) ?? 250) * 100,
-                      'minQualifyingAmountPaise': (int.tryParse(minQualifyingCtrl.text) ?? 500) * 100,
-                      'maxReferralsPerUser': int.tryParse(maxReferralsCtrl.text) ?? 10,
+                      'referrerRewardPaise': int.parse(referrerRewardCtrl.text.trim()) * 100,
+                      'inviteeRewardPaise': int.parse(inviteeRewardCtrl.text.trim()) * 100,
+                      'minQualifyingAmountPaise': int.parse(minQualifyingCtrl.text.trim()) * 100,
+                      'maxReferralsPerUser': int.parse(maxReferralsCtrl.text.trim()),
                       'abuseFraudCheckEnabled': fraudCheck,
                       'isActive': isActive,
                     });

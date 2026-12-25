@@ -197,9 +197,9 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                   ),
                   TextField(
                     controller: surgeCtrl,
-                    enabled: isSuperAdmin,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Surge Multiplier', labelStyle: TextStyle(color: Colors.white70)),
+                    enabled: false,
+                    style: const TextStyle(color: Colors.white38),
+                    decoration: const InputDecoration(labelText: 'Surge Multiplier', helperText: 'Not supported yet: the server does not save it', helperStyle: TextStyle(color: Colors.amberAccent), labelStyle: TextStyle(color: Colors.white70)),
                   ),
                   if (isSuperAdmin)
                     TextField(
@@ -222,14 +222,13 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                           setD(() => err = 'Reason required');
                           return;
                         }
-                        if (!adminNumbersOk(ctx, decimal: {'Dispatch radius': radiusCtrl, 'Surge multiplier': surgeCtrl}, whole: {'Accept timeout': timeoutCtrl, 'Max concurrent jobs': maxJobsCtrl})) return;
+                        if (!adminNumbersOk(ctx, decimal: {'Dispatch radius': radiusCtrl}, whole: {'Accept timeout': timeoutCtrl, 'Max concurrent jobs': maxJobsCtrl})) return;
                         setD(() => saving = true);
                         try {
                           await controlsRepo.updateAppControls({
                             'dispatchRadiusKm': double.parse(radiusCtrl.text.trim()),
                             'acceptTimeoutSeconds': int.parse(timeoutCtrl.text.trim()),
                             'maxConcurrentJobs': int.parse(maxJobsCtrl.text.trim()),
-                            'surgeMultiplier': double.parse(surgeCtrl.text.trim()),
                             'reason': reasonCtrl.text.trim(),
                           });
                           if (ctx.mounted) Navigator.pop(ctx);

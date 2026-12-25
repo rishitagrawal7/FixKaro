@@ -203,6 +203,8 @@ class _AdminCouponsViewState extends State<AdminCouponsView> {
                         return;
                       }
 
+                      // Blank optional boxes mean no minimum, cap or limit; anything else must be a number
+                      if (!adminNumbersOk(context, whole: {if (minOrderCtrl.text.trim().isNotEmpty) 'Min Order': minOrderCtrl, if (maxDiscountCtrl.text.trim().isNotEmpty) 'Max Discount Cap': maxDiscountCtrl, if (limitCtrl.text.trim().isNotEmpty) 'Total Redemption Limit': limitCtrl})) return;
                       final minO = int.tryParse(minOrderCtrl.text.trim()) ?? 0;
                       final maxD = int.tryParse(maxDiscountCtrl.text.trim());
                       final lim = int.tryParse(limitCtrl.text.trim());

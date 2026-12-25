@@ -1150,11 +1150,11 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
 
     if (confirmed != true || !mounted) return;
     // A blank or mistyped price used to be saved as Rs 0, and a duration as 60 minutes
-    if (!adminNumbersOk(context, decimal: {'Base price': priceCtrl}, whole: {'Duration (minutes)': durationCtrl})) return;
+    if (!adminNumbersOk(context, decimal: {'Base price': priceCtrl, 'Commission (%)': commissionCtrl}, whole: {'Duration (minutes)': durationCtrl})) return;
 
     final priceRupees = double.parse(priceCtrl.text.trim());
     final duration = int.parse(durationCtrl.text.trim());
-    final commission = double.tryParse(commissionCtrl.text.trim()) ?? 15.0;
+    final commission = double.parse(commissionCtrl.text.trim());
     final newPaise = (priceRupees * 100).round();
 
     // Calculate diff
@@ -1541,12 +1541,16 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                         return;
                       }
 
+                      final commission = double.tryParse(commissionController.text.trim());
+                      if (commission == null || commission < 0) {
+                        setModalState(() => inlineError = 'Commission must be a number, 0 or more.');
+                        return;
+                      }
+
                       setModalState(() {
                         inlineError = null;
                         isSubmitting = true;
                       });
-
-                      final commission = double.tryParse(commissionController.text.trim()) ?? 15.0;
 
                       try {
                         await _repository.createService(
