@@ -125,12 +125,19 @@ class WorkerRepository {
     await _storage.setJson(_keyProfile, profile.toJson());
   }
 
-  /// The server answered and said no (wrong code, job reassigned, server error).
-  /// Only a lost connection or timeout may be queued and shown as done.
-  bool _isServerRefusal(Object error) =>
-      error is ApiException &&
-      error.statusCode != 0 &&
-      error.statusCode != 408;
+  bool _signedInForAction() {
+    lastActionError = null;
+    if (isLoggedInNotifier.value) return true;
+    lastActionError = tr('registration.sign_in_first');
+    return false;
+  }
+
+  String _jobActionError(Object error, String fallbackKey) {
+    return _unknownMessage(error) ??
+        (error is ApiException && error.statusCode >= 400 && error.statusCode < 500
+            ? tr(fallbackKey)
+            : tr('worker.task_details.could_not_reach_server'));
+  }
 
   String _deriveWorkerCode(String id) {
     final digits = id.replaceAll(RegExp(r'\D'), '').padLeft(4, '0');
@@ -424,8 +431,13 @@ class WorkerRepository {
   Future<int> fetchCashDuePaise(String taskId) async {
     final res = await _api.fetchJobDetails(taskId);
     final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : res;
-    if (data['paymentStatus'] != 'CASH_DUE') return 0;
-    return ((data['cashDuePaise'] ?? data['totalAmountPaise']) as num?)?.toInt() ?? 0;
+    final status = data['paymentStatus'];
+    if (status == 'PAID_ONLINE' || status == 'CASH_COLLECTED') return 0;
+    final amount = data['cashDuePaise'];
+    if (status != 'CASH_DUE' || amount is! int || amount <= 0) {
+      throw const FormatException('Missing or invalid cash due amount');
+    }
+    return amount;
   }
 
   final Map<String, String> _cashKeys = {};
@@ -452,43 +464,32 @@ class WorkerRepository {
     }
   }
 
-  /// False when the server refused, with the reason in [lastActionError].
+  final availabilityUpdating = ValueNotifier<bool>(false);
+
+  /// Updates the switch only after the server confirms the new state.
   Future<bool> toggleAvailability(bool isOnline) async {
-    lastActionError = null;
-    void show(bool value) {
-      final updated = profileNotifier.value.copyWith(isOnline: value);
-      profileNotifier.value = updated;
-      _storage.setJson(_keyProfile, updated.toJson());
-    }
-
-    show(isOnline);
-    if (!isLoggedInNotifier.value) return true;
-
+    if (availabilityUpdating.value) return false;
+    availabilityUpdating.value = true;
     try {
-      await _api.updateAvailability(isOnline);
-      // An older choice still waiting to be sent must not overwrite this one later
-      unawaited(WorkerOfflineSyncService.instance.dropQueued('UPDATE_AVAILABILITY'));
-      return true;
-    } catch (e) {
-      debugPrint('WorkerRepository: toggleAvailability failed: $e');
-      if (e is ApiException && e.statusCode == 403) {
-        // Not a network problem, so not for later: show them as they are, and say why
-        show(!isOnline);
-        lastActionError = switch (e.code) {
-          'KYC_PENDING' => tr('worker.dashboard.kyc_pending_cannot_go_online'),
-          'ACCOUNT_SUSPENDED' => tr('worker.dashboard.account_suspended'),
-          _ => e.message,
-        };
+      if (!_signedInForAction()) return false;
+      final data = await _api.updateAvailability(isOnline);
+      if (data['isOnline'] != isOnline) {
+        lastActionError = tr('err_result_unknown');
         return false;
       }
-      WorkerOfflineSyncService.instance.enqueueAction(
-        actionType: 'UPDATE_AVAILABILITY',
-        targetId: 'availability',
-        payload: {'isOnline': isOnline},
-      );
-      // Kept to send later, but the server has not heard yet: the screen must not call it done
-      lastActionError = tr('worker.dashboard.availability_not_sent');
+      await WorkerOfflineSyncService.instance.dropQueued('UPDATE_AVAILABILITY');
+      if (!isLoggedInNotifier.value) return false;
+      await _persistProfile(profileNotifier.value.copyWith(isOnline: isOnline));
       return true;
+    } catch (e) {
+      lastActionError = switch (e is ApiException ? e.code : null) {
+        'KYC_PENDING' => tr('worker.dashboard.kyc_pending_cannot_go_online'),
+        'ACCOUNT_SUSPENDED' => tr('worker.dashboard.account_suspended'),
+        _ => _jobActionError(e, 'worker.task_details.step_refused'),
+      };
+      return false;
+    } finally {
+      availabilityUpdating.value = false;
     }
   }
 
@@ -1024,27 +1025,15 @@ class WorkerRepository {
   }
 
   Future<bool> startTransit(String taskId) async {
+    if (!_signedInForAction()) return false;
     final now = DateTime.now();
-    lastActionError = null;
-
-    if (isLoggedInNotifier.value) {
-      try {
-        await _api.updateJobStatus(taskId, 'WORKER_EN_ROUTE');
-      } catch (e) {
-        debugPrint('WorkerRepository: startTransit API failed: $e');
-        // The server said no (403/409): the job is not on the way; never queue a refusal (TG-25)
-        if (_isServerRefusal(e)) {
-          lastActionError = tr('worker.task_details.step_refused');
-          return false;
-        }
-        // Offline or timeout: queue for automatic sync
-        WorkerOfflineSyncService.instance.enqueueAction(
-          actionType: 'UPDATE_JOB_STATUS',
-          targetId: taskId,
-          payload: {'status': 'WORKER_EN_ROUTE'},
-        );
-      }
+    try {
+      await _api.updateJobStatus(taskId, 'WORKER_EN_ROUTE');
+    } catch (e) {
+      lastActionError = _jobActionError(e, 'worker.task_details.step_refused');
+      return false;
     }
+    if (!isLoggedInNotifier.value) return false;
 
     tasksNotifier.value = tasksNotifier.value.map((task) {
       if (task.id == taskId) {
@@ -1073,27 +1062,17 @@ class WorkerRepository {
 
   Future<bool> startTask(String taskId, {String startJobOtp = ''}) async {
     final lockKey = 'start_$taskId';
-    if (!_inFlightActions.add(lockKey)) {
-      debugPrint('WorkerRepository: duplicate startTask in flight for $taskId');
-      return true;
-    }
+    if (!_inFlightActions.add(lockKey)) return false;
     try {
+      if (!_signedInForAction()) return false;
       final now = DateTime.now();
-
-      if (isLoggedInNotifier.value) {
-        try {
-          await _api.updateJobStatus(taskId, 'WORK_IN_PROGRESS', startJobOtp: startJobOtp);
-        } catch (e) {
-          debugPrint('WorkerRepository: startTask API failed: $e');
-          if (_isServerRefusal(e)) return false;
-          // Network offline or timeout: queue action for automatic sync
-          WorkerOfflineSyncService.instance.enqueueAction(
-            actionType: 'UPDATE_JOB_STATUS',
-            targetId: taskId,
-            payload: {'status': 'WORK_IN_PROGRESS', 'startJobOtp': startJobOtp},
-          );
-        }
+      try {
+        await _api.updateJobStatus(taskId, 'WORK_IN_PROGRESS', startJobOtp: startJobOtp);
+      } catch (e) {
+        lastActionError = _jobActionError(e, 'worker.task_details.invalid_otp_please_verify');
+        return false;
       }
+      if (!isLoggedInNotifier.value) return false;
 
       tasksNotifier.value = tasksNotifier.value.map((task) {
         if (task.id == taskId) {
@@ -1144,31 +1123,18 @@ class WorkerRepository {
     String? completionPin,
   }) async {
     final lockKey = 'complete_$taskId';
-    if (!_inFlightActions.add(lockKey)) {
-      debugPrint('WorkerRepository: duplicate completeTask in flight for $taskId');
-      return true;
-    }
+    if (!_inFlightActions.add(lockKey)) return false;
     try {
+      if (!_signedInForAction()) return false;
       final now = WorkerProfile.clock();
       double earnedAmount = 0.0;
-
-      if (isLoggedInNotifier.value) {
-        try {
-          await _api.updateJobStatus(taskId, 'COMPLETED', completionPin: completionPin);
-        } catch (e) {
-          debugPrint('WorkerRepository: completeTask API failed: $e');
-          if (_isServerRefusal(e)) return false;
-          // Queue action for automatic sync
-          WorkerOfflineSyncService.instance.enqueueAction(
-            actionType: 'UPDATE_JOB_STATUS',
-            targetId: taskId,
-            payload: {
-              'status': 'COMPLETED',
-              if (completionPin != null && completionPin.isNotEmpty) 'completionPin': completionPin,
-            },
-          );
-        }
+      try {
+        await _api.updateJobStatus(taskId, 'COMPLETED', completionPin: completionPin);
+      } catch (e) {
+        lastActionError = _jobActionError(e, 'worker.task_details.not_accepted_check_the');
+        return false;
       }
+      if (!isLoggedInNotifier.value) return false;
 
       final existingTask = getTaskById(taskId);
       final isAlreadyCompletedLocally = existingTask?.status == WorkerTaskStatus.completed;
@@ -2295,42 +2261,26 @@ class WorkerRepository {
     double? accuracyMeters,
   }) async {
     final lockKey = 'arrive_$taskId';
-    if (!_inFlightActions.add(lockKey)) {
-      debugPrint('WorkerRepository: duplicate arriveAtLocation in flight for $taskId');
-      return true;
-    }
+    if (!_inFlightActions.add(lockKey)) return false;
     try {
+      if (!_signedInForAction()) return false;
       final now = DateTime.now();
-
-      if (isLoggedInNotifier.value) {
-        try {
-          await _api.arriveAtJob(
-            taskId,
-            latitude: latitude,
-            longitude: longitude,
-            manualOverride: manualOverride,
-            isMockLocation: isMockLocation,
-            accuracyMeters: accuracyMeters,
-          );
-        } catch (e) {
-          // The server refused the arrival (too far, no GPS fix): the worker must see why.
-          // Queueing it as "offline" hid the refusal and the app went on as if arrived.
-          if (e is ApiException && e.statusCode >= 400 && e.statusCode < 500 && e.statusCode != 408) rethrow;
-          debugPrint('WorkerRepository: arriveAtLocation API failed: $e');
-          WorkerOfflineSyncService.instance.enqueueAction(
-            actionType: 'WORKER_ARRIVED',
-            targetId: taskId,
-            payload: {
-              'arrivedAt': now.toIso8601String(),
-              'latitude': ?latitude,
-              'longitude': ?longitude,
-              'manualOverride': ?manualOverride,
-              'isMockLocation': ?isMockLocation,
-              'accuracyMeters': ?accuracyMeters,
-            },
-          );
-        }
+      try {
+        await _api.arriveAtJob(
+          taskId,
+          latitude: latitude,
+          longitude: longitude,
+          manualOverride: manualOverride,
+          isMockLocation: isMockLocation,
+          accuracyMeters: accuracyMeters,
+        );
+      } catch (e) {
+        // The screen handles the server's controls for requesting manual arrival.
+        if (e is ApiException && e.statusCode >= 400 && e.statusCode < 500 && e.statusCode != 408) rethrow;
+        lastActionError = _jobActionError(e, 'worker.task_details.step_refused');
+        return false;
       }
+      if (!isLoggedInNotifier.value) return false;
 
       tasksNotifier.value = tasksNotifier.value.map((task) {
         if (task.id == taskId) {

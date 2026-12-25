@@ -290,6 +290,12 @@ class WorkerOfflineSyncService {
 
     try {
       for (final action in pending) {
+        if (action.actionType == 'UPDATE_AVAILABILITY') {
+          // Availability now requires an online confirmation. Discard choices
+          // saved by older builds, including ones in this processing snapshot.
+          action.syncStatus = WorkerSyncState.synced;
+          continue;
+        }
         try {
           action.retryCount++;
           final success = await _executeAction(action);
@@ -415,11 +421,6 @@ class WorkerOfflineSyncService {
           isMockLocation: action.payload['isMockLocation'] as bool?,
           accuracyMeters: (action.payload['accuracyMeters'] as num?)?.toDouble(),
         );
-        return true;
-
-      case 'UPDATE_AVAILABILITY':
-        final isOnline = action.payload['isOnline'] as bool? ?? true;
-        await repo.api.updateAvailability(isOnline);
         return true;
 
       default:

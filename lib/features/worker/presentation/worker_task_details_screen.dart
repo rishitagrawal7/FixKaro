@@ -1534,8 +1534,9 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         debugPrint('Arrival: could not read GPS: $e');
                       }
                       pos ??= WorkerLocationService.instance.recentFix();
+                      bool arrived;
                       try {
-                        await _repository.arriveAtLocation(
+                        arrived = await _repository.arriveAtLocation(
                           task.id,
                           latitude: pos?.latitude,
                           longitude: pos?.longitude,
@@ -1546,16 +1547,32 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         if (!context.mounted) return;
                         // Too far or no GPS: say why; an override is recorded and flagged for admin review
                         if (!await _confirmArrivalOverride(context, e)) return;
-                        await _repository.arriveAtLocation(
-                          task.id,
-                          latitude: pos?.latitude,
-                          longitude: pos?.longitude,
-                          manualOverride: true,
-                          isMockLocation: pos?.isMocked,
-                          accuracyMeters: pos?.accuracy,
-                        );
+                        try {
+                          arrived = await _repository.arriveAtLocation(
+                            task.id,
+                            latitude: pos?.latitude,
+                            longitude: pos?.longitude,
+                            manualOverride: true,
+                            isMockLocation: pos?.isMocked,
+                            accuracyMeters: pos?.accuracy,
+                          );
+                        } on ApiException {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(tr('worker.task_details.step_refused'))),
+                            );
+                          }
+                          return;
+                        }
                       }
                       if (!context.mounted) return;
+                      if (!arrived) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(_repository.lastActionError ??
+                              tr('worker.task_details.could_not_reach_server'))),
+                        );
+                        return;
+                      }
                       NotificationRepository.instance.emitEvent(
                         WorkerArrivedEvent(task.id, task.title),
                       );
@@ -1641,7 +1658,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
       duePaise = await _repository.fetchCashDuePaise(task.id);
     } catch (e) {
       debugPrint('WorkerTaskDetailsScreen: cash due check failed: $e');
-      if (announceNoneDue) notify(tr('worker.task_details.could_not_check_payment'), isError: true);
+      notify(tr('worker.task_details.could_not_check_payment'), isError: true);
       return;
     }
     if (!mounted) return;
@@ -1989,7 +2006,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                       } else {
                         setDialogState(() {
                           isSubmitting = false;
-                          errorMessage = tr('worker.task_details.invalid_otp_please_verify');
+                          errorMessage = _repository.lastActionError ?? tr('worker.task_details.invalid_otp_please_verify');
                         });
                       }
                     },
@@ -2320,7 +2337,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                           if (!success) {
                             setSheetState(() {
                               isSubmitting = false;
-                              pinError = tr('worker.task_details.not_accepted_check_the');
+                              pinError = _repository.lastActionError ?? tr('worker.task_details.not_accepted_check_the');
                             });
                             return;
                           }

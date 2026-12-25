@@ -393,15 +393,17 @@ void main() {
     backend.down.add('/worker/availability');
     await show(tester, Scaffold(body: WorkerDashboardView(onNavigateToTab: (_) {})));
     await tapOn(tester, find.byType(Switch));
-    expect(inSnack(tr('worker.dashboard.availability_not_sent')), findsOneWidget);
+    expect(inSnack(tr('err_result_unknown')), findsOneWidget);
     expect(inSnack(tr('worker.dashboard.you_are_now_offline')), findsNothing);
-    expect(WorkerOfflineSyncService.instance.pendingCount, 1);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(backend.workerOnline, isTrue);
+    expect(WorkerOfflineSyncService.instance.pendingCount, 0);
 
-    // Back online before it was sent: the old "offline" must not be replayed over it
+    // The worker retries their offline choice after reconnecting.
     backend.down.clear();
-    await show(tester, Scaffold(body: WorkerDashboardView(onNavigateToTab: (_) {})));
     await tapOn(tester, find.byType(Switch));
-    expect(inSnack(tr('worker.dashboard.you_are_now_online')), findsOneWidget);
+    expect(inSnack(tr('worker.dashboard.you_are_now_offline')), findsOneWidget);
+    expect(backend.workerOnline, isFalse);
     expect(WorkerOfflineSyncService.instance.pendingCount, 0);
   });
 
