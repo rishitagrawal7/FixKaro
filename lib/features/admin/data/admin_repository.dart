@@ -6668,8 +6668,27 @@ class AdminRepository {
       final res = await ApiClient().get(
         '${ApiConfig.baseUrl}/api/v1/admin/fraud/cases',
       );
-      if (apiData(res) != null) {
-        return (apiData(res) as Map).cast<String, dynamic>();
+      // The route returns a plain list and takes no filters, so the chosen ones are applied here
+      final data = apiData(res);
+      if (data is List) {
+        final all = [for (final c in data.whereType<Map>()) c.cast<String, dynamic>()];
+        final text = search?.toLowerCase();
+        int count(bool Function(Map<String, dynamic>) test) => all.where(test).length;
+        return {
+          'data': [
+            for (final c in all)
+              if ((status == null || c['status'] == status) &&
+                  (riskSeverity == null || c['riskSeverity'] == riskSeverity) &&
+                  (text == null || c.values.join(' ').toLowerCase().contains(text)))
+                c,
+          ],
+          'metrics': {
+            'totalOpenCases': count((c) => c['status'] != 'CONFIRMED_FRAUD' && c['status'] != 'DISMISSED'),
+            'criticalCount': count((c) => c['riskSeverity'] == 'CRITICAL'),
+            'confirmedFraudCount': count((c) => c['status'] == 'CONFIRMED_FRAUD'),
+            'dismissedCount': count((c) => c['status'] == 'DISMISSED'),
+          },
+        };
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchFraudCases failed: $e');
@@ -6709,7 +6728,7 @@ class AdminRepository {
     try {
       final res = await ApiClient().patch(
         '${ApiConfig.baseUrl}/api/v1/admin/fraud/cases/$caseId',
-        body: updates ?? {},
+        body: updates ?? {'status': ?status, 'assignedInvestigator': ?assignedInvestigator, 'internalNotes': ?internalNotes},
       );
       return apiOk(res);
     } catch (e) {
@@ -7222,7 +7241,7 @@ class AdminRepository {
     String? legalHoldReason,
   }) async {
     try {
-      final res = await ApiClient().post(
+      final res = await ApiClient().patch(
         '${ApiConfig.baseUrl}/api/v1/admin/privacy/requests/$reqId/legal-hold',
         body: {
           'legalHold': legalHold,

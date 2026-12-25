@@ -192,16 +192,16 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF3B82F6)),
                   onPressed: () async {
                     final ok = await _repository.updateFraudCase(
-                      item['id'],
+                      (item['caseId'] ?? item['id']).toString(),
                       status: currentStatus,
                       assignedInvestigator: investigatorCtrl.text.trim().isEmpty ? null : investigatorCtrl.text.trim(),
                       internalNotes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
                     );
                     if (ctx.mounted) Navigator.pop(ctx);
-                    if (ok) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fraud case updated.')));
-                      _loadData();
-                    }
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(content: Text(ok ? 'Fraud case updated.' : 'Fraud case was not updated. Please try again.')));
+                    if (ok) _loadData();
                   },
                   child: const Text('Save Updates'),
                 ),

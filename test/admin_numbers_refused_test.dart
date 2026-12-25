@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/admin/presentation/admin_fraud_case_management_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_incident_response_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_localization_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_platform_settings_view.dart';
@@ -288,6 +289,21 @@ void main() {
       await AdminRepository.instance.fetchPlatformRules();
     });
     expect([for (final u in api.reads) u.path], ['/api/v1/admin/fraud/cases', '/api/v1/admin/rules']);
+  });
+
+  testWidgets('a fraud case is listed and its update sends what was entered', (tester) async {
+    final api = FakeApi({
+      'GET /fraud/cases': ok([
+        {'caseId': 'fc_1', 'status': 'OPEN', 'riskSeverity': 'HIGH', 'entityName': 'Ravi'},
+      ]),
+    });
+    await api.run(() async {
+      await screen(tester, const AdminFraudCaseManagementView());
+      expect(find.text('fc_1'), findsOneWidget);
+      await AdminRepository.instance.updateFraudCase('fc_1', status: 'DISMISSED', assignedInvestigator: 'Asha', internalNotes: 'Checked');
+    });
+    expect(api.writes.single.$1, 'PATCH /api/v1/admin/fraud/cases/fc_1');
+    expect(api.writes.single.$2, {'status': 'DISMISSED', 'assignedInvestigator': 'Asha', 'internalNotes': 'Checked'});
   });
 
   testWidgets('the payout threshold keeps its paise', (tester) async {
