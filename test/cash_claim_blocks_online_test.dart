@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:fixkaro_app/core/network/api_client.dart';
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:fixkaro_app/core/services/storage_service.dart';
 import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
@@ -35,6 +36,9 @@ void main() {
     await FixKaroStorageService.instance.saveAuthTokens(accessToken: 'customer-token', refreshToken: 'r');
     CashPaymentRecorder.forgetMemory();
     backend.reset();
+    // Online payment is offered only when the server says so: on here, so hiding it means the claim did it
+    FeatureFlagService.instance.setForTesting({'online_payments_enabled': true});
+    addTearDown(() => FeatureFlagService.instance.setForTesting({}));
   });
 
   Future<void> settle(WidgetTester tester) async {
@@ -152,6 +156,18 @@ void main() {
     await showBoth(balance, findsOneWidget);
     await CashPaymentRecorder(record: (id, amount, key) async => true, onRecorded: (_) {}).submit(booking.id, 100);
     await showBoth(balance, findsNothing);
+  });
+
+  scenario('a failed online attempt is not retried after a cash claim', (tester, job, booking) async {
+    final failed = booking.copyWith(status: 'PAYMENT_FAILED', paymentStatus: 'Payment Failed');
+    final retry = find.byKey(const Key('tracking_retry_payment'));
+    bookings.bookingsNotifier.value = [failed];
+    await show(tester, ActiveBookingTrackingScreen(bookingId: booking.id));
+    expect(retry, findsOneWidget);
+    await CashPaymentRecorder(record: (id, amount, key) async => true, onRecorded: (_) {}).submit(booking.id, 100);
+    bookings.bookingsNotifier.value = [failed];
+    await show(tester, ActiveBookingTrackingScreen(bookingId: booking.id));
+    expect(retry, findsNothing);
   });
 
   test('a refused claim leaves online payment open; a refused retry does not clear an unanswered one', () async {

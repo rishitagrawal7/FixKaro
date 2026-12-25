@@ -377,7 +377,8 @@ class _ActiveBookingTrackingScreenState
                               const SizedBox(height: 14),
                               Row(
                                 children: [
-                                  if (FeatureFlagService.instance.offerOnlinePayment) Expanded(
+                                  if (FeatureFlagService.instance.offerOnlinePayment &&
+                                      !CashPaymentRecorder.blocksOnlinePayment(booking.id)) Expanded(
                                     child: ElevatedButton.icon(
                                       key: const Key('tracking_retry_payment'),
                                       onPressed: _payBusy ? null : () => _payOnline(
