@@ -6683,9 +6683,10 @@ class AdminRepository {
                 c,
           ],
           'metrics': {
-            'totalOpenCases': count((c) => c['status'] != 'CONFIRMED_FRAUD' && c['status'] != 'DISMISSED'),
+            // The statuses the case screen saves
+            'totalOpenCases': count((c) => !const ['CONFIRMED', 'DISMISSED', 'CLOSED'].contains(c['status'])),
             'criticalCount': count((c) => c['riskSeverity'] == 'CRITICAL'),
-            'confirmedFraudCount': count((c) => c['status'] == 'CONFIRMED_FRAUD'),
+            'confirmedFraudCount': count((c) => c['status'] == 'CONFIRMED'),
             'dismissedCount': count((c) => c['status'] == 'DISMISSED'),
           },
         };

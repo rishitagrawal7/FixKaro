@@ -262,7 +262,13 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                         if (!mounted) return;
                         final when = adminLocalTime(context, saved);
                         if (ctx.mounted) Navigator.pop(ctx);
-                        _toast('Booking ${created['bookingReference'] ?? ''} created for $when');
+                        final done = 'Booking ${created['bookingReference'] ?? ''} created for $when';
+                        // The code is stored on the booking but takes nothing off the price
+                        if (couponCtrl.text.trim().isEmpty) {
+                          _toast(done);
+                        } else if (mounted) {
+                          showAdminSaved(ScaffoldMessenger.of(this.context), detail: done, notKept: ['the coupon discount']);
+                        }
                         _loadBookings();
                       } catch (e) {
                         setD(() {
@@ -538,7 +544,12 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                             'reason': reasonCtrl.text.trim(),
                           });
                           if (ctx.mounted) Navigator.pop(ctx);
-                          _toast('Booking cancelled');
+                          // The amount is logged with the cancellation, but the worker is never paid it
+                          if ((double.tryParse(compCtrl.text) ?? 0) <= 0) {
+                            _toast('Booking cancelled');
+                          } else if (mounted) {
+                            showAdminSaved(ScaffoldMessenger.of(this.context), detail: 'Booking cancelled', notKept: ['the worker compensation']);
+                          }
                           _loadBookings();
                         } catch (e) {
                           setD(() {

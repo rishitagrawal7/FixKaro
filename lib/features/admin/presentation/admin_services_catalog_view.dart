@@ -1214,6 +1214,17 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
         reason: auditReason,
       );
 
+      // PATCH /services/:id keeps the title, description, duration and active state only
+      final notKept = [
+        if (imageCtrl.text.trim() != origImageUrl) 'the image',
+        if (subcatCtrl.text.trim() != origSubcat) 'the subcategory',
+        if (selectedEligibility != origEligibility) 'the worker eligibility',
+        if (commission != double.tryParse(origCommission)) 'the commission',
+        if (inclusionsCtrl.text.trim() != origInclusions) 'the inclusions',
+        if (exclusionsCtrl.text.trim() != origExclusions) 'the exclusions',
+        if (chosenCategory != origCategory) 'the category',
+      ];
+
       var priceAwaitsApproval = false;
       if (newPaise != origPaise) {
         priceAwaitsApproval = _awaitsApproval(await _repository.updateServicePrice(id, newPricePaise: newPaise, reason: auditReason));
@@ -1224,11 +1235,10 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Price change sent for approval; the price is unchanged for now. Other changes were saved.'), backgroundColor: Colors.orange),
         );
+        if (success) showAdminSaved(ScaffoldMessenger.of(context), notKept: notKept);
         _loadCatalog();
       } else if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Service updated successfully.'), backgroundColor: FixKaroDesignSystem.successGreen),
-        );
+        showAdminSaved(ScaffoldMessenger.of(context), success: 'Service updated successfully.', notKept: notKept);
         _loadCatalog();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1926,6 +1936,10 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                             iconUrl: iconCtrl.text.trim(),
                             imageUrl: imageCtrl.text.trim(),
                           );
+                          // The category routes keep the icon URL, not an image URL
+                          if (context.mounted && imageCtrl.text.trim().isNotEmpty) {
+                            showAdminSaved(ScaffoldMessenger.of(context), notKept: ['the category image']);
+                          }
                           setDlgState(() {
                             _categories.add(newCat);
                             nameCtrl.clear();

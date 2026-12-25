@@ -96,6 +96,11 @@ class _AdminServiceBundlesViewState extends State<AdminServiceBundlesView> {
                   validityDays: int.parse(valDaysCtrl.text.trim()),
                 );
                 if (ok && mounted) {
+                  // A bundle row keeps neither its services nor a validity
+                  showAdminSaved(ScaffoldMessenger.of(this.context), notKept: [
+                    if (serviceIds.isNotEmpty) 'the service IDs',
+                    'the validity days',
+                  ]);
                   Navigator.pop(ctx);
                   _loadData();
                 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminFraudCaseManagementView extends StatefulWidget {
   const AdminFraudCaseManagementView({super.key});
@@ -199,8 +200,10 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
                     );
                     if (ctx.mounted) Navigator.pop(ctx);
                     if (!mounted) return;
-                    ScaffoldMessenger.of(this.context).showSnackBar(
-                        SnackBar(content: Text(ok ? 'Fraud case updated.' : 'Fraud case was not updated. Please try again.')));
+                    showAdminSaved(ScaffoldMessenger.of(this.context),
+                        success: ok ? 'Fraud case updated.' : 'Fraud case was not updated. Please try again.',
+                        // PATCH /fraud/cases/:id reads the status and investigator only
+                        notKept: [if (ok && notesCtrl.text.trim().isNotEmpty) 'the internal notes']);
                     if (ok) _loadData();
                   },
                   child: const Text('Save Updates'),

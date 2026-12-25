@@ -58,6 +58,21 @@ bool adminNumbersOk(
   return false;
 }
 
+/// Reports a save. When the server drops something the admin entered, the success message gives way
+/// to a warning that names it ([detail] still leads, for what the admin needs to know either way).
+void showAdminSaved(ScaffoldMessengerState messenger, {String? success, String? detail, List<String> notKept = const []}) {
+  if (notKept.isEmpty) {
+    if (success != null) messenger.showSnackBar(SnackBar(content: Text(success)));
+    return;
+  }
+  final warning = 'Saved, but the server does not keep ${notKept.join(', ')} yet';
+  messenger.showSnackBar(SnackBar(
+    content: Text([?detail, warning].join('. ')),
+    backgroundColor: Colors.orange.shade800,
+    duration: const Duration(seconds: 8),
+  ));
+}
+
 /// Paise as the rupees to put in a box: no paise are lost, and whole rupees stay short.
 String rupeesText(num paise) => (paise / 100).toStringAsFixed(paise % 100 == 0 ? 0 : 2);
 

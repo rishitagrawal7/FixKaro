@@ -1180,6 +1180,10 @@ class _RoleFormDialogState extends State<_RoleFormDialog> {
         );
       }
       if (!mounted) return;
+      // Creating a role keeps its name and description only; editing keeps the permissions too
+      if (!_isEdit && _selectedPerms.isNotEmpty) {
+        showAdminSaved(ScaffoldMessenger.of(context), notKept: ['the permissions']);
+      }
       widget.onSaved();
       Navigator.of(context).pop();
     } catch (e) {
@@ -1591,9 +1595,8 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
 
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Staff role and granular permissions updated and audited successfully.')),
-      );
+      // The permissions route does not read the reason
+      showAdminSaved(ScaffoldMessenger.of(context), notKept: ['the reason']);
       widget.onChanged();
       _loadDetail();
     } catch (e) {

@@ -93,6 +93,8 @@ class _AdminSlotCalendarCapacityViewState extends State<AdminSlotCalendarCapacit
                   maxCapacity: int.parse(capCtrl.text.trim()),
                 );
                 if (ok && mounted) {
+                  // A capacity row has no date
+                  showAdminSaved(ScaffoldMessenger.of(this.context), notKept: ['the date']);
                   Navigator.pop(ctx);
                   _loadData();
                 }

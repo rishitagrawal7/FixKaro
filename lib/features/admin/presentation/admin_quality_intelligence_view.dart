@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminQualityIntelligenceView extends StatefulWidget {
   const AdminQualityIntelligenceView({super.key});
@@ -153,12 +154,8 @@ class _AdminQualityIntelligenceViewState
       severity: severity,
     );
     if (mounted && ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Quality incident reported.'),
-          backgroundColor: FixKaroDesignSystem.successGreen,
-        ),
-      );
+      // The route keeps the severity, description and booking only
+      showAdminSaved(ScaffoldMessenger.of(context), notKept: ['the incident category']);
       _loadQualityData();
     }
   }
