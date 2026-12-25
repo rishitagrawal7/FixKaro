@@ -48,7 +48,7 @@ bash bootstrap_server.sh --domain <your-domain> --email <your-email> --mode stag
 cd ~/fixkaro/deploy/staging && ./backup.sh && ./restore-test.sh    # must end with RESTORE TEST PASSED
 ```
 
-- [ ] **7a. First admin with two-step login** (server): `docker compose --env-file staging.env exec -it backend npm run admin:first`,
+- [ ] **7a. First admin with two-step login** (server): `cd ~/fixkaro/deploy/staging && docker compose --env-file staging.env exec -it backend npm run admin:first`,
   then add pincode `474001` in the admin panel (guide step 8).
 - [ ] **7b. Docker smoke** (server, quiet hour): guide step 10. It must end `LOCAL CHECK DONE`.
 - [ ] **7c. Optional keys** (guide step 9): `FIREBASE_*` in `staging.env`; for real users `BACKUP_AGE_RECIPIENT` in `backup.env`

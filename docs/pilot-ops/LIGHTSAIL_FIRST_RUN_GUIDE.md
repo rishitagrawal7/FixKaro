@@ -17,8 +17,8 @@ Never paste `staging.env`, `backup.env`, keys or OTP codes into chat or tickets.
 Order: 1 server, 2 DNS, 3 bucket, 4 bootstrap, 5 save the key, 6 web apps, 7 backups, 8 admin, 9 optional keys,
 10 Docker smoke, 11 go/no-go. Later: 12 updates, 13 roll back.
 
-**The separate database roles are not in `main` yet** (PR #129, blocked). Lines marked **[after #129]** apply only once
-`ls ~/fixkaro/deploy/staging/db_roles.sh` finds the file.
+**The separate database roles are not in `main` yet** (PR #129, blocked). Lines marked **[after #129]** apply once the
+server's code has the file `deploy/staging/db_roles.sh`. **Before any update, run the check at the top of step 12.**
 
 ## Before you start
 - Domain registrar access, a Razorpay **test** key pair, a password manager.
@@ -132,7 +132,7 @@ Expect questions: mobile number, full name, email (optional), password twice (12
 | `Run this in an interactive terminal` | keep `-it` and type it in your ssh window |
 | Lost the phone later | `docker compose --env-file staging.env exec -it backend npm run admin:reset-2fa -- <phone>` **[after #129]** `... exec -it backend node ops/scripts/reset-admin-2fa.js <phone>` |
 
-Then sign in at `https://staging-admin.<domain>` and add the pincode under **Zones / Pincodes** (`474001`). Run the smoke
+Then sign in at `https://staging-admin.<domain>` and add the pincode under **Service Areas** (`474001`). Run the smoke
 command from step 6 again: it must now exit 0.
 Later, when **every** admin and staff member has two-step set up (**Governance > 2-step**), turn on the feature flag
 "Require 2-step code for admin and staff login". It refuses to turn on until all have enrolled.
@@ -165,7 +165,7 @@ database and deletes it; your data is not touched. Do it in a quiet hour. The SM
 (testers cannot get codes), because both stacks use port 8025. Takes about 5–15 minutes on 2 GB (needs the swap of step 1).
 ```bash
 cd ~/fixkaro/deploy/staging && docker compose --env-file staging.env stop sms-stub
-git clone ~/fixkaro ~/fixkaro-smoke
+rm -rf ~/fixkaro-smoke && git clone ~/fixkaro ~/fixkaro-smoke
 bash ~/fixkaro-smoke/deploy/staging/local_check.sh --image-checks
 docker compose --env-file staging.env start sms-stub
 rm -rf ~/fixkaro-smoke
@@ -193,7 +193,7 @@ ssh -i <key.pem> ubuntu@staging-api.<domain> "bash fixkaro/deploy/staging/server
 5. Laptop, second window, left open (testers' OTP codes): `ssh -i <key.pem> -L 8025:127.0.0.1:8025 ubuntu@<ip>`
 6. Laptop:
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.<domain> -WebUrl https://staging.<domain> -AdminUrl https://staging-admin.<domain> -ServerEnvChecked -ServerSshKey <key.pem> -ExpectMode staging -Phone +91XXXXXXXXXX -AllowWrites -ServerRestoreTested <yyyy-mm-dd>
+powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.<domain> -WebUrl https://staging.<domain> -AdminUrl https://staging-admin.<domain> -ServerEnvChecked -ServerSshKey <key.pem> -ExpectMode staging -Phone +91XXXXXXXXXX -AllowWrites -ServerRestoreTested <yyyy-mm-dd> -ConfirmHost staging-api.<domain>
 ```
 Expect every line `PASS` (the local database backup may say `SKIP`) and `GO for STAGING tests only, NOT for real users`
 (exit code 2 is normal here). `-AllowWrites` creates a test customer and a cancelled booking.
@@ -201,6 +201,15 @@ Expect every line `PASS` (the local database backup may say `SKIP`) and `GO for 
 For real users (bootstrap `--mode pilot`) see [LAUNCH_DAY_RUNBOOK.md](LAUNCH_DAY_RUNBOOK.md).
 
 ## 12. Updates
+**First, every time until you have done the one-time upgrade below:** does the new code bring the database roles?
+```bash
+ls ~/fixkaro/deploy/staging/db_roles.sh; git -C ~/fixkaro fetch -q && git -C ~/fixkaro cat-file -e origin/main:deploy/staging/db_roles.sh && echo ROLES-IN-MAIN
+```
+- `ROLES-IN-MAIN` printed **and** `ls` says `No such file`: do the **one-time upgrade**, not `deploy_update.sh` (it
+  would fail and roll back).
+- Anything else: update normally.
+
+**Normal update:**
 ```bash
 bash ~/fixkaro/deploy/staging/deploy_update.sh            # or --ref <tag>
 ```
@@ -208,9 +217,10 @@ Expect `==== 1/8 Preconditions ====` through `==== 8/8 Result ====`, ending `DEP
 `ROLLED BACK to <old>: ...` (read the log it names). Exit 3 means `SMOKE IS NOT PASSING`: fix it before use. Exit 2 means
 act now: step 13.
 
-**[after #129] one time only**, on a server set up before it, do **not** use `deploy_update.sh`:
+**One-time upgrade [after #129]** (only for the case above):
 ```bash
 cd ~/fixkaro/deploy/staging && bash backup.sh
+git -C ~/fixkaro rev-parse --short HEAD      # WRITE THIS DOWN: it is your way back
 git -C ~/fixkaro checkout main && git -C ~/fixkaro pull --ff-only
 bash db_roles.sh
 docker compose --env-file staging.env build backend
@@ -218,7 +228,8 @@ bash migrate.sh
 docker compose --env-file staging.env up -d
 ```
 Expect `OK: database roles: ...`, `OK: Migrations applied.` (or nothing pending) and all services `healthy`.
-**If different:** stop at the first `FAIL`; the old backend keeps running until the last command.
+**If different:** stop at the first `FAIL`; the old backend keeps running until the last command. To go back:
+`bash rollback.sh --to <the value you wrote down>`.
 
 ## 13. Roll back
 | Problem | Command (on the server) | Expect | If different |
