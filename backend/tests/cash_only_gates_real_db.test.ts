@@ -103,6 +103,19 @@ describe('cash-only gates (real DB)', () => {
     expect(await prisma.payment.count({ where: { bookingId } })).toBe(1);
   });
 
+  it('replays no order once the cash is confirmed, or for another booking', async () => {
+    await prisma.cashCollection.update({ where: { bookingId }, data: { status: 'CONFIRMED' } });
+    const paid = await withKey('/api/v1/payments/create-order', `co-${bookingId}`);
+    expect(paid.json().error?.code, paid.body).toBe('ALREADY_PAID');
+
+    const other = await app.inject({
+      method: 'POST', url: '/api/v1/payments/create-order', headers: { authorization: `Bearer ${token}`, 'idempotency-key': `co-${bookingId}` },
+      payload: { bookingId: '00000000-0000-4000-8000-000000000009' }
+    });
+    expect(other.body).not.toContain('gatewayOrderId');
+    await prisma.cashCollection.update({ where: { bookingId }, data: { status: 'PENDING_CONFIRMATION' } });
+  });
+
   it('gives no order from any route while online payments are off, not even a replayed one', async () => {
     await setOnline(false);
     for (const url of ORDER_ROUTES) {

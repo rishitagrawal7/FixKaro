@@ -158,7 +158,7 @@ async function createSinglePayment(
 ) {
   return prisma.$transaction(async (tx) => {
     await lockBooking(tx, bookingId);
-    if (await isCashClaimPending(tx, bookingId)) return { payment: null, isNew: false };
+    if (await isPaidInCash(tx as any, bookingId) || await isCashClaimPending(tx, bookingId)) return { payment: null, isNew: false };
     const existing = typeof (tx.payment as any).findFirst === 'function'
       ? await tx.payment.findFirst({
           where: { bookingId, amountPaise, status: { in: [PaymentStatus.CREATED, PaymentStatus.AUTHORIZED] } }
@@ -231,15 +231,6 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
   }
 
   const idempotencyKey = extractIdempotencyKey(request);
-  if (idempotencyKey) {
-    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
-    if (cached) {
-      if (await isCashClaimPending(prisma, bookingId)) {
-        return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
-      }
-      return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
-    }
-  }
 
   // 1. Fetch Booking and verify Customer Ownership
   const booking = await prisma.booking.findUnique({
@@ -304,6 +295,14 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
 
   if (await isCashClaimPending(prisma, booking.id)) {
     return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
+  }
+
+  if (idempotencyKey) {
+    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+    if (cached) {
+      const body = JSON.parse(cached.responseBody);
+      if (body?.data?.bookingId === booking.id) return reply.status(cached.statusCode).send(body);
+    }
   }
 
   // 3. Idempotency Check: Return existing active gateway order if already created
@@ -601,15 +600,6 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
   }
 
   const idempotencyKey = extractIdempotencyKey(request);
-  if (idempotencyKey) {
-    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
-    if (cached) {
-      if (await isCashClaimPending(prisma, bookingId)) {
-        return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
-      }
-      return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
-    }
-  }
 
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
@@ -651,6 +641,14 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
 
   if (await isCashClaimPending(prisma, booking.id)) {
     return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
+  }
+
+  if (idempotencyKey) {
+    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+    if (cached) {
+      const body = JSON.parse(cached.responseBody);
+      if (body?.data?.bookingId === booking.id) return reply.status(cached.statusCode).send(body);
+    }
   }
 
   const activePayment = booking.payments.find(p => (p.status === PaymentStatus.CREATED || p.status === PaymentStatus.AUTHORIZED) && BigInt(p.amountPaise) === duePaise);
