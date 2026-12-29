@@ -290,6 +290,15 @@ class WorkerOfflineSyncService {
 
     try {
       for (final action in pending) {
+        final oldVerification = action.actionType == 'UPDATE_JOB_STATUS' &&
+            (action.payload.containsKey('startJobOtp') ||
+                action.payload.containsKey('completionPin'));
+        if (action.actionType == 'UPDATE_AVAILABILITY' || oldVerification) {
+          // Current availability and job codes need an active request. Never
+          // replay a choice or code previously queued by an older app.
+          action.syncStatus = WorkerSyncState.synced;
+          continue;
+        }
         try {
           action.retryCount++;
           final success = await _executeAction(action);
@@ -415,11 +424,6 @@ class WorkerOfflineSyncService {
           isMockLocation: action.payload['isMockLocation'] as bool?,
           accuracyMeters: (action.payload['accuracyMeters'] as num?)?.toDouble(),
         );
-        return true;
-
-      case 'UPDATE_AVAILABILITY':
-        final isOnline = action.payload['isOnline'] as bool? ?? true;
-        await repo.api.updateAvailability(isOnline);
         return true;
 
       default:

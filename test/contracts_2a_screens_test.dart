@@ -175,8 +175,8 @@ void main() {
         // VALID_TICKET_CATEGORIES in the backend
         expect(categories.items!.map((i) => i.value), ['PAYMENT', 'JOB_ISSUE', 'ACCOUNT', 'TECHNICAL', 'OTHER']);
 
-        await tester.enterText(find.byType(TextField).at(1), 'Payment missing');
-        await tester.enterText(find.byType(TextField).at(2), 'Details');
+        await tester.enterText(find.byKey(const Key('worker_ticket_subject')), 'Payment missing');
+        await tester.enterText(find.byKey(const Key('worker_ticket_description')), 'Details');
         await tester.ensureVisible(find.byKey(const Key('worker_ticket_submit')));
         await tester.tap(find.byKey(const Key('worker_ticket_submit')));
         await tester.pumpAndSettle();

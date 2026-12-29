@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import '../services/worker_photo_service.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -31,20 +32,30 @@ Map<String, dynamic>? kycScreenStatus(Map<String, dynamic>? data) {
 }
 
 class WorkerKycScreen extends StatefulWidget {
-  const WorkerKycScreen({super.key, this.initialKycStatus});
+  const WorkerKycScreen({
+    super.key,
+    this.initialKycStatus,
+    this.repository,
+    this.pickDocumentImage,
+    this.prepareDocumentImage,
+  });
 
   final Map<String, dynamic>? initialKycStatus;
+  final WorkerRepository? repository;
+  final Future<XFile?> Function(ImageSource)? pickDocumentImage;
+  final Future<Uint8List> Function(XFile)? prepareDocumentImage;
 
   @override
   State<WorkerKycScreen> createState() => _WorkerKycScreenState();
 }
 
 class _WorkerKycScreenState extends State<WorkerKycScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   final TextEditingController _docNumberController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
   bool _isLoading = false;
+  bool _statusUnavailable = false;
   bool _isSubmitting = false;
   bool _isUploading = false;
   // PJ-23: no ID photo before the worker agrees (remembered once given)
@@ -75,37 +86,64 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
   Future<void> _loadKycStatus() async {
     setState(() => _isLoading = true);
     try {
-      _kycStatusData = kycScreenStatus(await _repository.fetchKycStatus());
-    } catch (_) {}
-    if (mounted) setState(() => _isLoading = false);
+      final data = kycScreenStatus(await _repository.fetchKycStatus(throwOnError: true));
+      if (!mounted) return;
+      setState(() {
+        _kycStatusData = data;
+        _statusUnavailable = !const {'NOT_SUBMITTED', 'PENDING', 'REJECTED', 'VERIFIED'}
+            .contains(data?['verificationStatus']);
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _statusUnavailable = true;
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _pickDocumentImage(ImageSource source) async {
     final picker = ImagePicker();
     final XFile? file;
     try {
-      file = await picker.pickImage(
+      file = await (widget.pickDocumentImage?.call(source) ?? picker.pickImage(
         source: source,
         imageQuality: 80,
         maxWidth: 1600,
         maxHeight: 1600,
-      );
+      ));
     } catch (_) {
       // Permission refused, or the camera/gallery failed
       if (mounted) setState(() => _uploadError = tr('err_photo_unreadable'));
       return;
     }
-    if (file == null || !mounted) return;
+    if (file == null || !mounted || !_consent) return;
 
     setState(() {
       _docImageFile = file;
       _uploadedDocUrl = null;
+    });
+    await _uploadDocumentImage();
+  }
+
+  Future<void> _uploadDocumentImage() async {
+    final file = _docImageFile;
+    if (file == null || _isUploading || !_consent) return;
+    setState(() {
       _uploadError = null;
       _isUploading = true;
     });
 
     try {
-      final url = await _repository.api.uploadFile('kyc', await WorkerPhotoService.bytesForUpload(file, kind: 'kyc'));
+      final bytes = await (widget.prepareDocumentImage?.call(file) ??
+          WorkerPhotoService.bytesForUpload(file, kind: 'kyc'));
+      if (!mounted) return;
+      if (!_consent) {
+        setState(() => _isUploading = false);
+        return;
+      }
+      final url = await _repository.api.uploadFile('kyc', bytes);
 
       if (mounted) {
         setState(() {
@@ -116,7 +154,6 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _docImageFile = null;
           _uploadedDocUrl = null;
           _isUploading = false;
           _uploadError = userMessage(e, fallbackKey: 'worker.kyc.upload_failed_please_retry');
@@ -229,7 +266,17 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
+          : _statusUnavailable
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(tr('worker.kyc.status_unavailable'), textAlign: TextAlign.center),
+                      TextButton(onPressed: _loadKycStatus, child: Text(tr('worker.common.retry'))),
+                    ],
+                  ),
+                )
+              : SingleChildScrollView(
               padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -495,6 +542,11 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                               ),
                               const SizedBox(height: 6),
                             ],
+                            if (_docImageFile != null && _uploadedDocUrl == null && !_isUploading)
+                              TextButton(
+                                onPressed: _consent ? _uploadDocumentImage : null,
+                                child: Text(tr('worker.common.retry')),
+                              ),
 
                             WorkerIdConsentTile(
                               value: _consent,
