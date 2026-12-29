@@ -2,6 +2,7 @@ import { gstBasisPoints } from '../config/pilot-settings.js';
 import { PrismaClient } from '@prisma/client';
 import { getPlatformControls } from './platform-control.service.js';
 import { checkOperationalGate } from './feature-flag.service.js';
+import { isAreaBookable } from './location-distance.service.js';
 
 export interface PricingQuoteItemInput {
   serviceId: string;
@@ -82,7 +83,7 @@ export async function calculateAuthoritativeQuote(
     where: { pincode: address.pincode }
   });
 
-  if (!serviceArea || !serviceArea.isServiceable) {
+  if (!serviceArea || !isAreaBookable(serviceArea)) {
     throw new Error(`Location PIN code ${address.pincode} is currently not serviceable`);
   }
 
