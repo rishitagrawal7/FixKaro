@@ -1668,26 +1668,52 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     }
 
     final amount = '₹${(duePaise / 100).toStringAsFixed(2)}';
-    final received = await showDialog<bool>(
+    var entered = '';
+    final receivedPaise = await showDialog<int>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('worker.task_details.collect_amount_in_cash', {'amount': amount})),
-        content: Text(tr('worker.task_details.this_booking_is_not', {'amount': amount})),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(tr('worker.task_details.not_yet')),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(tr('worker.task_details.cash_received')),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          final parsed = _cashPaise(entered);
+          final matches = parsed == duePaise;
+          return AlertDialog(
+            scrollable: true,
+            title: Text(tr('worker.task_details.collect_amount_in_cash', {'amount': amount})),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(tr('worker.task_details.this_booking_is_not', {'amount': amount})),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('worker_cash_amount'),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (value) => update(() => entered = value),
+                  decoration: InputDecoration(
+                    labelText: tr('worker.task_details.cash_amount_label'),
+                    errorText: entered.trim().isNotEmpty && !matches
+                        ? tr('worker.task_details.cash_amount_mismatch')
+                        : null,
+                    errorMaxLines: 3,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(tr('worker.task_details.not_yet')),
+              ),
+              ElevatedButton(
+                onPressed: matches ? () => Navigator.of(ctx).pop(parsed) : null,
+                child: Text(tr('worker.task_details.cash_received')),
+              ),
+            ],
+          );
+        },
       ),
     );
-    if (received != true) return;
-    final ok = await _repository.confirmCashCollection(task.id, duePaise);
+    if (receivedPaise == null || !mounted) return;
+    final ok = await _repository.confirmCashCollection(task.id, receivedPaise);
     notify(
       ok
           ? tr('worker.task_details.amount_cash_recorded', {'amount': amount})
@@ -1696,6 +1722,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     );
   }
 
+
+  int? _cashPaise(String amount) {
+    final normalized = String.fromCharCodes(amount.trim().runes.map(
+      (c) => c >= 0x0966 && c <= 0x096f ? c - 0x0966 + 0x30 : c,
+    ));
+    final match = RegExp(r'^([0-9]{1,9})(?:\.([0-9]{0,2}))?$').firstMatch(normalized);
+    if (match == null) return null;
+    return int.parse(match.group(1)!) * 100 +
+        int.parse((match.group(2) ?? '').padRight(2, '0'));
+  }
 
   void _showMaterialExpenseSheet(BuildContext context, WorkerTask task) {
     final nameController = TextEditingController();

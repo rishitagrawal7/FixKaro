@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fixkaro_app/core/network/api_config.dart';
+import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:fixkaro_app/core/services/storage_service.dart';
 import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
 import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
@@ -63,6 +65,72 @@ void main() {
     expect(worker.profileNotifier.value.todayEarnings, earnings);
     expect(job.status, 'WORK_IN_PROGRESS');
     expect(WorkerOfflineSyncService.instance.queueNotifier.value, isEmpty);
+  });
+
+  for (final action in ['start OTP', 'completion PIN']) {
+    final starting = action == 'start OTP';
+    final serverStatus = starting ? 'WORKER_EN_ROUTE' : 'WORK_IN_PROGRESS';
+    final appStatus = starting ? WorkerTaskStatus.onTheWay : WorkerTaskStatus.inProgress;
+
+    Future<bool> submit(String id, String code) => starting
+        ? worker.startTask(id, startJobOtp: code)
+        : worker.completeTask(taskId: id, notes: '', completionPin: code);
+
+    test('$action rejected online leaves the job and earnings unchanged', () async {
+      final job = backend.addBooking(status: serverStatus, assigned: true);
+      await worker.fetchAssignedJobsFromBackend();
+      final earnings = worker.profileNotifier.value.todayEarnings;
+      expect(await submit(job.id, '9999'), isFalse);
+      expect(worker.getTaskById(job.id)?.status, appStatus);
+      expect(job.status, serverStatus);
+      expect(worker.profileNotifier.value.todayEarnings, earnings);
+      expect(WorkerOfflineSyncService.instance.queueNotifier.value, isEmpty);
+    });
+
+    testWidgets('$action timeout leaves the step blocked for retry', (tester) async {
+      final job = backend.addBooking(status: serverStatus, assigned: true);
+      await worker.fetchAssignedJobsFromBackend();
+      final earnings = worker.profileNotifier.value.todayEarnings;
+      final held = Completer<void>();
+      backend.holds['/status'] = held;
+      final result = submit(job.id, '9999');
+      await tester.pump();
+      expect(backend.calls, contains('PATCH /worker/jobs/${job.id}/status'));
+      await tester.pump(ApiConfig.requestTimeout + const Duration(seconds: 1));
+      expect(await result, isFalse);
+      expect(worker.lastActionError, tr('err_result_unknown'));
+      expect(worker.getTaskById(job.id)?.status, appStatus);
+      expect(job.status, serverStatus);
+      expect(worker.profileNotifier.value.todayEarnings, earnings);
+      expect(WorkerOfflineSyncService.instance.queueNotifier.value, isEmpty);
+      held.complete();
+      await tester.pump();
+    });
+  }
+
+  test('job changes and cash wait for an explicit acknowledgement', () async {
+    final job = backend.addBooking(status: 'WORKER_EN_ROUTE', assigned: true);
+    final client = MockClient((request) async {
+      if (request.method != 'GET') {
+        return http.Response('{"success":false}', 200);
+      }
+      return backend.handle(request);
+    });
+    final repo = WorkerRepository.forTesting(WorkerApiClient(httpClient: client));
+    await repo.fetchAssignedJobsFromBackend();
+
+    expect(await repo.arriveAtLocation(job.id), isFalse);
+    expect(await repo.startTask(job.id, startJobOtp: FakeBackend.startOtp), isFalse);
+    expect(repo.getTaskById(job.id)?.status, WorkerTaskStatus.onTheWay);
+    job.status = 'WORK_IN_PROGRESS';
+    await repo.fetchAssignedJobsFromBackend();
+    expect(await repo.completeTask(
+      taskId: job.id, notes: '', completionPin: FakeBackend.completionPin,
+    ), isFalse);
+    expect(repo.getTaskById(job.id)?.status, WorkerTaskStatus.inProgress);
+    expect(await repo.confirmCashCollection(job.id, job.totalPaise), isFalse);
+    expect(repo.lastActionError, tr('err_result_unknown'));
+    expect(job.cashConfirmed, isFalse);
   });
 
   test('availability stays put until one request gets server acknowledgement', () async {

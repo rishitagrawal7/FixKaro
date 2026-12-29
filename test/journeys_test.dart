@@ -172,7 +172,17 @@ void main() {
     await workerOpens(tester, job);
     await tapOn(tester, find.byKey(const Key('confirm_cash_button')));
     expect(find.textContaining('₹352.82'), findsWidgets);
-    await tapOn(tester, find.text(tr('worker.task_details.cash_received')));
+    final cashAmount = find.byKey(const Key('worker_cash_amount'));
+    final cashReceived = find.widgetWithText(
+      ElevatedButton, tr('worker.task_details.cash_received'),
+    );
+    await tester.enterText(cashAmount, '351.00');
+    await settle(tester);
+    expect(tester.widget<ElevatedButton>(cashReceived).onPressed, isNull);
+    expect(job.cashConfirmed, isFalse);
+    await tester.enterText(cashAmount, '३५२.८२');
+    await settle(tester);
+    await tapOn(tester, cashReceived);
     expect(inSnack(tr('worker.task_details.amount_cash_recorded', {'amount': '₹352.82'})), findsOneWidget);
 
     await customerTracks(tester, job);
