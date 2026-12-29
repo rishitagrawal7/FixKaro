@@ -159,6 +159,7 @@ class FixKaroStorageService {
   static const String keyCustomerWebActiveRoute = 'customer_web_active_route';
 
   Future<void> saveAuthTokens({required String accessToken, required String refreshToken}) async {
+    _storedIsSomeoneElses = false;
     _memoryCache[keyAccessToken] = accessToken;
     _memoryCache[keyRefreshToken] = refreshToken;
 
@@ -201,6 +202,7 @@ class FixKaroStorageService {
       final value = _prefs!.getString(key);
       value == null ? _memoryCache.remove(key) : _memoryCache[key] = value;
     }
+    _storedIsSomeoneElses = false;
     return true;
   }
 
@@ -255,10 +257,8 @@ class FixKaroStorageService {
     _memoryCache.remove(keyRefreshToken);
     _memoryCache.remove(keyUserData);
     // Ending this tab's session must not sign the other person out
-    if (_storedIsSomeoneElses) {
-      _storedIsSomeoneElses = false;
-      return;
-    }
+    // (however many times the clean-up runs, until this tab signs in again)
+    if (_storedIsSomeoneElses) return;
 
     if (!kIsWeb && _secureStorage != null) {
       try {
