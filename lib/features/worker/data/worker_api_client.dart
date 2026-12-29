@@ -634,8 +634,8 @@ class WorkerApiClient {
         );
     if (!mayHaveChanged(url)) return go(null);
     final named = extraHeaders?.keys.any((k) => k.toLowerCase().contains('idempotency-key')) ?? false;
-    final who = _storage.getString(keyAccessToken);
-    return ChangeGuard.run('$who|$method|$url|$encoded|${extraHeaders ?? ''}', (key) => go(named ? null : key));
+    final who = FixKaroStorageService.accountOf(_storage.getString(keyAccessToken));
+    return ChangeGuard.run('$who|$method|$url', '$encoded|${extraHeaders ?? ''}', (key) => go(named ? null : key));
   }
 
   /// Uploads a photo or document and returns its URL.
@@ -666,7 +666,7 @@ class WorkerApiClient {
         if (refreshed) {
           final retryResponse = await requestFn().timeout(timeout);
           // Still refused with a new token: blocked or deleted, so the session is over
-          if (retryResponse.statusCode == 401) {
+          if (retryResponse.statusCode == 401 && _errorCode(retryResponse.body) != 'INVALID_CREDENTIALS') {
             ApiClient.sessionEndCode = _errorCode(retryResponse.body);
             await clearAuthSession();
             onSessionExpired?.call();

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fixkaro_app/core/network/api_client.dart';
 import 'package:fixkaro_app/core/network/api_config.dart';
@@ -58,10 +59,32 @@ void main() {
     expect(keysSent()[2], isNot(keysSent()[0]), reason: 'another amount is another request');
 
     fake.lost.clear();
-    await send(api); // answered (a refusal here): the key has done its job
-    await send(api);
-    expect(keysSent()[3], keysSent()[0]);
-    expect(keysSent()[4], isNot(keysSent()[0]));
+    await send(api, {'amountPaise': 200}); // answered (a refusal here): the key has done its job
+    await send(api, {'amountPaise': 200});
+    expect(keysSent()[3], keysSent()[2]);
+    expect(keysSent()[4], isNot(keysSent()[2]));
+  });
+
+  test('after a different change to the same thing, an older one is sent as new', () async {
+    final api = ApiClient(httpClient: fake.client());
+    fake.lost.add('/cash');
+    await send(api, {'slot': 'A'});
+    fake.lost.clear();
+    await send(api, {'slot': 'B'});
+    await send(api, {'slot': 'A'});
+    expect(keysSent()[2], isNot(keysSent()[0]));
+  });
+
+  test('a token refresh between tries keeps the key; another account does not get it', () async {
+    String jwt(String sub, int n) => 'h.${base64Url.encode(utf8.encode('{"sub":"$sub","n":$n}'))}.s';
+    final api = ApiClient(httpClient: fake.client());
+    fake.lost.add('/cash');
+    for (final token in [jwt('a', 1), jwt('a', 2), jwt('b', 1)]) {
+      await storage.saveAuthTokens(accessToken: token, refreshToken: 'r');
+      await send(api);
+    }
+    expect(keysSent()[1], keysSent()[0]);
+    expect(keysSent()[2], isNot(keysSent()[0]));
   });
 
   test('a key the screen made itself is left alone', () async {

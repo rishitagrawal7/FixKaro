@@ -142,7 +142,8 @@ class ApiClient {
     if (!mayHaveChanged(url)) return send(headers);
     final named = headers?.keys.any((k) => k.toLowerCase().contains('idempotency-key')) ?? false;
     return ChangeGuard.run(
-      '${_storage.getAccessToken()}|$method|$url|$body|${headers ?? ''}',
+      '${FixKaroStorageService.accountOf(_storage.getAccessToken())}|$method|$url',
+      '$body|${headers ?? ''}',
       (key) => send(named ? headers : {...?headers, ChangeGuard.header: key}),
     );
   }
@@ -177,7 +178,8 @@ class ApiClient {
         if (refreshed) {
           final retryResponse = await requestFn().timeout(timeout);
           // Still refused with a new token: blocked or deleted, so the session is over
-          if (retryResponse.statusCode == 401) {
+          // A wrong current password is also a 401 and says nothing about the session
+          if (retryResponse.statusCode == 401 && _errorCode(retryResponse.body) != 'INVALID_CREDENTIALS') {
             await _storage.clearAuthSession();
             sessionEndCode = _errorCode(retryResponse.body);
             sessionExpired.value++;
@@ -261,7 +263,7 @@ class ApiClient {
     final wasSignedIn = _storage.getAccessToken() != null;
     // Someone else signed in from another tab: this one must not act as them
     if (!await _storage.reloadAuthTokens()) {
-      sessionExpired.value++;
+      if (wasSignedIn) sessionExpired.value++;
       return false;
     }
     final refreshToken = _storage.getRefreshToken();

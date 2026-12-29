@@ -21,15 +21,20 @@ class ChangeGuard {
   static final Map<String, (String, DateTime)> _unanswered = {};
   static final Random _random = Random.secure();
 
-  /// [signature] names one request: who, method, address and body. [send] gets the key to use.
-  static Future<dynamic> run(String signature, Future<dynamic> Function(String key) send) {
+  /// [target] names what is changed (who, method, address) and [body] how. [send] gets the key to use.
+  static Future<dynamic> run(String target, String body, Future<dynamic> Function(String key) send) {
+    final signature = '$target|$body';
     final running = _running[signature];
     if (running != null) return running;
 
     final now = DateTime.now();
-    _unanswered.removeWhere((_, v) => now.difference(v.$2) > keepUnanswered);
+    // A different change to the same thing also retires the older keys: after "move to 5pm", a repeat of
+    // an earlier "move to 3pm" is a new request, not one for the server to replay
+    _unanswered.removeWhere((other, v) =>
+        now.difference(v.$2) > keepUnanswered || (other != signature && other.startsWith('$target|')));
     final key = _unanswered[signature]?.$1 ??
-        'fk-${now.microsecondsSinceEpoch.toRadixString(36)}-${_random.nextInt(1 << 32).toRadixString(36)}';
+        // Not 1 << 32: that is 0 in JavaScript builds
+        'fk-${now.microsecondsSinceEpoch.toRadixString(36)}-${_random.nextInt(0x7fffffff).toRadixString(36)}';
 
     final done = Completer<dynamic>();
     _running[signature] = done.future;

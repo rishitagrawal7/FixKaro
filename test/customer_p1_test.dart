@@ -253,6 +253,8 @@ void main() {
       await storage.clearAuthSession();
       await storage.clearAuthSession(); // the shared session-ended path cleans up more than once
       expect(prefs.getString(FixKaroStorageService.keyRefreshToken), 'r3', reason: 'the other person stays signed in');
+      expect(await storage.reloadAuthTokens(), false, reason: 'a later 401 must not pick up their tokens');
+      expect(storage.getAccessToken(), isNull);
       await storage.saveAuthTokens(accessToken: jwt('a', 3), refreshToken: 'r4');
       await prefs.remove(FixKaroStorageService.keyAccessToken);
       await prefs.remove(FixKaroStorageService.keyRefreshToken);
