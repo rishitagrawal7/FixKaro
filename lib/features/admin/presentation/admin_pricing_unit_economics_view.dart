@@ -210,7 +210,7 @@ class _AdminPricingUnitEconomicsViewState extends State<AdminPricingUnitEconomic
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('Technician Payout:', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+                                const Text('Worker Payout:', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                                 Text('₹${simResult!['workerPayout']}', style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
                               ],
                             ),

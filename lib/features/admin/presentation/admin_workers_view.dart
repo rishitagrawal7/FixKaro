@@ -68,7 +68,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Failed to load technician directory.';
+          _errorMessage = 'Failed to load worker directory.';
         });
       }
     }
@@ -375,7 +375,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
           child: AdminEditorialHeader(
             eyebrow: 'FIXKARO / WORKFORCE',
             title: 'Worker Performance & Quality Center',
-            subtitle: 'Monitor technician completion rates, safety risk indicators, and operational availability',
+            subtitle: 'Monitor worker completion rates, safety risk indicators, and operational availability',
             statusBadgeText: 'LIVE DISPATCH',
             action: IconButton(
               icon: const Icon(Icons.refresh_rounded, color: AdminEditorialTheme.textPrimary),
@@ -470,7 +470,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                 controller: _searchController,
                 style: const TextStyle(color: AdminEditorialTheme.textPrimary, fontSize: 13),
                 decoration: InputDecoration(
-                  hintText: 'Search by technician name or partner ID...',
+                  hintText: 'Search by worker name or partner ID...',
                   hintStyle: const TextStyle(color: AdminEditorialTheme.textMuted, fontSize: 13),
                   prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AdminEditorialTheme.textMuted),
                   isDense: true,
@@ -553,7 +553,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                                 Icon(Icons.badge_outlined, color: Color(0xFF71717A), size: 36),
                                 SizedBox(height: 12),
                                 Text(
-                                  'No Technicians Found',
+                                  'No Workers Found',
                                   style: TextStyle(color: Color(0xFFF4F4F5), fontWeight: FontWeight.w700, fontSize: 15),
                                 ),
                                 SizedBox(height: 4),

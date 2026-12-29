@@ -59,6 +59,7 @@ customer,refund policy,refund_policy.t_credit,We will tell you when your refund 
 customer,refund policy,refund_policy.t_upi,We will tell you when your refund is sent.,रिफंड भेजने पर हम आपको बताएँगे।,message in refund_policy_screen.dart:204,money,,PENDING
 customer,refund policy,refund_policy.transparent_fair_cancellation_rules_and,Clear cancellation and refund rules for all home service bookings.,घर की सभी सेवा बुकिंग के लिए रद्द करने और रिफंड के साफ़ नियम।,message in refund_policy_screen.dart:30,money,,PENDING
 customer,refund policy,refund_policy.when_you_cancel_after_the,"If you cancel after the partner has started for your home, a travel fee is cut. The rest is refunded.","पार्टनर आपके घर के लिए निकल चुके हों, तब रद्द करने पर आने-जाने का शुल्क कटेगा। बाकी पैसे वापस।",message in refund_policy_screen.dart:133,money,"प्रोफ़ेशनल आपके घर के लिए निकल चुके हों, तब रद्द करने पर आने-जाने का शुल्क कटेगा। बाकी पैसे वापस।",PENDING
+customer,review order,review_order.confirm_book_total,Confirm & Book (₹{total}),पक्का करें और बुक करें (₹{total}),short label in review_order_screen.dart:964,money,,PENDING
 customer,review order,review_order.verify_failed,Payment not confirmed yet. Do not pay again; check My Bookings in a few minutes.,भुगतान अभी पक्का नहीं हुआ। दोबारा पैसे न दें; कुछ मिनट बाद 'मेरी बुकिंग' देखें।,pop-up message in review_order_screen.dart:270,money,,PENDING
 customer,rewards wallet,rewards_wallet.verified,Verified,सत्यापित,short label in rewards_wallet_screen.dart:229,money,,PENDING
 customer,rewards wallet,wallet.history_failed,Could not load your refunds and payments.,आपके रिफंड और भुगतान लोड नहीं हो पाए।,message in rewards_wallet_screen.dart:463,money,,PENDING
@@ -180,7 +181,7 @@ customer web,booking details,web.booking_details.are_you_sure_you_want,Cancel bo
 customer web,booking details,web.booking_details.confirm_cancellation,Confirm Cancellation,रद्द करना पक्का करें,short label in customer_web_booking_details_modal.dart:357,legal,,PENDING
 customer web,booking details,web.booking_details.satisfaction_promise,30-day warranty,30 दिन की वारंटी,short label in customer_web_booking_details_modal.dart:1184,legal,,PENDING
 customer web,catalog,web.catalog.fixkaro_30_day_rework_guarantee,FixKaro 30-day warranty,FixKaro 30 दिन की वारंटी,short label in customer_web_catalog_view.dart:327,legal,,PENDING
-customer web,home,web.home.can_i_reschedule_or_cancel,Can I reschedule or cancel?,क्या मैं बुकिंग का समय बदल या रद्द कर सकता हूं?,question in customer_web_home_view.dart:1498,legal,,PENDING
+customer web,home,web.home.can_i_reschedule_or_cancel,Can I reschedule or cancel?,क्या मैं बुकिंग का समय बदल सकता हूं या बुकिंग रद्द कर सकता हूं?,question in customer_web_home_view.dart:1498,legal,,PENDING
 customer web,support,web.support.fixkaro_30_day_rework_guarantee,30-day warranty details,30 दिन की वारंटी की जानकारी,title in customer_web_support_modal.dart:244,legal,,PENDING
 customer web,support,web.support.rescheduling_technician_delay_slot_changes,"Rescheduling, professional delay, slot changes, or cancellation queries","समय बदलना, प्रोफ़ेशनल की देरी, स्लॉट बदलना या रद्द करने के सवाल",title in customer_web_support_modal.dart:216,legal,,PENDING
 worker,profile,worker.profile.cancel_deletion_request,Cancel deletion request,खाता हटाने का अनुरोध रद्द करें,button in worker_profile_view.dart:1202,legal,,PENDING
@@ -240,10 +241,10 @@ worker,kyc,worker.kyc.status_unavailable,Could not check your document status.,�
 worker,kyc,worker.kyc.submit_for_verification,Submit for Verification,जांच के लिए भेजें,short label in worker_kyc_screen.dart:579,safety,,PENDING
 worker,location service,worker.gps.hardware_off,Device GPS hardware was turned off.,फ़ोन का GPS बंद कर दिया गया है।,pop-up message in worker_location_service.dart:245,safety,,PENDING
 worker,location service,worker.gps.notification_text,Sharing real-time navigation updates with customer,आपकी लाइव लोकेशन ग्राहक के साथ साझा की जा रही है,message in worker_location_service.dart:214,safety,,PENDING
-worker,location service,worker.gps.notification_title,FixKaro Specialist En Route,FixKaro पार्टनर रास्ते में,short label in worker_location_service.dart:213,safety,,PENDING
+worker,location service,worker.gps.notification_title,FixKaro Partner On The Way,FixKaro पार्टनर रास्ते में,short label in worker_location_service.dart:213,safety,,PENDING
 worker,location service,worker.gps.permission_revoked,Location permission was revoked.,लोकेशन की अनुमति हटा दी गई है।,pop-up message in worker_location_service.dart:240,safety,,PENDING
 worker,profile,worker.profile.emergency_sos_protocol,Emergency help,इमरजेंसी मदद,title in worker_profile_view.dart:771,safety,,PENDING
-worker,profile,worker.profile.verified_specialist,Verified Specialist,सत्यापित पार्टनर,short label in worker_profile_view.dart:243,safety,,PENDING
+worker,profile,worker.profile.verified_specialist,Verified Partner,सत्यापित पार्टनर,short label in worker_profile_view.dart:243,safety,,PENDING
 worker,reliability,worker.reliability.autostart_title,Autostart and background activity,ऑटोस्टार्ट और बैकग्राउंड,title in worker_reliability_screen.dart:76,safety,,PENDING
 worker,reliability,worker.reliability.steps_oppo,"Oppo: allow Auto launch (startup) for FixKaro Partner. In battery usage, allow background activity.",Oppo: FixKaro Partner के लिए ऑटो लॉन्च (स्टार्टअप) की अनुमति दें। बैटरी उपयोग में बैकग्राउंड गतिविधि चालू करें।,looked up by a server code or built from parts; no direct use found,safety,,PENDING
 worker,reliability,worker.reliability.steps_realme,"Realme: allow Auto launch for FixKaro Partner. In battery usage, allow background activity.",Realme: FixKaro Partner के लिए ऑटो लॉन्च की अनुमति दें। बैटरी उपयोग में बैकग्राउंड गतिविधि चालू करें।,looked up by a server code or built from parts; no direct use found,safety,,PENDING
@@ -278,6 +279,7 @@ all apps,partner app,partner_app,Partner App,पार्टनर ऐप,looked
 all apps,review order,review_order,Review Order,बुकिंग देखें,looked up by a server code or built from parts; no direct use found,normal,,PENDING
 all apps,session [open PR #146],session.ok,OK,ठीक है,looked up by a server code or built from parts; no direct use found,normal,,PENDING
 all apps,support 24 7,support_24_7,24/7 Support,24/7 सपोर्ट,looked up by a server code or built from parts; no direct use found,normal,,PENDING
+all apps,tracking state offline,tracking_state_offline,Professional Offline,प्रोफ़ेशनल ऑफ़लाइन हैं,looked up by a server code or built from parts; no direct use found,normal,,PENDING
 all apps,worker arrive job,worker_arrive_job,Arrived at Location,पते पर पहुँचे,looked up by a server code or built from parts; no direct use found,normal,,PENDING
 customer,active booking tracking,active_booking_tracking.assigned_service_specialist,Assigned Service Professional,नियुक्त प्रोफ़ेशनल,message in active_booking_tracking_screen.dart:695,normal,,PENDING
 customer,active booking tracking,active_booking_tracking.live_map_will_activate_automatically,Live map will activate automatically once the professional is en route.,प्रोफ़ेशनल के रास्ते में आते ही लाइव नक्शा अपने-आप चालू हो जाएगा।,message in active_booking_tracking_screen.dart:1485,normal,,PENDING
@@ -286,6 +288,7 @@ customer,active booking tracking,active_booking_tracking.searching_for_professio
 customer,active booking tracking,active_booking_tracking.service_delivery_spot,Service Delivery Spot,सेवा का पता,title in active_booking_tracking_screen.dart:1353,normal,,PENDING
 customer,active booking tracking,active_booking_tracking.share_upon_worker_arrival,Share when the professional arrives,प्रोफ़ेशनल के पहुँचने पर ही बताएं,message in active_booking_tracking_screen.dart:512,normal,,PENDING
 customer,active booking tracking,active_booking_tracking.specialist,professional,प्रोफ़ेशनल,short label in active_booking_tracking_screen.dart:944,normal,,PENDING
+customer,active booking tracking,fixkaro_specialist,FixKaro Professional,FixKaro प्रोफ़ेशनल,short label in active_booking_tracking_screen.dart:1362 (and 3 more file(s)),normal,,PENDING
 customer,address form,address_form.failed_to_save_address_please,Failed to save address. Please check your connection and retry.,पता सेव नहीं हो सका। कृपया इंटरनेट जांचें और दोबारा कोशिश करें।,pop-up message in address_form_sheet.dart:368,normal,,PENDING
 customer,address form,address_form.landmark_help,Colony and a nearby landmark. It is sent to the professional with your booking.,कॉलोनी और पास की पहचान लिखें। यह बुकिंग के साथ प्रोफ़ेशनल को भेजी जाती है।,form field in address_form_sheet.dart:453,normal,,PENDING
 customer,app status views,app.offline_banner,No internet. Some things will not work until you are back online.,इंटरनेट नहीं है। नेट आने तक कुछ काम नहीं होंगे।,message in app_status_views.dart:188,normal,,PENDING
@@ -331,7 +334,7 @@ customer,cart,cart.multi_service_cart_services_may,Multi-service Cart: Services 
 customer,chat,chat.type_your_message_to_technician,Type your message to professional...,प्रोफ़ेशनल को अपना मैसेज लिखें...,form field in chat_screen.dart:411,normal,,PENDING
 customer,chat,chat.your_technician,your professional,आपके प्रोफ़ेशनल,title in chat_screen.dart:313,normal,,PENDING
 customer,checkout,checkout.checking_service_availability,Checking service availability…,"सेवा उपलब्ध है या नहीं, जांचा जा रहा है…",message in checkout_screen.dart:632,normal,,PENDING
-customer,checkout,checkout.continue_review,Continue to Review Order,बुकिंग देखने के लिए आगे बढ़ें,short label in checkout_screen.dart:1376,normal,,PENDING
+customer,checkout,checkout.continue_review,Continue to Review Booking,बुकिंग देखने के लिए आगे बढ़ें,short label in checkout_screen.dart:1376,normal,,PENDING
 customer,faq,faq.problem_a,Open the booking in My Bookings and tap Report Issue.,मेरी बुकिंग में वह बुकिंग खोलें और समस्या बताएं दबाएँ।,message in faq_screen.dart:19,normal,'मेरी बुकिंग' में वह बुकिंग खोलें और 'समस्या बताएं' दबाएँ।,PENDING
 customer,faq,faq.problem_q,I have a problem with a booking. What do I do?,"बुकिंग में समस्या है, क्या करें?",question in faq_screen.dart:19,normal,,PENDING
 customer,first run intro,intro.next,Next,आगे,short label in first_run_intro.dart:102,normal,,PENDING
@@ -381,11 +384,11 @@ customer,report problem,problem.send,Send,भेजें,button in report_probl
 customer,report problem,problem.subject,App problem (version {version}),ऐप की समस्या (वर्ज़न {version}),message in report_problem_sheet.dart:58,normal,,PENDING
 customer,reschedule booking,reschedule.slots_failed,Could not load free slots. You can still pick one; we check it again when you confirm.,खाली स्लॉट लोड नहीं हो पाए। आप स्लॉट चुन सकते हैं; पक्का करते समय हम फिर से चेक करेंगे।,message in reschedule_booking_modal.dart:306,normal,,PENDING
 customer,reschedule booking,reschedule_booking.slot_conflict,Selected slot conflicts with professional schedule. Please choose another slot.,चुना हुआ समय प्रोफ़ेशनल के शेड्यूल से टकरा रहा है। कृपया दूसरा समय चुनें।,pop-up message in reschedule_booking_modal.dart:146,normal,,PENDING
-customer,review order,review_order.final_order_review,Final Order Review,बुकिंग की अंतिम जांच,short label in review_order_screen.dart:375,normal,,PENDING
+customer,review order,review_order.final_order_review,Final Booking Review,बुकिंग की अंतिम जांच,short label in review_order_screen.dart:375,normal,,PENDING
 customer,review order,review_order.multi_service_dispatch_specialized_professionals,Multi-Service Dispatch: Specialized professionals will be assigned per service category.,मल्टी-सर्विस: हर सेवा के लिए अलग प्रोफ़ेशनल भेजे जाएंगे।,message in review_order_screen.dart:721,normal,,PENDING
-customer,review order,review_order.order_failed,Unable to process your order. Please try again.,आपकी बुकिंग नहीं हो पाई। कृपया फिर से कोशिश करें।,pop-up message in review_order_screen.dart:308,normal,,PENDING
+customer,review order,review_order.order_failed,Unable to process your booking. Please try again.,आपकी बुकिंग नहीं हो पाई। कृपया फिर से कोशिश करें।,pop-up message in review_order_screen.dart:308,normal,,PENDING
 customer,review order,review_order.please_double_check_all_details,Please double-check all details below before tapping Confirm & Book.,"""पक्का करें और बुक करें"" दबाने से पहले नीचे की सारी जानकारी एक बार फिर देख लें।",message in review_order_screen.dart:384,normal,,PENDING
-customer,review order,review_order.review_order,Review Order,बुकिंग देखें,title in review_order_screen.dart:345,normal,,PENDING
+customer,review order,review_order.review_order,Review Booking,बुकिंग देखें,title in review_order_screen.dart:345,normal,,PENDING
 customer,select address,area.no_pro_online,"No professional is online right now. You can still book, and we will assign one.","अभी कोई प्रोफ़ेशनल ऑनलाइन नहीं है। आप फिर भी बुक कर सकते हैं, हम किसी को तय करेंगे।",message in select_address_screen.dart:113 (and 2 more file(s)),normal,,PENDING
 customer,select schedule,select_schedule.flexible_schedule_technician_will_coordinate,Flexible Schedule: Professional will coordinate and visit anytime on your chosen date.,लचीला समय: प्रोफ़ेशनल आपकी चुनी तारीख पर किसी भी समय बात करके आएगा।,message in select_schedule_screen.dart:413,normal,,PENDING
 customer,select schedule,select_schedule.your_professional_will_send_a,Your professional will send a chat message first,आपका प्रोफ़ेशनल पहले चैट में मैसेज भेजेगा,title in select_schedule_screen.dart:525,normal,,PENDING
@@ -424,7 +427,7 @@ customer,truecaller fallback,truecaller.fallback.resend,Send a new code,नय�
 customer,truecaller fallback,truecaller.fallback.send,Send code,कोड भेजें,button in truecaller_fallback_dialog.dart:352,normal,,PENDING
 customer,truecaller fallback,truecaller.fallback.time_left,Code expires in {seconds} seconds,कोड {seconds} सेकंड में खत्म होगा,message in truecaller_fallback_dialog.dart:314,normal,,PENDING
 customer,truecaller fallback,truecaller.fallback.wrong,That code is incorrect. Check it and try again.,यह कोड गलत है। जांचकर फिर कोशिश करें।,message in truecaller_fallback_dialog.dart:243,normal,,PENDING
-customer,truecaller login section,truecaller.customer_number,This number is already a FixKaro customer account. Please use a different number for the professional app.,यह नंबर पहले से FixKaro ग्राहक खाता है। प्रोफ़ेशनल ऐप के लिए कृपया दूसरा नंबर इस्तेमाल करें।,message in truecaller_login_section.dart:139,normal,,PENDING
+customer,truecaller login section,truecaller.customer_number,This number is already a FixKaro customer account. Please use a different number for the partner app.,यह नंबर पहले से FixKaro ग्राहक खाता है। पार्टनर ऐप के लिए कृपया दूसरा नंबर इस्तेमाल करें।,message in truecaller_login_section.dart:139,normal,,PENDING
 customer,truecaller login section,truecaller.worker_number,This number is already a FixKaro professional account. Please use a different number for the customer app.,यह नंबर पहले से FixKaro प्रोफ़ेशनल खाता है। ग्राहक ऐप के लिए कृपया दूसरा नंबर इस्तेमाल करें।,message in truecaller_login_section.dart:141,normal,,PENDING
 customer,user message,err_daily_otp_limit,Today's OTP limit is reached. Please try again tomorrow.,आज की OTP सीमा पूरी हो गई है। कल फिर कोशिश करें।,message in user_message.dart:48,normal,,PENDING
 customer,user message,err_phone_is_worker,This number is already a FixKaro professional account. Please use a different number for the customer app.,यह नंबर पहले से FixKaro प्रोफ़ेशनल खाता है। ग्राहक ऐप के लिए कृपया दूसरा नंबर इस्तेमाल करें।,message in user_message.dart:9,normal,,PENDING
@@ -496,7 +499,7 @@ customer web,tracking,web.tracking.confirm_completion_rate,Confirm Completion & 
 customer web,tracking,web.tracking.location_will_resume_when_specialist,Location will resume when professional is back online,प्रोफ़ेशनल के ऑनलाइन आते ही लोकेशन दोबारा दिखेगी,message in customer_web_tracking_view.dart:239,normal,,PENDING
 customer web,tracking,web.tracking.matching_specialist,Matching professional,प्रोफ़ेशनल ढूंढा जा रहा है,short label in customer_web_tracking_view.dart:996,normal,,PENDING
 customer web,tracking,web.tracking.matching_your_specialist,Matching Your Professional...,आपके लिए प्रोफ़ेशनल ढूंढा जा रहा है...,message in customer_web_tracking_view.dart:416,normal,,PENDING
-customer web,tracking,web.tracking.order_confirmed_on_backend,Order confirmed on backend,बुकिंग पक्की हो गई,short label in customer_web_tracking_view.dart:991,normal,,PENDING
+customer web,tracking,web.tracking.order_confirmed_on_backend,Booking confirmed,बुकिंग पक्की हो गई,short label in customer_web_tracking_view.dart:991,normal,,PENDING
 customer web,tracking,web.tracking.professional,Professional,प्रोफ़ेशनल,short label in customer_web_tracking_view.dart:676,normal,,PENDING
 customer web,tracking,web.tracking.specialist,Professional,प्रोफ़ेशनल,short label in customer_web_tracking_view.dart:229,normal,,PENDING
 customer web,tracking,web.tracking.specialist_arrived_at_doorstep,Professional Arrived at Doorstep,प्रोफ़ेशनल दरवाज़े पर पहुंच गए,message in customer_web_tracking_view.dart:425,normal,,PENDING
@@ -531,15 +534,15 @@ worker,job receipt,worker.job_receipt.service_job,Service job,सर्विस
 worker,language voice,worker.language_voice.control_app_flow_with,Controlling the app by voice is not available yet.,आवाज़ से ऐप चलाना अभी उपलब्ध नहीं है।,title in worker_language_voice_screen.dart:179,normal,,PENDING
 worker,material requests,worker.action_not_saved,This was not saved. Check your connection and try again.,यह सेव नहीं हुआ। अपना कनेक्शन जांचें और फिर कोशिश करें।,pop-up message in worker_material_requests_screen.dart:180,normal,,PENDING
 worker,material requests,worker.material_requests.part,Part,पार्ट,short label in worker_material_requests_screen.dart:260,normal,,PENDING
-worker,offline sync service,worker.sync.conflict,"Your change did not match, so the saved details were kept. {message}","आपका बदलाव सर्वर से मेल नहीं खाया, इसलिए सर्वर की जानकारी रखी गई — {message}",pop-up message in worker_offline_sync_service.dart:319,normal,,PENDING
+worker,offline sync service,worker.sync.conflict,"Your change did not match, so the saved details were kept.","आपका बदलाव सर्वर से मेल नहीं खाया, इसलिए सर्वर की जानकारी रखी गई",pop-up message in worker_offline_sync_service.dart:319,normal,,PENDING
 worker,otp,worker.otp.daily_limit,Today's OTP limit is reached. Please try again tomorrow.,आज की OTP सीमा पूरी हो गई है। कल फिर कोशिश करें।,message in worker_otp_screen.dart:19,normal,,PENDING
-worker,otp,worker.otp.registered_as_customer,This number is already a FixKaro customer account. Please use a different number for the professional app.,यह नंबर पहले से FixKaro ग्राहक खाता है। प्रोफ़ेशनल ऐप के लिए कृपया दूसरा नंबर इस्तेमाल करें।,message in worker_otp_screen.dart:17,normal,,PENDING
-worker,profile,worker.profile.invite_technicians_and_earn,Invite technicians to join,पार्टनर को जुड़ने के लिए बुलाएं,title in worker_profile_view.dart:592,normal,,PENDING
+worker,otp,worker.otp.registered_as_customer,This number is already a FixKaro customer account. Please use a different number for the partner app.,यह नंबर पहले से FixKaro ग्राहक खाता है। पार्टनर ऐप के लिए कृपया दूसरा नंबर इस्तेमाल करें।,message in worker_otp_screen.dart:17,normal,,PENDING
+worker,profile,worker.profile.invite_technicians_and_earn,Invite partners to join,पार्टनर को जुड़ने के लिए बुलाएं,title in worker_profile_view.dart:592,normal,,PENDING
 worker,profile,worker.reliability.profile_subtitle,"Battery, autostart and notification settings","बैटरी, ऑटोस्टार्ट और नोटिफ़िकेशन सेटिंग",title in worker_profile_view.dart:738,normal,,PENDING
 worker,profile,worker.reliability.title,Get job alerts on time,काम की सूचना समय पर पाएँ,title in worker_profile_view.dart:737 (and 1 more file(s)),normal,,PENDING
-worker,referrals,worker.referrals.invite_partner_technicians,Invite Partner Technicians,पार्टनर को बुलाएं,short label in worker_referrals_screen.dart:120,normal,,PENDING
+worker,referrals,worker.referrals.invite_partner_technicians,Invite Partners,पार्टनर को बुलाएं,short label in worker_referrals_screen.dart:120,normal,,PENDING
 worker,referrals,worker.referrals.jobs_left,{count} jobs left,{count} काम बाकी,short label in worker_referrals_screen.dart:331,normal,,PENDING
-worker,referrals,worker.referrals.partner_technician,Partner technician,पार्टनर,short label in worker_referrals_screen.dart:279,normal,,PENDING
+worker,referrals,worker.referrals.partner_technician,Partner,पार्टनर,short label in worker_referrals_screen.dart:279,normal,,PENDING
 worker,referrals,worker.referrals.share_your_referral_code,Share your code with people you know.,अपना कोड अपने जान-पहचान वालों को भेजें।,message in worker_referrals_screen.dart:125,normal,,PENDING
 worker,reliability,worker.reliability.battery_body,"In the list, choose FixKaro Partner and pick ""Don't optimise"" or ""No restrictions"".","सूची में FixKaro Partner चुनें और ""ऑप्टिमाइज़ न करें"" या ""कोई रोक नहीं"" चुनें।",title in worker_reliability_screen.dart:68,normal,,PENDING
 worker,reliability,worker.reliability.battery_title,Battery saving,बैटरी बचत,title in worker_reliability_screen.dart:67,normal,,PENDING
@@ -557,8 +560,8 @@ worker,reliability,worker.reliability.opened_app_settings,This phone opened the 
 worker,reliability,worker.reliability.steps_xiaomi,"Xiaomi, Redmi, Poco: turn on Autostart for FixKaro Partner. In app settings, set Battery saver to ""No restrictions"".","Xiaomi, Redmi, Poco: FixKaro Partner के लिए ऑटोस्टार्ट चालू करें। ऐप सेटिंग में बैटरी सेवर को ""कोई रोक नहीं"" करें।",looked up by a server code or built from parts; no direct use found,normal,,PENDING
 worker,reliability banner,worker.reliability.banner_notifications_off,Notifications are off. You can miss new jobs.,नोटिफ़िकेशन बंद हैं। नया काम छूट सकता है।,message in worker_reliability_banner.dart:36,normal,,PENDING
 worker,reliability banner,worker.reliability.banner_restricted,Battery settings can delay new job alerts.,बैटरी सेटिंग से नए काम की सूचना देर से आ सकती है।,message in worker_reliability_banner.dart:37,normal,,PENDING
-worker,security sessions,worker.security_sessions.this_will_immediately_disconnect,This will immediately disconnect all other phones or browsers where your technician account is currently signed in.,इससे आपके पार्टनर खाते के बाकी सभी फ़ोन और ब्राउज़र तुरंत लॉग आउट हो जाएंगे।,title in worker_security_sessions_screen.dart:85,normal,,PENDING
-worker,security sessions,worker.security_sessions.your_fixkaro_technician_account,Your FixKaro technician account is only signed in on this current mobile device.,आपका FixKaro पार्टनर खाता सिर्फ़ इसी मोबाइल में साइन इन है।,title in worker_security_sessions_screen.dart:197,normal,,PENDING
+worker,security sessions,worker.security_sessions.this_will_immediately_disconnect,This will immediately disconnect all other phones or browsers where your partner account is currently signed in.,इससे आपके पार्टनर खाते के बाकी सभी फ़ोन और ब्राउज़र तुरंत लॉग आउट हो जाएंगे।,title in worker_security_sessions_screen.dart:85,normal,,PENDING
+worker,security sessions,worker.security_sessions.your_fixkaro_technician_account,Your FixKaro partner account is only signed in on this current mobile device.,आपका FixKaro पार्टनर खाता सिर्फ़ इसी मोबाइल में साइन इन है।,title in worker_security_sessions_screen.dart:197,normal,,PENDING
 worker,security sessions,worker.sessions.location_unknown,Location not available,जगह की जानकारी नहीं,short label in worker_security_sessions_screen.dart:204,normal,,PENDING
 worker,security sessions,worker.sessions.mobile_device,Mobile device,मोबाइल फ़ोन,short label in worker_security_sessions_screen.dart:203,normal,,PENDING
 worker,service areas,worker.service_areas.locality,Locality,इलाका,short label in worker_service_areas_screen.dart:247,normal,,PENDING

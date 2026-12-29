@@ -235,11 +235,11 @@ class ProfessionalOfflineEvent extends FixKaroNotificationEvent {
   String get type => 'professional_offline';
 
   @override
-  String get title => 'Specialist Offline';
+  String get title => 'Professional Offline';
 
   @override
   String get body =>
-      'Specialist $workerName is currently offline for booking #$targetBookingId.';
+      'Professional $workerName is currently offline for booking #$targetBookingId.';
 
   @override
   String? get bookingId => targetBookingId;
@@ -279,7 +279,7 @@ class WorkerAssignedEvent extends FixKaroNotificationEvent {
   String get type => 'worker_assigned';
 
   @override
-  String get title => 'Worker Assigned';
+  String get title => 'Professional Assigned';
 
   @override
   String get body =>
@@ -320,7 +320,7 @@ class WorkerEnRouteEvent extends FixKaroNotificationEvent {
   String get type => 'worker_en_route';
 
   @override
-  String get title => 'Worker On The Way';
+  String get title => 'Professional On The Way';
 
   @override
   String get body => eta != null
@@ -341,7 +341,7 @@ class WorkerArrivedEvent extends FixKaroNotificationEvent {
   String get type => 'worker_arrived';
 
   @override
-  String get title => 'Specialist Has Arrived';
+  String get title => 'Professional Has Arrived';
 
   @override
   String get body =>

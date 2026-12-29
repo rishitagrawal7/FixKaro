@@ -67,7 +67,7 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
           backgroundColor: const Color(0xFF1E293B),
-          title: Text('Assign Technician to #$bookingRef', style: const TextStyle(color: Colors.white)),
+          title: Text('Assign Worker to #$bookingRef', style: const TextStyle(color: Colors.white)),
           content: SizedBox(
             width: 400,
             child: Column(

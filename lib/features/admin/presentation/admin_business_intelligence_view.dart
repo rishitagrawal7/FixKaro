@@ -178,7 +178,7 @@ class _AdminBusinessIntelligenceViewState extends State<AdminBusinessIntelligenc
                             children: [
                               Text(sName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
                               const SizedBox(height: 2),
-                              Text('GMV: ₹$gmv • Technician Payout: ₹$payout', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+                              Text('GMV: ₹$gmv • Worker Payout: ₹$payout', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                             ],
                           ),
                         ),

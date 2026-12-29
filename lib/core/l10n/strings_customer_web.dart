@@ -888,7 +888,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.on_the_way': 'On The Way',
     'web.tracking.open_chat': 'Open Chat',
     'web.tracking.open_in_google_maps': 'Open in Google Maps',
-    'web.tracking.order_confirmed_on_backend': 'Order confirmed on backend',
+    'web.tracking.order_confirmed_on_backend': 'Booking confirmed',
     'web.tracking.pay_online': 'Pay ₹{totalPrice} online',
     'web.tracking.professional': 'Professional',
     'web.tracking.quality_check_invoice_generated':
@@ -1400,7 +1400,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.book_verified_repair_technicians_with':
         'पहले से तय कीमत और लाइव ट्रैकिंग के साथ जांचे-परखे रिपेयर प्रोफ़ेशनल बुक करें।',
     'web.home.can_i_reschedule_or_cancel':
-        'क्या मैं बुकिंग का समय बदल या रद्द कर सकता हूं?',
+        'क्या मैं बुकिंग का समय बदल सकता हूं या बुकिंग रद्द कर सकता हूं?',
     'web.home.cancellation_refund_policy': 'रद्द करने और रिफंड की नीति',
     'web.home.change': '• बदलें',
     'web.home.choose_what_you_need_help': 'बताइए, आपको किस काम में मदद चाहिए',

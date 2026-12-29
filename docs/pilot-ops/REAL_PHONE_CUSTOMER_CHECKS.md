@@ -12,7 +12,7 @@ Use a test account and a test booking you can cancel. Do each step in Hindi (प
    Expected: price, "what is included" and the cancel rule are visible before you confirm.
 5. **Add an address** with a map pin and a landmark (कॉलोनी / पास की पहचान), pick a time and confirm with pay-after-work.
    Expected: "बुकिंग मिल गई", the booking appears in "मेरी बुकिंग" with the same price.
-6. **Track the booking** and tap "Share booking".
+6. **Track the booking** and tap "Share booking / बुकिंग शेयर करें".
    Expected: status in plain words; the shared text has no PIN or OTP.
 7. **Pay cash after the work** (ask the test worker to finish the job).
    Expected: the app asks you to pay the professional in cash and shows the same amount; after you confirm, it waits for the professional to confirm.

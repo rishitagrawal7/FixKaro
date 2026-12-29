@@ -177,7 +177,7 @@ class _AdminSecurityRiskViewState extends State<AdminSecurityRiskView> with Sing
                             separatorBuilder: (ctx, idx) => const SizedBox(height: 10),
                             itemBuilder: (ctx, idx) {
                               final d = _complianceQueue[idx];
-                              final worker = d['workerName']?.toString() ?? 'Technician';
+                              final worker = d['workerName']?.toString() ?? 'Worker';
                               final docType = d['documentType']?.toString() ?? 'DOCUMENT';
                               final days = d['daysRemaining'] ?? 14;
 

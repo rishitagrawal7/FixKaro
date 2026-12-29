@@ -25,7 +25,7 @@ final _raw = RegExp(
 /// Legal and policy wording is changed only with the founder's approval, so old words may remain there.
 final _policy = RegExp(r'legal|privacy|terms|refund_policy|late_fee|cancel_notice|youpi_disclosure|policy_body|consent');
 
-final _retiredHindi = RegExp('प्रोफेशनल|तकनीशियन|टेक्नीशियन|विशेषज्ञ|कारीगर|कस्टमर|कैश|रिफ़ंड|कैंसल|रीशेड्यूल|कन्फर्म|पेमेंट|सहायता|वेरिफ|जाँच|फोटो|केवाईसी');
+final _retiredHindi = RegExp('प्रोफेशनल|तकनीशियन|टेक्नीशियन|विशेषज्ञ|कारीगर|कस्टमर|कैश|रिफ़ंड|कैंसल|रीशेड्यूल|कन्फर्म|पेमेंट|सहायता|वेरिफ|जाँच|फोटो|केवाईसी|वर्कर|ओटीपी|धनवापसी');
 
 Iterable<(String, String, String, String)> _all() sync* {
   for (final part in _parts.entries) {
@@ -71,6 +71,15 @@ void main() {
       expect(_raw.hasMatch(bad), isTrue, reason: bad);
     }
     expect(_raw.hasMatch('Could not load the receipt. Please try again.'), isFalse);
+  });
+
+  test('English says professional or partner, not the retired words', () {
+    final retired = RegExp(r'\b(technician|specialist)s?\b', caseSensitive: false);
+    final problems = [
+      for (final (part, code, key, text) in _all())
+        if (code == 'en' && !_policy.hasMatch(key) && retired.hasMatch(text)) '$part $key: $text',
+    ];
+    expect(problems, isEmpty);
   });
 
   test('Hindi uses the glossary words outside legal and policy text', () {

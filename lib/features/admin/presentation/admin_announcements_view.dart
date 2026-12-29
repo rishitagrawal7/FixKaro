@@ -210,7 +210,7 @@ class _AdminAnnouncementsViewState extends State<AdminAnnouncementsView> {
                     const Text('Notification & Announcement Center', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
                     Text(
-                      'Manage customer and technician broadcast notifications (${_announcements.length} announcements).',
+                      'Manage customer and worker broadcast notifications (${_announcements.length} announcements).',
                       style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
                     ),
                   ],

@@ -24,7 +24,7 @@ extension TrackingStatusStateX on TrackingStatusState {
       case TrackingStatusState.stale:
         return 'Location Stale (>3 min ago)';
       case TrackingStatusState.offline:
-        return 'Specialist Offline';
+        return 'Professional Offline';
       case TrackingStatusState.unavailable:
         return 'Location Unavailable';
     }
@@ -182,7 +182,7 @@ class WorkerTrackingRepository {
     }
   }
 
-  void setWorkerOffline({String? bookingId, String workerName = 'Specialist'}) {
+  void setWorkerOffline({String? bookingId, String workerName = 'Professional'}) {
     statusNotifier.value = TrackingStatusState.offline;
 
     if (locationNotifier.value != null) {
