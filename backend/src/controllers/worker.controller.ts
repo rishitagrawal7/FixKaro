@@ -4288,6 +4288,13 @@ export async function createWorkerSupportTicketHandler(request: FastifyRequest, 
   });
 }
 
+/** A ticket the customer wrote on is their complaint: the worker it names never sees it. */
+const NOT_A_CUSTOMER_COMPLAINT = { NOT: { messages: { some: { senderRole: 'CUSTOMER' as const } } } };
+
+async function isCustomerComplaint(prisma: any, ticketId: string): Promise<boolean> {
+  return (await prisma.workerSupportMessage?.count?.({ where: { ticketId, senderRole: 'CUSTOMER' } })) > 0;
+}
+
 export async function getWorkerSupportTicketsHandler(request: FastifyRequest, reply: FastifyReply) {
   if (request.user?.role !== 'WORKER') {
     return reply.status(403).send({
@@ -4300,7 +4307,7 @@ export async function getWorkerSupportTicketsHandler(request: FastifyRequest, re
   const prisma = (request as any).server?.prisma || getPrisma();
 
   const tickets = await prisma.workerSupportTicket.findMany({
-    where: { workerId: workerUserId },
+    where: { workerId: workerUserId, ...NOT_A_CUSTOMER_COMPLAINT },
     orderBy: { createdAt: 'desc' }
   });
 
@@ -4327,7 +4334,7 @@ export async function getWorkerSupportTicketByIdHandler(request: FastifyRequest,
     include: { messages: { orderBy: { createdAt: 'asc' } } }
   });
 
-  if (!ticket) {
+  if (!ticket || await isCustomerComplaint(prisma, ticket.id)) {
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Support ticket not found.', requestId: request.id }
@@ -4369,7 +4376,7 @@ export async function createWorkerSupportMessageHandler(request: FastifyRequest,
   const prisma = (request as any).server?.prisma || getPrisma();
 
   const ticket = await prisma.workerSupportTicket.findUnique({ where: { id: ticketId } });
-  if (!ticket) {
+  if (!ticket || await isCustomerComplaint(prisma, ticket.id)) {
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Support ticket not found.', requestId: request.id }
@@ -4421,7 +4428,7 @@ export async function getWorkerSupportTicketMessagesHandler(request: FastifyRequ
   const prisma = (request as any).server?.prisma || getPrisma();
 
   const ticket = await prisma.workerSupportTicket.findUnique({ where: { id: ticketId } });
-  if (!ticket) {
+  if (!ticket || await isCustomerComplaint(prisma, ticket.id)) {
     return reply.status(404).send({
       success: false,
       error: { code: 'NOT_FOUND', message: 'Support ticket not found.', requestId: request.id }
