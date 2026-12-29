@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'admin_cash_collection_view.dart';
 import 'package:flutter/material.dart';
 import '../../../core/network/api_client.dart';
@@ -179,7 +180,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     return Scaffold(
       appBar: AppBar(
         title: const Text('Money Hub — Financial Operations & Ledger'),
-        bottom: TabBar(
+        bottom: AdminSectionTabs(TabBar(
           controller: _tabCtrl,
           isScrollable: true,
           tabs: const [
@@ -196,7 +197,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
             Tab(icon: Icon(Icons.description_outlined), text: 'Invoices & CN'),
             Tab(icon: Icon(Icons.settings_outlined), text: 'Settings'),
           ],
-        ),
+        )),
         actions: [
           IconButton(
             icon: const Icon(Icons.file_download_outlined),
@@ -450,7 +451,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         // Sub-bar with toggle between Payments list and Double-Entry Ledger view
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
+          child: Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               SegmentedButton<bool>(
                 segments: const [
@@ -460,7 +461,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                 selected: {_showLedgerView},
                 onSelectionChanged: (set) => setState(() => _showLedgerView = set.first),
               ),
-              const Spacer(),
+              const SizedBox(width: 12),
               if (!_showLedgerView) ...[
                 SizedBox(
                   width: 200,

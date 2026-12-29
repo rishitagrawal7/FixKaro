@@ -420,12 +420,10 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
               child: workers.isEmpty
                   ? const Center(child: Text('No worker GPS pins available', style: TextStyle(color: Colors.white54)))
                   : ListView.builder(
-                      scrollDirection: Axis.horizontal,
                       itemCount: workers.length,
                       itemBuilder: (ctx, i) {
                         final w = workers[i] as Map? ?? {};
                         return Container(
-                          width: 180,
                           margin: const EdgeInsets.only(right: 8),
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(color: const Color(0xFF0F172A), borderRadius: BorderRadius.circular(6)),
@@ -454,11 +452,11 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                           ],
                         ),
                       )
-                    : SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
+                    : GridView.extent(
+                        maxCrossAxisExtent: 365,
+                        mainAxisExtent: 340,
+                        mainAxisSpacing: 12,
                         padding: const EdgeInsets.all(16),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             _buildKanbanColumn('Unassigned', Colors.amberAccent, unassigned, allowAssign: true),
                             _buildKanbanColumn('Assigned', Colors.lightBlueAccent, assigned, allowAssign: true),
@@ -467,7 +465,6 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                             _buildKanbanColumn('Completed today', Colors.greenAccent, completedToday),
                             _buildKanbanColumn('Issues', Colors.redAccent, issues, allowAssign: true),
                           ],
-                        ),
                       ),
           ),
         ],

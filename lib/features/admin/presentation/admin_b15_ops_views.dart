@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
@@ -140,10 +141,10 @@ class _AdminServiceQualityOpsViewState extends State<AdminServiceQualityOpsView>
       children: [
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
+          child: Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Text('Service Quality Ops', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              const Spacer(),
+              const SizedBox(width: 12),
               ElevatedButton.icon(onPressed: () => _showEditConfigDialog(), icon: const Icon(Icons.add, size: 16), label: const Text('Configure Service')),
             ],
           ),
@@ -281,10 +282,10 @@ class _AdminCancellationPolicyViewState extends State<AdminCancellationPolicyVie
       children: [
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
+          child: Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Text('Cancellation & Reschedule Policy Engine', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              const Spacer(),
+              const SizedBox(width: 12),
               OutlinedButton.icon(
                 onPressed: () async {
                   final res = await _repo.simulateCancellationPolicy({'bookingAmountPaise': 100000, 'hoursBeforeSlot': 1});
@@ -364,10 +365,10 @@ class _AdminServiceAreaOpsViewState extends State<AdminServiceAreaOpsView> {
       children: [
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
+          child: Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Text('Service Area Operations (Surge / Capacity / Pause)', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              const Spacer(),
+              const SizedBox(width: 12),
               IconButton(icon: const Icon(Icons.refresh, color: Colors.white70), onPressed: _load),
             ],
           ),
@@ -443,11 +444,11 @@ class _AdminPricingToolsViewState extends State<AdminPricingToolsView> {
         children: [
           const Text('Pricing Tools & Bulk Adjustment (with Margin Guard)', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
-          Row(
+          Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               SizedBox(width: 180, child: TextField(controller: _pctCtrl, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Adjustment % (e.g. 5 or -10)', labelStyle: TextStyle(color: Colors.white54), border: OutlineInputBorder()))),
               const SizedBox(width: 12),
-              Expanded(child: TextField(controller: _reasonCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Reason *', labelStyle: TextStyle(color: Colors.white54), border: OutlineInputBorder()))),
+              SizedBox(width: 310, child: TextField(controller: _reasonCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Reason *', labelStyle: TextStyle(color: Colors.white54), border: OutlineInputBorder()))),
               const SizedBox(width: 12),
               ElevatedButton(
                 onPressed: _loading ? null : () async {
@@ -621,7 +622,7 @@ class _AdminOnboardingHelpViewState extends State<AdminOnboardingHelpView> with 
   Widget build(BuildContext context) {
     return Column(
       children: [
-        TabBar(
+        AdminSectionTabs(TabBar(
           controller: _tabs,
           isScrollable: true,
           labelColor: const Color(0xFFD5B572),
@@ -633,7 +634,7 @@ class _AdminOnboardingHelpViewState extends State<AdminOnboardingHelpView> with 
             Tab(text: 'Changelog'),
             Tab(text: 'Shortcuts & Help'),
           ],
-        ),
+        )),
         Expanded(
           child: _stateWrapper(
             loading: _loading, error: _error, isEmpty: false, emptyMessage: '', onRetry: _load,
@@ -775,7 +776,7 @@ class _AdminBusinessOpsLightViewState extends State<AdminBusinessOpsLightView> w
   Widget build(BuildContext context) {
     return Column(
       children: [
-        TabBar(
+        AdminSectionTabs(TabBar(
           controller: _tabs,
           isScrollable: true,
           labelColor: const Color(0xFFD5B572),
@@ -787,7 +788,7 @@ class _AdminBusinessOpsLightViewState extends State<AdminBusinessOpsLightView> w
             Tab(text: 'B2B / Bulk'),
             Tab(text: 'Audit Safety Alerts'),
           ],
-        ),
+        )),
         Expanded(
           child: _stateWrapper(
             loading: _loading, error: _error, isEmpty: false, emptyMessage: '', onRetry: _load,

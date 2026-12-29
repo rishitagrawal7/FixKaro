@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import 'admin_services_catalog_view.dart';
 import 'admin_pricing_unit_economics_view.dart';
@@ -96,7 +97,7 @@ class _AdminServicesHubViewState extends State<AdminServicesHubView>
                   ],
                 ),
                 const SizedBox(height: 16),
-                TabBar(
+                AdminSectionTabs(TabBar(
                   controller: _tabController,
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
@@ -113,7 +114,7 @@ class _AdminServicesHubViewState extends State<AdminServicesHubView>
                     fontWeight: FontWeight.w500,
                   ),
                   tabs: _tabs.map((t) => Tab(text: t)).toList(),
-                ),
+                )),
               ],
             ),
           ),

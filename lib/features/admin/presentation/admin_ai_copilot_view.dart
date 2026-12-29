@@ -120,22 +120,16 @@ class _AdminAiCopilotViewState extends State<AdminAiCopilotView> {
           ),
 
           // Suggested Chips
-          SizedBox(
-            height: 48,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              itemCount: _suggestedQuestions.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final q = _suggestedQuestions[i];
-                return ActionChip(
-                  label: Text(q, style: const TextStyle(fontSize: 11)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Wrap(spacing: 8, runSpacing: 4, children: [
+              for (final q in _suggestedQuestions)
+                ActionChip(
+                  label: Text(q, style: const TextStyle(fontSize: 13)),
                   avatar: const Icon(Icons.help_outline, size: 14),
                   onPressed: _isQuerying ? null : () => _sendQuery(q),
-                );
-              },
-            ),
+                ),
+            ]),
           ),
           const Divider(height: 1),
 

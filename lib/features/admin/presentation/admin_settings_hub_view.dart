@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'widgets/admin_section_tabs.dart';
+import 'package:flutter/material.dart';
 import 'admin_platform_controls_tab.dart';
 import 'admin_platform_settings_view.dart';
 import 'admin_refund_policy_view.dart';
@@ -83,7 +84,7 @@ class _AdminSettingsHubViewState extends State<AdminSettingsHubView>
                   ],
                 ),
                 const SizedBox(height: 16),
-                TabBar(
+                AdminSectionTabs(TabBar(
                   controller: _tabController,
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
@@ -100,7 +101,7 @@ class _AdminSettingsHubViewState extends State<AdminSettingsHubView>
                     fontWeight: FontWeight.w500,
                   ),
                   tabs: _tabs.map((t) => Tab(text: t)).toList(),
-                ),
+                )),
               ],
             ),
           ),

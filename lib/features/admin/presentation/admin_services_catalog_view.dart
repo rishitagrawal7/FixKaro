@@ -865,18 +865,17 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
               height: 520,
               child: Column(
                 children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _tabButton(0, 'Basic', selectedTab, () => setModalState(() => selectedTab = 0)),
-                        _tabButton(1, 'Media', selectedTab, () => setModalState(() => selectedTab = 1)),
-                        _tabButton(2, 'Pricing', selectedTab, () => setModalState(() => selectedTab = 2)),
-                        _tabButton(3, 'Details', selectedTab, () => setModalState(() => selectedTab = 3)),
-                        _tabButton(4, 'Availability', selectedTab, () => setModalState(() => selectedTab = 4)),
-                        _tabButton(5, 'Add-ons', selectedTab, () => setModalState(() => selectedTab = 5)),
-                      ],
-                    ),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    runSpacing: 6,
+                    children: [
+                      _tabButton(0, 'Basic', selectedTab, () => setModalState(() => selectedTab = 0)),
+                      _tabButton(1, 'Media', selectedTab, () => setModalState(() => selectedTab = 1)),
+                      _tabButton(2, 'Pricing', selectedTab, () => setModalState(() => selectedTab = 2)),
+                      _tabButton(3, 'Details', selectedTab, () => setModalState(() => selectedTab = 3)),
+                      _tabButton(4, 'Availability', selectedTab, () => setModalState(() => selectedTab = 4)),
+                      _tabButton(5, 'Add-ons', selectedTab, () => setModalState(() => selectedTab = 5)),
+                    ],
                   ),
                   const Divider(color: Colors.white24, height: 20),
                   Expanded(
@@ -2629,8 +2628,8 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
           decoration: const BoxDecoration(
             border: Border(top: BorderSide(color: Colors.white12)),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
               Builder(
                 builder: (context) {

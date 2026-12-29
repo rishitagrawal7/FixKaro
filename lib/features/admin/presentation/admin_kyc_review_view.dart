@@ -278,51 +278,50 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
           child: Row(
             children: [
               Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      ChoiceChip(
-                        label: const Text('Pending Review'),
-                        selected: _statusFilter == 'PENDING',
-                        onSelected: (val) {
-                          if (val) {
-                            _show('PENDING');
-                          }
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      ChoiceChip(
-                        label: const Text('Verified'),
-                        selected: _statusFilter == 'APPROVED',
-                        onSelected: (val) {
-                          if (val) {
-                            _show('APPROVED');
-                          }
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      ChoiceChip(
-                        label: const Text('Rejected'),
-                        selected: _statusFilter == 'REJECTED',
-                        onSelected: (val) {
-                          if (val) {
-                            _show('REJECTED');
-                          }
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      ChoiceChip(
-                        label: const Text('All Documents'),
-                        selected: _statusFilter == null,
-                        onSelected: (val) {
-                          if (val) {
-                            _show(null);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Pending Review'),
+                      selected: _statusFilter == 'PENDING',
+                      onSelected: (val) {
+                        if (val) {
+                          _show('PENDING');
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: const Text('Verified'),
+                      selected: _statusFilter == 'APPROVED',
+                      onSelected: (val) {
+                        if (val) {
+                          _show('APPROVED');
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: const Text('Rejected'),
+                      selected: _statusFilter == 'REJECTED',
+                      onSelected: (val) {
+                        if (val) {
+                          _show('REJECTED');
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: const Text('All Documents'),
+                      selected: _statusFilter == null,
+                      onSelected: (val) {
+                        if (val) {
+                          _show(null);
+                        }
+                      },
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 12),

@@ -508,47 +508,46 @@ class _AdminWorkers360ViewState extends State<AdminWorkers360View> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      ..._statuses.map((s) {
-                        final isSelected = _selectedStatus == s;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(s),
-                            selected: isSelected,
-                            onSelected: (val) {
-                              if (val) {
-                                setState(() => _selectedStatus = s);
-                                _applyFilters();
-                              }
-                            },
-                          ),
-                        );
-                      }),
-                      Padding(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 6,
+                  children: [
+                    ..._statuses.map((s) {
+                      final isSelected = _selectedStatus == s;
+                      return Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          label: const Text('Cash > Limit'),
-                          selected: _cashOverLimit,
-                          onSelected: (v) {
-                            setState(() => _cashOverLimit = v);
-                            _applyFilters();
+                        child: ChoiceChip(
+                          label: Text(s),
+                          selected: isSelected,
+                          onSelected: (val) {
+                            if (val) {
+                              setState(() => _selectedStatus = s);
+                              _applyFilters();
+                            }
                           },
                         ),
-                      ),
-                      FilterChip(
-                        label: const Text('Hide Test'),
-                        selected: _hideTest,
+                      );
+                    }),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        label: const Text('Cash > Limit'),
+                        selected: _cashOverLimit,
                         onSelected: (v) {
-                          setState(() => _hideTest = v);
+                          setState(() => _cashOverLimit = v);
                           _applyFilters();
                         },
                       ),
-                    ],
-                  ),
+                    ),
+                    FilterChip(
+                      label: const Text('Hide Test'),
+                      selected: _hideTest,
+                      onSelected: (v) {
+                        setState(() => _hideTest = v);
+                        _applyFilters();
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),

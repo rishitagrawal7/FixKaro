@@ -895,9 +895,9 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
             color: Color(0xFF111827),
             border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
           ),
-          child: Row(
+          child: Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
+              SizedBox(width: 320,
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
@@ -911,43 +911,42 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
                 ),
               ),
               const SizedBox(width: 16),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    ChoiceChip(
-                      label: const Text('All'),
-                      selected: _statusFilter == null,
-                      onSelected: (val) {
-                        if (val) setState(() => _statusFilter = null);
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text('Confirmed'),
-                      selected: _statusFilter == 'CONFIRMED',
-                      onSelected: (val) {
-                        if (val) setState(() => _statusFilter = 'CONFIRMED');
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text('Assigned'),
-                      selected: _statusFilter == 'ASSIGNED',
-                      onSelected: (val) {
-                        if (val) setState(() => _statusFilter = 'ASSIGNED');
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text('Completed'),
-                      selected: _statusFilter == 'COMPLETED',
-                      onSelected: (val) {
-                        if (val) setState(() => _statusFilter = 'COMPLETED');
-                      },
-                    ),
-                  ],
-                ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('All'),
+                    selected: _statusFilter == null,
+                    onSelected: (val) {
+                      if (val) setState(() => _statusFilter = null);
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Confirmed'),
+                    selected: _statusFilter == 'CONFIRMED',
+                    onSelected: (val) {
+                      if (val) setState(() => _statusFilter = 'CONFIRMED');
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Assigned'),
+                    selected: _statusFilter == 'ASSIGNED',
+                    onSelected: (val) {
+                      if (val) setState(() => _statusFilter = 'ASSIGNED');
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Completed'),
+                    selected: _statusFilter == 'COMPLETED',
+                    onSelected: (val) {
+                      if (val) setState(() => _statusFilter = 'COMPLETED');
+                    },
+                  ),
+                ],
               ),
               const SizedBox(width: 12),
               IconButton(

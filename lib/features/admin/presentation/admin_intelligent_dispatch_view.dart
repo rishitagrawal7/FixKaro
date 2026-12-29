@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
 import 'admin_action_dialog.dart';
@@ -171,7 +172,7 @@ class _AdminIntelligentDispatchViewState extends State<AdminIntelligentDispatchV
       children: [
         Container(
           color: const Color(0xFF0D0E12),
-          child: TabBar(
+          child: AdminSectionTabs(TabBar(
             controller: _tabController,
             labelColor: const Color(0xFFD5B572),
             unselectedLabelColor: Colors.white54,
@@ -183,7 +184,7 @@ class _AdminIntelligentDispatchViewState extends State<AdminIntelligentDispatchV
               Tab(text: 'No-Show Detection'),
               Tab(text: 'Demand Heatmap'),
             ],
-          ),
+          )),
         ),
         Expanded(
           child: TabBarView(

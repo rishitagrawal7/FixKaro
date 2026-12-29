@@ -1,3 +1,4 @@
+import 'widgets/admin_report_table.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
 
@@ -154,43 +155,40 @@ class _AdminTaxReconciliationViewState extends State<AdminTaxReconciliationView>
                 child: Center(child: Text('No GST ledger transactions recorded.')),
               )
             else
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  columns: const [
-                    DataColumn(label: Text('Booking ID')),
-                    DataColumn(label: Text('Invoice Ref')),
-                    DataColumn(label: Text('Taxable Amount')),
-                    DataColumn(label: Text('CGST')),
-                    DataColumn(label: Text('SGST')),
-                    DataColumn(label: Text('IGST')),
-                    DataColumn(label: Text('Total GST')),
-                    DataColumn(label: Text('Customer State')),
-                    DataColumn(label: Text('Status')),
-                  ],
-                  rows: _ledger.map((item) {
-                    final taxable = ((item['taxableAmountPaise'] ?? 0) / 100).toStringAsFixed(2);
-                    final cgst = ((item['cgstPaise'] ?? 0) / 100).toStringAsFixed(2);
-                    final sgst = ((item['sgstPaise'] ?? 0) / 100).toStringAsFixed(2);
-                    final igst = ((item['igstPaise'] ?? 0) / 100).toStringAsFixed(2);
-                    final total = ((item['totalGstPaise'] ?? 0) / 100).toStringAsFixed(2);
+              AdminReportTable(
+                columns: const [
+                  DataColumn(label: Text('Booking ID')),
+                  DataColumn(label: Text('Invoice Ref')),
+                  DataColumn(label: Text('Taxable Amount')),
+                  DataColumn(label: Text('CGST')),
+                  DataColumn(label: Text('SGST')),
+                  DataColumn(label: Text('IGST')),
+                  DataColumn(label: Text('Total GST')),
+                  DataColumn(label: Text('Customer State')),
+                  DataColumn(label: Text('Status')),
+                ],
+                rows: _ledger.map((item) {
+                  final taxable = ((item['taxableAmountPaise'] ?? 0) / 100).toStringAsFixed(2);
+                  final cgst = ((item['cgstPaise'] ?? 0) / 100).toStringAsFixed(2);
+                  final sgst = ((item['sgstPaise'] ?? 0) / 100).toStringAsFixed(2);
+                  final igst = ((item['igstPaise'] ?? 0) / 100).toStringAsFixed(2);
+                  final total = ((item['totalGstPaise'] ?? 0) / 100).toStringAsFixed(2);
 
-                    return DataRow(cells: [
-                      DataCell(Text(item['bookingId'] ?? '')),
-                      DataCell(Text(item['invoiceRef'] ?? 'N/A')),
-                      DataCell(Text('₹$taxable')),
-                      DataCell(Text('₹$cgst')),
-                      DataCell(Text('₹$sgst')),
-                      DataCell(Text('₹$igst')),
-                      DataCell(Text('₹$total', style: const TextStyle(fontWeight: FontWeight.bold))),
-                      DataCell(Text(item['customerState'] ?? 'N/A')),
-                      DataCell(Chip(
-                        label: Text(item['taxStatus'] ?? 'PAID', style: const TextStyle(fontSize: 11, color: Colors.white)),
-                        backgroundColor: item['taxStatus'] == 'ADJUSTED' ? Colors.orange : Colors.green,
-                      )),
-                    ]);
-                  }).toList(),
-                ),
+                  return DataRow(cells: [
+                    DataCell(Text(item['bookingId'] ?? '')),
+                    DataCell(Text(item['invoiceRef'] ?? 'N/A')),
+                    DataCell(Text('₹$taxable')),
+                    DataCell(Text('₹$cgst')),
+                    DataCell(Text('₹$sgst')),
+                    DataCell(Text('₹$igst')),
+                    DataCell(Text('₹$total', style: const TextStyle(fontWeight: FontWeight.bold))),
+                    DataCell(Text(item['customerState'] ?? 'N/A')),
+                    DataCell(Chip(
+                      label: Text(item['taxStatus'] ?? 'PAID', style: const TextStyle(fontSize: 11, color: Colors.white)),
+                      backgroundColor: item['taxStatus'] == 'ADJUSTED' ? Colors.orange : Colors.green,
+                    )),
+                  ]);
+                }).toList(),
               ),
           ],
         ),

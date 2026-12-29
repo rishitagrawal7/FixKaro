@@ -27,6 +27,20 @@ Both active heads passed independent review, scope checks, Gitleaks and Flutter 
 
 Customer support and tap-through work belongs to Agent 5 (#138 and #142). Admin alerts, money and operations belong to Agent 1 (#122 and #141). No duplicate app branches opened. Existing test/journeys_test.dart covers admin manual assignment and cash disputes. Customer web stays closed. Verify Admin at 1366×768 and tablet widths after integration. This review does not certify those branches.
 
+## Admin web and tablet
+
+[Admin layouts](https://github.com/rishitagrawal7/FixKaro/pulls?q=head%3Acodex-admin-web) can merge independently of [Worker #149](https://github.com/rishitagrawal7/FixKaro/pull/149). Review Worker first. Fetch before resolving the Admin head.
+
+~~~text
+review codex-worker-2 at 20b06410d8b2fd08b4d7dc915696034f7abaeee0
+~~~
+
+~~~powershell
+"review codex-admin-web at $(git rev-parse origin/codex-admin-web)"
+~~~
+
+Worker #149 passed 1,614 tests. Check the Hindi in its PR. The Admin suite renders all 159 navigation entries at 1366×768, 768×1024 and 1024×768. It covers default and fake responses including unavailable data. Check live populated reports, permissions and dialogs in a browser with mouse and keyboard before pilot.
+
 ## BLOCKED
 
 - Agent 2 should isolate worker-origin support tickets in backend/src/controllers/worker.controller.ts at 4291, 4313, 4350 and 4411. Return actual net ledger credit or period earnings for completion at 1703 and 1715. The gross bill cannot stand in for earnings.
