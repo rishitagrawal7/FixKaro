@@ -9,7 +9,7 @@ Reviewed 2026-12-26, written 2026-12-29. Read-only. No PR head had moved. No bac
 | #128 `flutter-customer-p0` | `78df113` | merged | **FIX FIRST** (follow-up PR) |
 | #124 `flutter-admin-money-2` | `35922a5` | merged | **FIX FIRST** (follow-up PR) |
 
-Reviewed and tested against `main` 7d7053f. `main` is now `05bcc4b` (#113, #131, #132 added): the #127 worker finding, #128 items 1-3, the #129 blocker and #124 items 1, 2, 3 and 4 were re-checked there and are **still open**; the other rows were not re-checked. #129 still merges cleanly. Tests were not re-run on the new `main`. Line numbers are at the reviewed heads.
+Reviewed and tested against `main` 7d7053f. `main` is now `05bcc4b` (#113, #131, #132 added): the #127 worker finding, #128 items 1-3, the #129 blocker and #124 items 1, 3 and 4 were re-checked there and are **still open** (item 2 is now labelled "Recorded only; not paid automatically": see `FIX_PROMPTS_11.md`); the other rows were not re-checked. #129 still merges cleanly. Tests were not re-run on the new `main`. Line numbers are at the reviewed heads.
 
 **Tests (on 7d7053f):** 1418 Flutter tests pass and 1 fails (`release_readiness_test.dart`, start-up Retry screen, failing since before these PRs); analyze 125 issues. New test files pass alone (40, 18, 9, 11); one combined run of the four had a failure I did not trace. #129 script groups `image local env deploy bootstrap`: 52 passed.
 
