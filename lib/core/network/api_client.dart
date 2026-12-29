@@ -7,6 +7,7 @@ import '../services/storage_service.dart';
 import 'api_config.dart';
 import 'retry_read.dart';
 import 'step_up_coordinator.dart';
+import 'strip_image_metadata.dart';
 import 'upload_content_type.dart';
 
 class ApiException implements Exception {
@@ -142,11 +143,12 @@ class ApiClient {
   Future<String> uploadFile(String kind, Uint8List bytes, {String? bookingId}) async {
     checkUploadSize(kind, bytes.length);
     final contentType = uploadContentType(bytes);
+    final clean = stripImageMetadata(bytes); // no GPS or EXIF leaves the phone
     final data = await _sendWithRetry(
       () => _httpClient.post(
         ApiConfig.upload(kind, bookingId: bookingId),
         headers: _buildHeaders({'Content-Type': contentType}),
-        body: bytes,
+        body: clean,
       ),
       timeout: ApiConfig.uploadTimeout,
     );

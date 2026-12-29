@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../booking/data/cash_payment_recorder.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../booking/domain/booking_model.dart';
@@ -110,7 +111,7 @@ class _CustomerPaymentStatusViewState extends State<CustomerPaymentStatusView> {
                       textAlign: TextAlign.center,
                     ),
                   ],
-                  if (isFailed) ...[
+                  if (isFailed && !CashPaymentRecorder.blocksOnlinePayment(booking.id)) ...[
                     const SizedBox(height: 24),
                     ElevatedButton.icon(
                       key: const Key('payment_status_retry'),

@@ -74,6 +74,15 @@ class FixKaroStorageService {
     }
   }
 
+  /// Reads the stored values again: on web another tab may have written them.
+  Future<void> reload() async {
+    try {
+      await _prefs?.reload();
+    } catch (e) {
+      debugPrint('FixKaroStorageService: reload failed: $e');
+    }
+  }
+
   Future<bool> setString(String key, String value) async {
     _memoryCache[key] = value;
     if (_prefs != null) {

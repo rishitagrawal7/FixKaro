@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+  final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 1, 0xFF, 0xD9]);
 
   test('reads the type from the bytes, not the file name', () {
     expect(uploadContentType(jpeg), 'image/jpeg');

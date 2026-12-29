@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../booking/data/cash_payment_recorder.dart';
 import '../../../../core/network/user_message.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
@@ -1277,7 +1278,10 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                         elevation: 2,
                       ),
                     ),
-                  if (_booking.paymentStatus != 'Paid Online' && !isCancelled && widget.onPay != null)
+                  if (!_booking.isPaymentSettled &&
+                      !CashPaymentRecorder.blocksOnlinePayment(_booking.id) &&
+                      !isCancelled &&
+                      widget.onPay != null)
                     ElevatedButton.icon(
                       onPressed: () {
                         Navigator.of(context).pop();

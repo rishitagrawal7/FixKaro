@@ -74,7 +74,7 @@ void main() {
       hindi();
       SharedPreferences.setMockInitialValues({});
       await FixKaroStorageService.instance.init();
-      final png = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+      final png = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0]);
 
       final offline = WorkerApiClient(httpClient: MockClient((_) async => throw const SocketException('down')));
       await expectLater(

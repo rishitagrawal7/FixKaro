@@ -139,7 +139,8 @@ class WorkerFcmService {
             ? channelNewJob
             : channelGeneral);
 
-    if (jobId != null && jobId.isNotEmpty) {
+    // A job taken away has no details screen for this worker any more
+    if (jobId != null && jobId.isNotEmpty && type != 'JOB_REMOVED') {
       return WorkerNotificationRoute(
         target: WorkerNotificationTarget.jobDetails,
         jobId: jobId,
@@ -174,7 +175,9 @@ class WorkerFcmService {
         type == 'NEW_TASK' ||
         type == 'BOOKING_ASSIGNED' ||
         type == 'JOB_CANCELLED' ||
-        type == 'BOOKING_CANCELLED') {
+        type == 'BOOKING_CANCELLED' ||
+        type == 'JOB_REMOVED' ||
+        type == 'JOB_RESCHEDULED') {
       WorkerRepository.instance.refreshTasksFromBackend();
       WorkerRepository.instance.fetchNotificationsFromBackend();
     }

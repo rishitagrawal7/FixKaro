@@ -29,6 +29,29 @@ void main() {
     });
   }
 
+  test('the admin app removes the location and notification permissions it never asks for', () {
+    for (final name in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']) {
+      expect(
+        RegExp('<uses-permission android:name="android.permission.$name"\\s+tools:node="remove"\\s*/>')
+            .hasMatch(manifest('admin')),
+        isTrue,
+        reason: name,
+      );
+      for (final flavor in ['customer', 'worker']) {
+        expect(manifest(flavor).contains(name), isFalse, reason: '$flavor keeps $name from main');
+      }
+    }
+    // Sound only while the admin code uses neither
+    final admin = [
+      File('lib/admin_main.dart'),
+      ...Directory('lib/features/admin').listSync(recursive: true).whereType<File>(),
+    ];
+    for (final file in admin) {
+      expect(file.readAsStringSync(), isNot(matches(RegExp('geolocator|Geolocator|firebase_messaging|location_service|fcm_service'))),
+          reason: file.path);
+    }
+  });
+
   test('mobile_scanner is pinned to one exact version, and the lock file agrees', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(RegExp(r'^\s*mobile_scanner:\s*7\.5\.1\s*$', multiLine: true).hasMatch(pubspec), isTrue);

@@ -4,6 +4,11 @@
     <!-- The QR scanner plugin adds the camera permission to every app; the admin app does not scan. -->
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
     <uses-feature android:name="android.hardware.camera" tools:node="remove" />
+    <!-- The admin app reads no location and receives no push: drop the permissions the main manifest
+         and firebase_messaging add. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />
     <!-- The admin app never tracks location: drop geolocator's foreground service. -->
     <application>
         <service

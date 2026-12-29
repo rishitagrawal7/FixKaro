@@ -9,6 +9,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/network/retry_read.dart';
 import '../../../core/network/step_up_coordinator.dart';
+import '../../../core/network/strip_image_metadata.dart';
 import '../../../core/network/upload_content_type.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/services/storage_service.dart';
@@ -648,11 +649,12 @@ class WorkerApiClient {
   Future<String> uploadFile(String kind, Uint8List bytes, {String? bookingId}) async {
     checkUploadSize(kind, bytes.length);
     final contentType = uploadContentType(bytes);
+    final clean = stripImageMetadata(bytes); // no GPS or EXIF leaves the phone
     final response = await _sendWithRetry(
       () => _httpClient.post(
         ApiConfig.upload(kind, bookingId: bookingId),
         headers: _buildHeaders(customHeaders: {'Content-Type': contentType}),
-        body: bytes,
+        body: clean,
       ),
       timeout: ApiConfig.uploadTimeout,
     );
