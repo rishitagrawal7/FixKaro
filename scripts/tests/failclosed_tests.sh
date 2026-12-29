@@ -7,7 +7,7 @@
 set -uo pipefail
 # shellcheck source=scripts/tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-GROUPS_WANTED="${*:-smoke image local env deploy monitor bootstrap gonogo hardening build ops evidence workflow cloud}"
+GROUPS_WANTED="${*:-smoke image local env deploy monitor bootstrap gonogo pilotrelease hardening build ops evidence workflow cloud}"
 
 # ---------------------------------------------------------------------------------------------------------------
 if want smoke; then
@@ -75,6 +75,93 @@ if want local; then
   printf '#!/usr/bin/env bash\necho "PASS  /health"\necho "Summary: 1 passed, 0 failed, 0 skipped"\n' > "${R}/scripts/staging/smoke.sh"
   run env PATH="${B}:${PATH}" bash "${R}/deploy/staging/local_check.sh"
   expect 'local_check: finished smoke passes (control)' 0 --has 'LOCAL CHECK DONE'
+fi
+
+# ---------------------------------------------------------------------------------------------------------------
+if want pilotrelease; then
+  R="${T}/pr"; SDK="${T}/prsdk/build-tools/35.0.0"; BIN="${T}/prbin"; APKS="${R}/build/app/outputs/flutter-apk"
+  mkdir -p "${R}/scripts/release" "${R}/docs/pilot-ops" "${R}/lib/core/config" "${R}/android/app" "${SDK}" "${BIN}"
+  cp "${ROOT}/scripts/release/make_pilot_release.ps1" "${R}/scripts/release/"
+  cp "${ROOT}/docs/pilot-ops/RELEASES.md" "${R}/docs/pilot-ops/"
+  # fake SDK: the "APK" file holds its own badging text, and <apk>.sig what apksigner would print
+  printf '@type "%%~3"\r\n' > "${SDK}/aapt.bat"
+  printf '@if not exist "%%~3.sig" exit /b 1\r\n@type "%%~3.sig"\r\n' > "${SDK}/apksigner.bat"
+  printf '@echo package: name=%s versionCode=%s> build\\app\\outputs\\flutter-apk\\app-admin-release.apk\r\n@echo Signer #1 certificate SHA-1 digest: aad93e2dff83cdb5a43be9a4a8aa5563477811af> build\\app\\outputs\\flutter-apk\\app-admin-release.apk.sig\r\n' "'in.fixkaro.admin'" "'2'" > "${BIN}/flutter.bat"
+  cat > "${R}/scripts/release/build_all.ps1" <<'EOF'
+param([Parameter(ValueFromRemainingArguments=$true)]$rest)
+$d = Join-Path $PSScriptRoot '..\..\build\app\outputs\flutter-apk'
+New-Item -ItemType Directory -Force -Path $d | Out-Null
+foreach ($a in 'customer', 'worker') {
+  if ($env:FK_SKIP -eq $a) { continue }
+  $pkg = "in.fixkaro.$a"; if ($env:FK_PKG) { $pkg = $env:FK_PKG }
+  $code = '2'; if ($env:FK_CODE) { $code = $env:FK_CODE }
+  $lines = @("package: name='$pkg' versionCode='$code' versionName='1.0.1'")
+  if ($env:FK_DEBUG) { $lines += 'application-debuggable' }
+  Set-Content -LiteralPath "$d\app-$a-release.apk" -Value $lines
+  $sha = 'aad93e2dff83cdb5a43be9a4a8aa5563477811af'; if ($env:FK_SHA) { $sha = $env:FK_SHA }
+  if (-not $env:FK_UNSIGNED) { Set-Content -LiteralPath "$d\app-$a-release.apk.sig" -Value "Signer #1 certificate SHA-1 digest: $sha" }
+}
+Write-Host 'STUB BUILD RAN'
+$rc = 0; if ($env:FK_RC) { $rc = [int]$env:FK_RC }
+exit $rc
+EOF
+  printf 'name: fixkaro_app\nversion: 1.0.1+2\n' > "${R}/pubspec.yaml"
+  echo "const String kAppVersion = '1.0.1';" > "${R}/lib/core/config/app_version.dart"
+  printf 'build/\n**/google-services.json\n' > "${R}/.gitignore"
+  echo '{}' > "${R}/android/app/google-services.json"
+  rg() { git -C "${R}" -c user.email=t@example.invalid -c user.name=t -c core.autocrlf=false "$@"; }
+  git init -q --bare "${T}/pr-origin.git"; git init -q "${R}"; rg config core.autocrlf false
+  rg remote add origin "$(win "${T}/pr-origin.git")"; rg add -A; rg commit -qm base; BASE=$(rg rev-parse HEAD)
+  rg push -q origin HEAD:refs/heads/main
+  clean() { rg reset -q --hard "${BASE}"; rg clean -qfd; rm -rf "${R}/build"; rg push -qf origin "${BASE}:refs/heads/main"; mkdir -p "${R}/android/app"; echo '{}' > "${R}/android/app/google-services.json"; }
+  onmain() { rg add -A; rg commit -qm change; rg push -q origin HEAD:refs/heads/main; }
+  rel() {  # rel [VAR=x ...] [-- script args]
+    local envs=(); while [ $# -gt 0 ] && [ "$1" != -- ]; do envs+=("$1"); shift; done; [ $# -gt 0 ] && shift
+    run env ANDROID_HOME="$(win "${T}/prsdk")" PATH="${BIN}:${PATH}" "${envs[@]}" powershell -NoProfile -ExecutionPolicy Bypass -File "$(win "${R}/scripts/release/make_pilot_release.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -RazorpayKeyId rzp_test_fake123 "$@"
+  }
+  recorded() { grep -cE '^\| [0-9]{4}-' "${R}/docs/pilot-ops/RELEASES.md"; }
+  refused() {  # refused NAME TEXT : exit 1, says why, records nothing
+    expect "$1" 1 --has 'PILOT RELEASE REFUSED' --has "$2" --not ' OK: '
+    check "$1 (nothing recorded)" '[ "$(recorded)" = 0 ]'
+  }
+
+  rel; expect 'pilot release: a clean main with good APKs passes (control)' 0 --has 'PILOT RELEASE 1.0.1+2 OK' --has 'STUB BUILD RAN'
+  check 'pilot release: one line per app is recorded' '[ "$(recorded)" = 2 ] && grep -qF "| customer | 1.0.1 | 2 |" "${R}/docs/pilot-ops/RELEASES.md" && grep -qF "| worker | 1.0.1 | 2 |" "${R}/docs/pilot-ops/RELEASES.md"'
+  check 'pilot release: the checksums match the copied APKs' '(cd "${R}/build/pilot-release/1.0.1+2" && sha256sum -c SHA256SUMS.txt >/dev/null 2>&1 && [ "$(wc -l < SHA256SUMS.txt)" -eq 2 ])'
+  rel; expect 'pilot release: the uncommitted record makes the tree dirty' 1 --has 'not clean' --not 'STUB BUILD RAN'
+  onmain; rel; expect 'pilot release: the same versionCode again is refused before building' 1 --has 'not higher than the last release 2' --not 'STUB BUILD RAN'
+
+  clean; touch "${R}/stray.txt"; rel; refused 'pilot release: an untracked file is refused' 'not clean'
+  clean; rg commit -q --allow-empty -m local; rel; refused 'pilot release: a commit that is not on main is refused' 'is not origin/main'
+  check 'pilot release: ...and nothing was built' '! grep -qF "STUB BUILD RAN" "${T}/out"'
+  clean; rg remote set-url origin "$(win "${T}/pr-none.git")"
+  run env ANDROID_HOME="$(win "${T}/prsdk")" powershell -NoProfile -ExecutionPolicy Bypass -File "$(win "${R}/scripts/release/make_pilot_release.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -RazorpayKeyId rzp_test_fake123
+  refused 'pilot release: a failed fetch is refused' 'git fetch origin main failed'
+  rg remote set-url origin "$(win "${T}/pr-origin.git")"
+  clean; rm "${R}/android/app/google-services.json"; rel; refused 'pilot release: no google-services.json is refused' 'google-services.json is missing'
+  clean; rg add -f android/app/google-services.json; rg commit -qm gs; rg push -q origin HEAD:refs/heads/main; rel
+  refused 'pilot release: a committed google-services.json is refused' 'is committed'
+  clean; echo "const String kAppVersion = '1.0.0';" > "${R}/lib/core/config/app_version.dart"; onmain; rel
+  refused 'pilot release: kAppVersion behind pubspec is refused' "kAppVersion is '1.0.0'"
+  clean; rg rm -q docs/pilot-ops/RELEASES.md; rg commit -qm norel; rg push -q origin HEAD:refs/heads/main; rel
+  expect 'pilot release: a missing RELEASES.md is refused' 1 --has 'RELEASES.md is missing' --not 'STUB BUILD RAN'
+  clean; echo '| 2026-01-01 | broken |' >> "${R}/docs/pilot-ops/RELEASES.md"; onmain; rel
+  expect 'pilot release: an unreadable release line is refused' 1 --has 'unreadable release line' --not 'STUB BUILD RAN'
+
+  clean; rel FK_PKG=com.example.fixkaro; refused 'pilot release: a com.example package is refused' 'has package com.example.fixkaro'
+  clean; rel FK_SHA=1111111111111111111111111111111111111111; refused 'pilot release: another signing key is refused' 'not signed with the upload key'
+  clean; rel FK_UNSIGNED=1; refused 'pilot release: an APK apksigner rejects is refused' 'apksigner verify failed'
+  clean; rel FK_DEBUG=1; refused 'pilot release: a debuggable APK is refused' 'is debuggable'
+  clean; rel FK_CODE=1; refused 'pilot release: an APK with another versionCode is refused' 'has versionCode 1'
+  clean; mkdir -p "${APKS}"; echo "package: name='in.fixkaro.worker' versionCode='2'" > "${APKS}/app-worker-release.apk"
+  echo 'Signer #1 certificate SHA-1 digest: aad93e2dff83cdb5a43be9a4a8aa5563477811af' > "${APKS}/app-worker-release.apk.sig"
+  rel FK_SKIP=worker; refused 'pilot release: an APK left from an earlier build is not released' 'worker APK was not built'
+  clean; rel FK_RC=1; refused 'pilot release: a failed build_all is refused' 'exit code 1'
+  clean; rel FK_RC=2; refused 'pilot release: an incomplete build_all is refused for a pilot release' 'exit code 2'
+  clean; rel FK_RC=2 -- -ExpectMode staging; expect 'pilot release: a staging build is accepted and labelled' 0 --has 'testers only'
+  check 'pilot release: ...and recorded as staging' 'grep -qF "| staging |" "${R}/docs/pilot-ops/RELEASES.md"'
+  clean; rel -- -IncludeAdmin; expect 'pilot release: admin only when asked' 0 --has 'PASS  admin'
+  check 'pilot release: ...three lines with admin' '[ "$(recorded)" = 3 ]'
 fi
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -377,6 +464,16 @@ if want gonogo; then
   cp "${ROOT}/scripts/release/go_nogo.ps1" "${N}/scripts/release/"
   stub() { printf 'param([Parameter(ValueFromRemainingArguments=$true)]$rest)\n%s\n' "$2" > "$1"; }
   gn() { run ps "$(win "${N}/scripts/release/go_nogo.ps1")" -ApiBaseUrl "$1" -WebUrl "$1" -AdminUrl "$1" -ServerRestoreTested "$(date +%F)" -ServerEnvChecked -CheckTimeoutSeconds "$2"; }
+  # The script reads the required fixes from origin/main, so the tree under test is a repo with a local "origin"
+  gg() { git -C "${N}" -c user.email=t@example.invalid -c user.name=t "$@"; }
+  merged() { local s c; s=$(gg commit-tree "HEAD^{tree}" -p "${BASE}" -m "side $1"); c=$(gg commit-tree "HEAD^{tree}" -p HEAD -p "$s" -m "Merge pull request #$1 from o/$2"); gg reset -q --soft "$c"; }
+  publish() { gg push -qf origin HEAD:refs/heads/main; }
+  git init -q --bare "${T}/gn-origin.git"; git init -q "${N}"; gg remote add origin "$(win "${T}/gn-origin.git")"
+  gg commit -q --allow-empty -m base; BASE=$(gg rev-parse HEAD)
+  ALL='113:fix-v3 131:authz 135:utr 139:codex-worker 137:config 129:deploy 142:customer 141:admin 122:fixes5 160:flutter-review11-admin'
+  mainwith() { gg reset -q --soft "${BASE}"; local p; for p in "$@"; do merged "${p%%:*}" "${p#*:}"; done; publish; }
+  without() { local p; for p in ${ALL}; do [ "${p%%:*}" = "$1" ] || printf '%s ' "$p"; done; }
+  mainwith ${ALL}
   stub "${N}/scripts/staging/smoke.ps1" 'exit 0'
   stub "${N}/scripts/release/preflight_release.ps1" 'exit 2'
   gn https://staging-api.fixkaro-sim.in 60; expect 'go_nogo: preflight with skipped checks is NO-GO' 1 --has 'NO-GO' --not 'GO (READ-ONLY)'
@@ -405,6 +502,26 @@ if want gonogo; then
   check 'go_nogo: the blockers are the first section' '[ "$(grep -m1 "^=== " "${T}/out" | tr -d "\r")" = "=== Known blockers (hand-kept list, not checked) ===" ]'
   printf '# nothing open\r\n' > "${N}/docs/pilot-ops/KNOWN_BLOCKERS.txt"; gn https://staging-api.fixkaro-sim.in 60
   expect 'go_nogo: an empty list says none' 0 --has '(none listed)' --not 'BLOCKER  '
+  # ---- required fixes computed from origin/main
+  G='https://staging-api.fixkaro-sim.in'
+  mainwith ${ALL}; gn "$G" 60; expect 'go_nogo fixes: all merged says MERGED and GO' 0 --has 'MERGED      #129' --not 'NOT MERGED' --has 'GO (READ-ONLY)'
+  for n in 113 131 135 137 129 142 141 122; do
+    mainwith $(without $n); gn "$G" 60; expect "go_nogo fixes: #$n not merged is NO-GO" 1 --has "NOT MERGED  #$n" --has 'required fixes: 1 NOT MERGED' --has 'NO-GO'
+  done
+  mainwith $(without 139); gn "$G" 60; expect 'go_nogo fixes: neither #139 nor #133 is NO-GO' 1 --has 'NOT MERGED  #139 worker app' --has 'required fixes: 2 NOT MERGED'
+  mainwith $(without 139) 133:p0; gn "$G" 60; expect 'go_nogo fixes: #133 satisfies the offline OTP fix, not the other #139 line' 1 --has 'MERGED      #139 worker app' --has 'NOT MERGED  #139 worker release'
+  mainwith $(without 160); gn "$G" 60; expect 'go_nogo fixes: the review 11 rest branch missing is NO-GO' 1 --has 'NOT MERGED  review 11 #124-3'
+  mainwith $(without 160) 160:flutter-review11-admin-notes; gn "$G" 60; expect 'go_nogo fixes: a look-alike branch name does not count' 1 --has 'NOT MERGED  review 11 #124-3'
+  mainwith $(without 129) 1290:other; gn "$G" 60; expect 'go_nogo fixes: #1290 is not #129' 1 --has 'NOT MERGED  #129'
+  mainwith ${ALL} 170:revert-129-deploy; gn "$G" 60; expect 'go_nogo fixes: a reverted PR is NOT MERGED' 1 --has 'NOT MERGED  #129' --has 'required fixes: 1 NOT MERGED'
+  # merged only into another branch that main then took in: not on main's own line
+  mainwith $(without 129); gg switch -qc side; merged 129 deploy; SIDE=$(gg rev-parse HEAD); gg switch -q - ; gg reset -q --soft "$(gg commit-tree 'HEAD^{tree}' -p HEAD -p "${SIDE}" -m 'Merge pull request #171 from o/side')"; publish
+  gn "$G" 60; expect 'go_nogo fixes: a merge that is not on the main line does not count' 1 --has 'NOT MERGED  #129'
+  mainwith $(without 129); merged 129 deploy   # merged here but never pushed
+  gn "$G" 60; expect 'go_nogo fixes: only origin/main counts, not the local branch' 1 --has 'NOT MERGED  #129'
+  mainwith ${ALL}; gg remote set-url origin "$(win "${T}/gn-no-such.git")"
+  gn "$G" 60; expect 'go_nogo fixes: a failed fetch is state unknown and NO-GO, even with a good old origin/main' 1 --has 'state unknown' --has 'NO-GO' --not 'MERGED      #' --not 'GO (READ-ONLY)'
+  gg remote set-url origin "$(win "${T}/gn-origin.git")"
   check 'go_nogo: the real blockers file has lines to print and is ASCII' 'grep -qvE "^#( |$)" "${ROOT}/docs/pilot-ops/KNOWN_BLOCKERS.txt" && ! LC_ALL=C grep -q "[^ -~[:space:]]" "${ROOT}/docs/pilot-ops/KNOWN_BLOCKERS.txt"'
 
   run ps "$(win "${ROOT}/scripts/release/preflight_release.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -SkipNetwork

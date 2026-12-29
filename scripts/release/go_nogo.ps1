@@ -11,6 +11,10 @@
     3. the server backup-restore date you pass with -ServerRestoreTested.
   It does not log in, create a customer, book, or touch the SMS stand-in. A GO in this mode lists what it did NOT verify.
 
+  REQUIRED FIXES: before those, it fetches origin/main and checks the merge commits of the fixes the pilot needs. Any
+  one NOT MERGED, or a fetch that fails (state unknown), is NO-GO. docs/pilot-ops/KNOWN_BLOCKERS.txt is printed too, as
+  the hand-kept list; it does not decide the result.
+
   WRITES (only with -AllowWrites): also runs the pilot check's booking run (scripts/dev/pilot_check.ps1): OTP login through
   the SMS stand-in (needs an SSH tunnel), a test customer, one booking that is cancelled. Only for local or staging hosts.
   When the base URL looks like production (anything that is not localhost and has no staging/dev/test/qa/sandbox label),
@@ -101,8 +105,7 @@ $mode = if ($AllowWrites) { 'WRITES ALLOWED' } else { 'READ-ONLY' }
 Write-Host "go_nogo: $mode; base URL kind: $kind$(if ($apiHost) { " ($apiHost)" })" -ForegroundColor Cyan
 if ($Phone -and -not $AllowWrites) { Write-Host 'Note: -Phone is not used in read-only mode.' -ForegroundColor Yellow }
 
-# ---- 0. Known blockers: a list the founder keeps by hand (merged PRs cannot be checked offline). Printed only: it does
-# not change the result below.
+# ---- 0. Known blockers: a list the founder keeps by hand. Printed only: the result comes from the git check after it.
 Write-Host "`n=== Known blockers (hand-kept list, not checked) ===" -ForegroundColor Cyan
 $blockerFile = Join-Path $repo 'docs\pilot-ops\KNOWN_BLOCKERS.txt'
 if (-not (Test-Path -LiteralPath $blockerFile)) {
@@ -112,6 +115,59 @@ if (-not (Test-Path -LiteralPath $blockerFile)) {
   foreach ($b in $blockers) { Write-Host "BLOCKER  $b" -ForegroundColor Red }
   if ($blockers.Count -eq 0) { Write-Host '(none listed)' }
   else { Write-Host "Do not deploy while these are open (docs/pilot-ops/LAUNCH_DAY_CHECKLIST.md). $($blockers.Count) listed." -ForegroundColor Yellow }
+}
+
+# ---- 0b. Required fixes on origin/main, computed from git ----------------------------------------------------------
+# A fix is MERGED when origin/main's own history (--first-parent) holds GitHub's merge commit of one of its PRs, or of its
+# branch where no PR exists yet, and no revert of it was merged. A new required fix needs a line here.
+$required = @(
+  @{ label = '#113 backend fix v3'; prs = @(113) },
+  @{ label = '#131 backend authorisation'; prs = @(131) },
+  @{ label = '#135 admin payout UTR fix'; prs = @(135) },
+  @{ label = '#139 worker app: no offline start OTP / finish PIN (#133 was closed for it)'; prs = @(139, 133) },
+  @{ label = '#139 worker release fixes'; prs = @(139) },
+  @{ label = '#137 Config Lifecycle: no table creation at runtime'; prs = @(137) },
+  @{ label = '#129 database roles and backend image'; prs = @(129) },
+  @{ label = '#142 review 11: customer findings'; prs = @(142) },
+  @{ label = '#141 review 11: admin findings'; prs = @(141) },
+  @{ label = '#122 review 11 #128-3: extra work ignores a cash claim'; prs = @(122) },
+  @{ label = 'review 11 #124-3, #124-4: no fix PR yet (branch flutter-review11-admin)'; branch = 'flutter-review11-admin' }
+)
+# Returns the subjects of the merge commits on origin/main, or $null when that cannot be known now
+function Get-MainMerges {
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  $oldPrompt = $env:GIT_TERMINAL_PROMPT; $env:GIT_TERMINAL_PROMPT = '0'   # never wait for a password
+  try {
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return $null }
+    & git -C $repo -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 -c credential.interactive=false fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main' 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    $subjects = @(& git -C $repo log --first-parent --merges --format=%s refs/remotes/origin/main 2>$null)
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return , $subjects
+  } finally { $env:GIT_TERMINAL_PROMPT = $oldPrompt; $ErrorActionPreference = $prev }
+}
+Write-Host "`n=== Required fixes on origin/main (computed from git) ===" -ForegroundColor Cyan
+$merges = Get-MainMerges
+if ($null -eq $merges) {
+  Write-Host 'state unknown: could not fetch or read origin/main.' -ForegroundColor Red
+  $reasons.Add('required fixes: state unknown (git fetch origin main failed): connect to the internet and run again')
+} else {
+  $open = 0
+  foreach ($item in $required) {
+    $merged = $false
+    if ($item.branch) {
+      $hit = @($merges | Where-Object { $_ -match "^Merge pull request #(\d+) from [^/\s]+/$([regex]::Escape($item.branch))$" })
+      $numbers = @($hit | ForEach-Object { if ($_ -match '#(\d+)') { $Matches[1] } })
+    } else { $numbers = @($item.prs) }
+    foreach ($n in $numbers) {
+      $in = @($merges | Where-Object { $_ -match "^Merge pull request #$n from " }).Count -gt 0
+      $reverted = @($merges | Where-Object { $_ -match "^Merge pull request #\d+ from [^/\s]+/revert-$n-" }).Count -gt 0
+      if ($in -and -not $reverted) { $merged = $true }
+    }
+    if ($merged) { Write-Host "MERGED      $($item.label)" -ForegroundColor Green }
+    else { $open++; Write-Host "NOT MERGED  $($item.label)" -ForegroundColor Red }
+  }
+  if ($open -gt 0) { $reasons.Add("required fixes: $open NOT MERGED on origin/main (list above)") }
 }
 
 # ---- 1. Release preflight (reads local files, the server env file you give, and public flags) --------------------

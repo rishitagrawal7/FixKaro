@@ -140,5 +140,22 @@
   ["hard: go_nogo confirms only production", "scripts/release/go_nogo.ps1", "needs the confirmation\n  if ($kind -ne 'local') {", "needs the confirmation\n  if ($kind -eq 'production') {", "gonogo", "host confirmed"],
   ["blockers: nothing is printed", "scripts/release/go_nogo.ps1", "foreach ($b in $blockers) { Write-Host", "foreach ($b in @()) { Write-Host", "gonogo", "listed blockers are printed"],
   ["blockers: lines starting with a PR number are hidden", "scripts/release/go_nogo.ps1", "$_ -notmatch '^#(\\s|$)'", "-not $_.StartsWith('#')", "gonogo", "listed blockers are printed"],
-  ["blockers: missing file is silent", "scripts/release/go_nogo.ps1", "Write-Host 'docs/pilot-ops/KNOWN_BLOCKERS.txt is missing: open blockers are unknown.' -ForegroundColor Red", "$null = 1", "gonogo", "a missing blockers file is said"]
+  ["blockers: missing file is silent", "scripts/release/go_nogo.ps1", "Write-Host 'docs/pilot-ops/KNOWN_BLOCKERS.txt is missing: open blockers are unknown.' -ForegroundColor Red", "$null = 1", "gonogo", "a missing blockers file is said"],
+["go_nogo fixes: failed fetch ignored", "scripts/release/go_nogo.ps1", "'+refs/heads/main:refs/remotes/origin/main' 2>&1 | Out-Null", "'+refs/heads/main:refs/remotes/origin/main' 2>&1 | Out-Null; $global:LASTEXITCODE = 0", "gonogo", "a failed fetch is state unknown"],
+["go_nogo fixes: open items do not stop", "scripts/release/go_nogo.ps1", "if ($open -gt 0) {", "if ($false) {", "gonogo", "#129 not merged is NO-GO"],
+["go_nogo fixes: side-branch merges count", "scripts/release/go_nogo.ps1", "log --first-parent --merges", "log --merges", "gonogo", "not on the main line"],
+["go_nogo fixes: revert ignored", "scripts/release/go_nogo.ps1", "-and -not $reverted", "", "gonogo", "a reverted PR"],
+["go_nogo fixes: PR number prefix", "scripts/release/go_nogo.ps1", "\"^Merge pull request #$n from \"", "\"^Merge pull request #$n\"", "gonogo", "#1290 is not #129"],
+["go_nogo fixes: local HEAD read", "scripts/release/go_nogo.ps1", "--format=%s refs/remotes/origin/main", "--format=%s HEAD", "gonogo", "only origin/main counts"],
+["go_nogo fixes: branch prefix", "scripts/release/go_nogo.ps1", "$([regex]::Escape($item.branch))$\"", "$([regex]::Escape($item.branch))\"", "gonogo", "a look-alike branch"],
+["pilot release: dirty tree accepted", "scripts/release/make_pilot_release.ps1", "if ($status.Out.Count -gt 0)", "if ($false)", "pilotrelease", "an untracked file is refused"],
+["pilot release: non-main commit accepted", "scripts/release/make_pilot_release.ps1", "if ($head -ne $main)", "if ($false)", "pilotrelease", "not on main is refused"],
+["pilot release: same versionCode accepted", "scripts/release/make_pilot_release.ps1", "$versionCode -le $last[$app]", "$versionCode -lt $last[$app]", "pilotrelease", "same versionCode again"],
+["pilot release: any signing key", "scripts/release/make_pilot_release.ps1", "@($sha | Where-Object { $_ -ne $uploadSha1 }).Count -gt 0", "$false", "pilotrelease", "another signing key"],
+["pilot release: any package", "scripts/release/make_pilot_release.ps1", "if ($pkg -cne \"in.fixkaro.$app\")", "if ($false)", "pilotrelease", "a com.example package"],
+["pilot release: debuggable accepted", "scripts/release/make_pilot_release.ps1", "if ($text -match '(?m)^application-debuggable')", "if ($false)", "pilotrelease", "a debuggable APK"],
+["pilot release: stale APK kept", "scripts/release/make_pilot_release.ps1", "{ Remove-Item -LiteralPath $old }", "{ }", "pilotrelease", "left from an earlier build"],
+["pilot release: incomplete build accepted", "scripts/release/make_pilot_release.ps1", "-not ($rc -eq 2 -and $ExpectMode -eq 'staging')", "$rc -ne 2", "pilotrelease", "an incomplete build_all"],
+["pilot release: committed google-services accepted", "scripts/release/make_pilot_release.ps1", ".Out).Count -gt 0) { Stop-Release 'google-services.json is committed", ".Out).Count -gt 99) { Stop-Release 'google-services.json is committed", "pilotrelease", "a committed google-services.json"],
+["pilot release: kAppVersion mismatch accepted", "scripts/release/make_pilot_release.ps1", "if ($Matches[1] -ne $versionName)", "if ($false)", "pilotrelease", "kAppVersion behind"]
 ]

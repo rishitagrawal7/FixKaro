@@ -8,24 +8,25 @@ Server steps in detail: [LIGHTSAIL_FIRST_RUN_GUIDE.md](LIGHTSAIL_FIRST_RUN_GUIDE
 
 ## DO NOT DEPLOY IF
 
-Any box is unticked. The same open items are printed by `go_nogo.ps1` from [KNOWN_BLOCKERS.txt](KNOWN_BLOCKERS.txt).
+Any box is unticked. `go_nogo.ps1` checks the merged PRs on `origin/main` itself (NO-GO while any is NOT MERGED or the
+fetch fails) and prints the hand-kept [KNOWN_BLOCKERS.txt](KNOWN_BLOCKERS.txt). State on 2026-12-30:
 
-- [x] #113 merged (backend fix v3)
-- [x] #131 merged (backend authorisation)
-- [x] #135 merged: admin payout UTR fix
-- [ ] #133 merged: offline start OTP / finish PIN. Today an offline worker app accepts **any** code and credits earnings.
-- [ ] #129 merged: database roles and backend image. First the Config Lifecycle fix (branch `backend-config-lifecycle`, no PR yet).
-- [ ] No Flutter finding of review 11 (`REVIEW_BATCH_11.md` and `FIX_PROMPTS_11.md`, #136) is still open: #127 items 1-4
-      (item 1 is the OTP/PIN line above), #128 items 1-5, #124 items 1-4. **All were OPEN on 2026-12-29**; #135 did not
-      close any. Fix prompts: `FIX_PROMPTS_11.md` 1 (worker), 4 (customer), 5 (admin).
+- [x] #113, #131, #135 merged
+- [x] #139 merged: the worker app no longer accepts a start OTP / finish PIN offline (replaced #133)
+- [x] #141, #142 merged: review 11 admin and customer findings, except the ones below
+- [ ] #137 merged: Config Lifecycle without table creation at runtime
+- [ ] #129 merged: database roles and backend image (after #137)
+- [ ] #122 merged: extra work must not ignore a pending cash claim (#128-3)
+- [ ] #124-3 and #124-4 fixed (no PR yet; `FIX_PROMPTS_11.md` 5). `go_nogo.ps1` expects the branch name
+      `flutter-review11-admin`.
 
 ## A. Close the blockers
 
 | # | Owner | Do | Expect | Stop / roll back |
 |---|---|---|---|---|
 | A1 | A | Fix and merge the items above. | Each PR shows **Merged**. | Any open: stop here. |
-| A2 | F | `PS> git fetch; git log origin/main --merges --oneline \| Select-String "#129 \|#133 "` | two lines | A line missing: that PR is not on `main`. |
-| A3 | F | Delete closed lines from `docs/pilot-ops/KNOWN_BLOCKERS.txt`, commit through a PR. | `go_nogo.ps1` lists none | Never delete a line for an unmerged fix. |
+| A2 | F | `PS> powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1` (no other options: only the two blocker sections matter here) | every line under "Required fixes" says `MERGED` | `NOT MERGED` or `state unknown`: stop. |
+| A3 | F | Delete closed lines from `docs/pilot-ops/KNOWN_BLOCKERS.txt`, commit through a PR. | the hand-kept list is empty | Never delete a line for an unmerged fix. |
 | A4 | F | `PS> git checkout main; git pull --ff-only; git rev-parse --short HEAD` and write it down. This one commit is deployed **and** built. | a commit id | Do not merge anything more until launch is done. |
 
 ## B. Accounts and keys (days before)
@@ -59,12 +60,13 @@ Do these in this order. Online payment is still **on** until D9: the go/no-go fa
 |---|---|---|---|---|
 | D1 | F | Once, so SSH records the server: `PS> ssh -i <key.pem> ubuntu@staging-api.<domain> "bash fixkaro/deploy/staging/server_env_check.sh"` (answer `yes`) | `SERVER ENV OK` | Fix each `FAIL`, `up -d backend`, run again. A host key **warning** later: stop, ask. |
 | D2 | F | `PS> powershell -ExecutionPolicy Bypass -File scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours> -ServerEnvChecked -ServerSshKey <key.pem> -ExpectMode pilot` | `BUILD_ALL OK` | Cash only, so a test key id: this server refuses live keys. |
+| D2a | F | APKs for testers: use `scripts\release\make_pilot_release.ps1` and [APK_SHARE_GUIDE.md](APK_SHARE_GUIDE.md) (it runs `build_all` itself, from a clean `main`). | `PILOT RELEASE ... OK`; `RELEASES.md` committed through a PR | `REFUSED`: do not share any APK. |
 | D3 | F | Upload the web apps: `PS> scp -i <key.pem> -r deploy\staging\web ubuntu@<ip>:~/fixkaro/deploy/staging/` | admin sign-in page opens at `https://staging-admin.<domain>` | Blank page: upload again (GUIDE step 6). |
 | D4 | F | Admin web > Service Areas: add the pilot pincodes; services and prices as in `PILOT_CONFIRM_SHEET.md`. | pincode `474001` listed | Do **not** run `seed_gwalior_pilot.ts` on the server. |
 | D5 | F | Onboard the pilot workers ([WORKER_RECRUITMENT_AND_ONBOARDING.md](../ops/WORKER_RECRUITMENT_AND_ONBOARDING.md)): install the worker app, sign up, approve KYC in admin. | each worker shows approved and can go online | No approved worker: E and launch cannot run. |
 | D6 | F | `$ bash ~/fixkaro/scripts/staging/smoke.sh --domain <domain>` | exit 0 | Any `FAIL` line: fix first. |
 | D7 | F | `$ bash ~/fixkaro/deploy/staging/server_env_check.sh` | `SERVER ENV OK` | Fix each `FAIL`, `up -d backend`, run again. |
-| D8 | F | `PS> powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.<domain> -WebUrl https://staging.<domain> -AdminUrl https://staging-admin.<domain> -ServerEnvChecked -ServerSshKey <key.pem> -ServerRestoreTested <date of C4>` | first section lists **no** blockers; ends `GO (READ-ONLY)` | `NO-GO`: every reason is a stop. A GO does not cover the phones. |
+| D8 | F | `PS> powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.<domain> -WebUrl https://staging.<domain> -AdminUrl https://staging-admin.<domain> -ServerEnvChecked -ServerSshKey <key.pem> -ServerRestoreTested <date of C4>` | both blocker sections are clear; ends `GO (READ-ONLY)` | `NO-GO`: every reason is a stop. A GO does not cover the phones. |
 | D9 | F | Turn online payment off: `PS> powershell -ExecutionPolicy Bypass -File scripts\ops\kill_switch.ps1 -ApiBaseUrl https://staging-api.<domain> -Action stop-payments -Login` (type the host name), then `-Action status` | `DONE`; `emergency_disable_payments` ON | From now `go_nogo` and `build_all` FAIL on this flag: that is expected. Payment button still shown in an app: stop (#128 item 1). |
 
 ## E. Real phones (T-1; two phones + admin on the laptop)
@@ -81,7 +83,7 @@ C = customer phone, W = worker phone. **Any fail = no launch.** Details: `REAL_P
 | E5 (T04) | F | worker number in customer app, and the reverse | both refused |
 | E6 (T11) | F | book, accept, on the way, arrive, start OTP, photo + PIN | every step on both phones; one booking; same price |
 | E7 (T12) | F | cash confirm, also in airplane mode, tap twice | cash once; never "paid" offline |
-| E8 **[after #133]** | F | W in airplane mode: enter a **wrong** start OTP, then a wrong PIN | not accepted; no "verified"; no earnings |
+| E8  | F | W in airplane mode: enter a **wrong** start OTP, then a wrong PIN | not accepted; no "verified"; no earnings |
 | E9 (N02) | F | C: airplane mode, **Confirm Booking** | clear error; nothing new in My Bookings later |
 | E10 (T14) | F | reschedule one booking, cancel another | right time and fee; no cancel after work starts; phone W too |
 | E11 (N05) | F | non-founder admin refunds more than ₹2,000 (test booking) | goes to founder approval, no money moves |
@@ -96,7 +98,7 @@ C = customer phone, W = worker phone. **Any fail = no launch.** Details: `REAL_P
 | 07:15 | F | `$ ls -lt ~/fixkaro/deploy/staging/backups/*.dump \| head -3` | a file from last night | Missing: `bash backup.sh` before opening. |
 | 08:00 | F | Each worker opens the app, goes online. | all see a test job | A phone that fails: dispatch it by phone call. |
 | 09:00 | F | Invite the first customers. | bookings in admin | |
-| 09:00-21:00 | F | Watch every booking. **Do not use** Worker Compensation, Workers 360 bonus/penalty or "Verify with Gateway" until review 11 (#124) is closed. | assigned and completed | Triggers: `STOP_THRESHOLDS.md`, whichever fires first. |
+| 09:00-21:00 | F | Watch every booking. **Do not use** Workers 360 bonus/penalty or "Verify with Gateway" until #124-3 and #124-4 are fixed. | assigned and completed | Triggers: `STOP_THRESHOLDS.md`, whichever fires first. |
 | 21:00 | F | Count cash against Cash Collection. | matches | Difference over ₹500: stop new bookings. |
 
 ## Stop and roll back
