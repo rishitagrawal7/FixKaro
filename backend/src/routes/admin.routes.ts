@@ -4898,6 +4898,12 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
   fastify.get('/api/v1/admin/alerts', { preHandler: [requireAuth, requireRole('ADMIN', 'STAFF')] }, async (request: any, reply: any) => {
     const prisma = (fastify as any).prisma || (request as any).server?.prisma || (request as any).prisma;
     const alerts: any[] = [];
+    // A source that could not be read is named, never passed off as "nothing wrong"
+    const failedSources: string[] = [];
+    const sourceFailed = (source: string) => (error: unknown) => {
+      request.log.error({ err: error, source }, 'Admin alert source failed');
+      failedSources.push(source);
+    };
 
     // Worker Emergency SOS alerts
     try {
@@ -4922,7 +4928,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
           createdAt: s.createdAt,
         });
       }
-    } catch (_) {}
+    } catch (error) { sourceFailed('Worker SOS')(error); }
 
     // Low rating alert (< 3)
     try {
@@ -4943,7 +4949,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
           createdAt: r.createdAt
         });
       }
-    } catch (_) {}
+    } catch (error) { sourceFailed('Low ratings')(error); }
 
     // Failed payments alert
     try {
@@ -4963,7 +4969,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
           createdAt: p.createdAt
         });
       }
-    } catch (_) {}
+    } catch (error) { sourceFailed('Failed payments')(error); }
 
     // Failed refunds alert
     try {
@@ -4984,7 +4990,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
           createdAt: r.createdAt,
         });
       }
-    } catch (_) {}
+    } catch (error) { sourceFailed('Failed refunds')(error); }
 
     // KYC Pending over 24 hours
     try {
@@ -5005,7 +5011,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
           createdAt: k.submittedAt
         });
       }
-    } catch (_) {}
+    } catch (error) { sourceFailed('Pending KYC')(error); }
 
     // Bookings nobody has claimed: no candidate left, or still waiting after UNCLAIMED_ALERT_MINUTES (default 15)
     try {
@@ -5034,7 +5040,7 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
           createdAt: b.createdAt
         });
       }
-    } catch (_) {}
+    } catch (error) { sourceFailed('Unclaimed bookings')(error); }
 
     // SLA Breach alert
     try {
@@ -5057,12 +5063,25 @@ fastify.get('/api/v1/admin/support/inbox-full', { preHandler: [requireAuth, requ
           createdAt: b.scheduledEndTime
         });
       }
-    } catch (_) {}
+    } catch (error) { sourceFailed('Overdue bookings')(error); }
+
+    // Also a row of its own, so a screen that only reads the list cannot say "Normal"
+    if (failedSources.length) {
+      alerts.push({
+        id: 'ALT-SOURCES',
+        type: 'ALERT_SOURCE_FAILED',
+        severity: 'CRITICAL',
+        title: 'Some alerts could not be checked',
+        message: `Not checked: ${failedSources.join(', ')}. Refresh, or check those screens directly.`,
+        createdAt: new Date()
+      });
+    }
 
     return reply.status(200).send({
       success: true,
       data: {
         totalAlerts: alerts.length,
+        failedSources,
         alerts
       }
     });
