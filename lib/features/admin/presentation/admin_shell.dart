@@ -1,3 +1,5 @@
+import '../../../core/widgets/session_ended.dart';
+import '../../../core/network/api_client.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../../core/config/admin_feature_flags.dart';
@@ -370,9 +372,8 @@ class _AdminShellState extends State<AdminShell> {
   void initState() {
     super.initState();
     _repository.adminContextNotifier.addListener(_onAdminCtxChanged);
-    AdminBaseRepository.onSessionExpired = () {
-      if (mounted) _repository.logout();
-    };
+    AdminBaseRepository.onSessionExpired = _endSession;
+    ApiClient.sessionExpired.addListener(_endSession);
     _checkFragment();
     if (kIsWeb) {
       _routeCheckTimer = Timer.periodic(
@@ -386,9 +387,18 @@ class _AdminShellState extends State<AdminShell> {
   @override
   void dispose() {
     _repository.adminContextNotifier.removeListener(_onAdminCtxChanged);
+    ApiClient.sessionExpired.removeListener(_endSession);
     _routeCheckTimer?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  /// The server ended the session: the same way out as the other two apps.
+  void _endSession() {
+    if (!mounted) return;
+    final wasSignedIn = _repository.isAuthenticatedNotifier.value;
+    _repository.logout();
+    if (wasSignedIn) SessionEnded.show(Navigator.of(context), code: ApiClient.sessionEndCode);
   }
 
   Future<void> _handleLogout() async {

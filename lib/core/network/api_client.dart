@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../services/storage_service.dart';
 import 'api_config.dart';
+import 'change_guard.dart';
 import 'retry_read.dart';
 import 'step_up_coordinator.dart';
 import 'upload_content_type.dart';
@@ -105,37 +106,45 @@ class ApiClient {
 
   Future<dynamic> post(String url, {Map<String, String>? headers, Object? body}) async {
     final encodedBody = body != null ? jsonEncode(body) : null;
-    return _sendWithRetry(
-      () => _httpClient.post(Uri.parse(url), headers: _buildHeaders(headers), body: encodedBody),
-      changes: mayHaveChanged(url),
-    );
+    return _change('POST', url, encodedBody, headers, (sent) => _sendWithRetry(
+          () => _httpClient.post(Uri.parse(url), headers: _buildHeaders(sent), body: encodedBody),
+          changes: mayHaveChanged(url),
+        ));
   }
 
   Future<dynamic> put(String url, {Map<String, String>? headers, Object? body}) async {
     final encodedBody = body != null ? jsonEncode(body) : null;
-    return _sendWithRetry(changes: true, () => _httpClient.put(
-          Uri.parse(url),
-          headers: _buildHeaders(headers),
-          body: encodedBody,
+    return _change('PUT', url, encodedBody, headers, (sent) => _sendWithRetry(
+          () => _httpClient.put(Uri.parse(url), headers: _buildHeaders(sent), body: encodedBody),
+          changes: true,
         ));
   }
 
   Future<dynamic> patch(String url, {Map<String, String>? headers, Object? body}) async {
     final encodedBody = body != null ? jsonEncode(body) : null;
-    return _sendWithRetry(changes: true, () => _httpClient.patch(
-          Uri.parse(url),
-          headers: _buildHeaders(headers),
-          body: encodedBody,
+    return _change('PATCH', url, encodedBody, headers, (sent) => _sendWithRetry(
+          () => _httpClient.patch(Uri.parse(url), headers: _buildHeaders(sent), body: encodedBody),
+          changes: true,
         ));
   }
 
   Future<dynamic> delete(String url, {Map<String, String>? headers, Object? body}) async {
     final encodedBody = body != null ? jsonEncode(body) : null;
-    return _sendWithRetry(changes: true, () => _httpClient.delete(
-          Uri.parse(url),
-          headers: _buildHeaders(headers),
-          body: encodedBody,
+    return _change('DELETE', url, encodedBody, headers, (sent) => _sendWithRetry(
+          () => _httpClient.delete(Uri.parse(url), headers: _buildHeaders(sent), body: encodedBody),
+          changes: true,
         ));
+  }
+
+  /// Every change goes through [ChangeGuard]: one request per double tap, one key per unanswered one.
+  Future<dynamic> _change(String method, String url, String? body, Map<String, String>? headers,
+      Future<dynamic> Function(Map<String, String>? headers) send) {
+    if (!mayHaveChanged(url)) return send(headers);
+    final named = headers?.keys.any((k) => k.toLowerCase().contains('idempotency-key')) ?? false;
+    return ChangeGuard.run(
+      '${_storage.getAccessToken()}|$method|$url|$body|${headers ?? ''}',
+      (key) => send(named ? headers : {...?headers, ChangeGuard.header: key}),
+    );
   }
 
   /// Uploads a photo and returns its URL.
@@ -167,6 +176,12 @@ class ApiClient {
         final refreshed = await _attemptRefreshToken();
         if (refreshed) {
           final retryResponse = await requestFn().timeout(timeout);
+          // Still refused with a new token: blocked or deleted, so the session is over
+          if (retryResponse.statusCode == 401) {
+            await _storage.clearAuthSession();
+            sessionEndCode = _errorCode(retryResponse.body);
+            sessionExpired.value++;
+          }
           return await _finish(requestFn, retryResponse, timeout, envelope);
         }
       }
@@ -232,6 +247,9 @@ class ApiClient {
   /// Counts sessions the server has ended, so that screens can ask for a fresh login.
   static final ValueNotifier<int> sessionExpired = ValueNotifier<int>(0);
 
+  /// The server's reason for the last ended session (`ACCOUNT_DISABLED` when the account is blocked).
+  static String? sessionEndCode;
+
   static Future<bool>? _refreshing;
 
   /// Every request that finds the token expired shares one refresh: the server treats a second
@@ -275,9 +293,18 @@ class ApiClient {
     }
     if (response.statusCode < 500 && response.statusCode != 429) {
       await _storage.clearAuthSession();
+      sessionEndCode = _errorCode(response.body);
       sessionExpired.value++;
     }
     return false;
+  }
+
+  static String? _errorCode(String body) {
+    try {
+      return ((jsonDecode(body) as Map)['error'] as Map)['code'] as String?;
+    } catch (_) {
+      return null;
+    }
   }
 
   dynamic _handleResponse(http.Response response, bool envelope) {

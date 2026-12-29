@@ -1,4 +1,6 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'app.dart';
+import 'core/widgets/session_ended.dart';
+import 'package:flutter/material.dart';
 import 'core/l10n/strings_customer_web.dart';
 import 'core/l10n/strings_customer.dart';
 import 'core/design_system/fixkaro_design_system.dart';
@@ -54,6 +56,7 @@ void main() async {
     return true;
   };
 
+  SessionEnded.watch(FixKaroApp.navigatorKey);
   runApp(const FixKaroCustomerWebApp());
 }
 
@@ -72,6 +75,7 @@ class FixKaroCustomerWebApp extends StatelessWidget {
       builder: (context, language, _) {
         return MaterialApp(
           key: ValueKey(language),
+          navigatorKey: FixKaroApp.navigatorKey,
           debugShowCheckedModeBanner: false,
           title: FixKaroLocalization.tr('app_name'),
           theme: FixKaroTheme.lightTheme.copyWith(

@@ -24,6 +24,8 @@ import 'firebase_options.dart';
 import 'worker_main.dart' as worker;
 import 'core/services/pricing_config_service.dart';
 import 'core/services/startup_guard.dart';
+import 'core/widgets/session_ended.dart';
+import 'features/profile/presentation/customer_login_screen.dart';
 
 /// Restores existing customer authentication session on app launch if tokens are present.
 Future<void> restoreCustomerSession() async {
@@ -109,5 +111,6 @@ Future<void> _startCustomerApp() async {
   };
 
   StepUpCoordinator.prompt = promptStepUp;
+  SessionEnded.watch(FixKaroApp.navigatorKey, signInRoute: CustomerLoginScreen.routeName);
   runApp(const FixKaroApp());
 }

@@ -15,7 +15,10 @@ import '../services/customer_fcm_service.dart';
 class ProfileRepository {
   ProfileRepository._internal() {
     ApiClient.sessionExpired.addListener(() {
-      if (isLoggedInNotifier.value) logout();
+      if (isLoggedInNotifier.value) {
+        logout();
+        AuthRepository.instance.clearLocalSession();
+      }
     });
   }
 

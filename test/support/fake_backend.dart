@@ -48,6 +48,15 @@ class FakeBackend {
   /// Paths whose next calls get no answer (the connection drops).
   final Set<String> down = {};
 
+  /// Paths that are carried out, but whose answer is lost on the way back.
+  final Set<String> lost = {};
+
+  /// Set to the server's code (SESSION_ENDED, ACCOUNT_DISABLED) to refuse this session everywhere.
+  String? sessionRefused;
+
+  /// The idempotency key each call carried, by "METHOD /path".
+  final Map<String, List<String?>> keys = {};
+
   /// Every call as "METHOD /path", and the ones no route matched.
   final List<String> calls = [];
   final List<String> unknown = [];
@@ -62,6 +71,9 @@ class FakeBackend {
     addresses.clear();
     tickets.clear();
     down.clear();
+    lost.clear();
+    sessionRefused = null;
+    keys.clear();
     calls.clear();
     unknown.clear();
     holds.clear();
@@ -101,6 +113,8 @@ class FakeBackend {
     final path = req.url.path.replaceFirst('/api/v1', '');
     final method = req.method;
     calls.add('$method $path');
+    (keys['$method $path'] ??= []).add(req.headers['x-idempotency-key']);
+    if (sessionRefused != null) return _no(401, sessionRefused!);
     if (down.any(path.endsWith)) throw http.ClientException('Connection closed before full header was received');
     final body = req.body.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>;
     final s = path.split('/').skip(1).toList();
@@ -113,6 +127,7 @@ class FakeBackend {
     }
     if (method == 'GET' && s.length == 2 && s.first == 'service-areas') return _ok({'isServiceable': true, 'cityName': 'Gwalior'});
     final res = _customer(method, path, s, body) ?? _worker(method, path, s, body) ?? _admin(method, path, s, body);
+    if (lost.any(path.endsWith)) throw http.ClientException('Connection reset by peer');
     if (res != null) return res;
     unknown.add('$method $path');
     return _no(404, 'NOT_FOUND', 'Route not found');

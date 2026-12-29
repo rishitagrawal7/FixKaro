@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/network/change_guard.dart';
 import '../../../core/network/retry_read.dart';
 import '../../../core/network/step_up_coordinator.dart';
 import '../../../core/network/upload_content_type.dart';
@@ -609,40 +610,33 @@ class WorkerApiClient {
         isRead: true,
       );
 
-  Future<dynamic> _post(String url, {Object? body, Map<String, String>? extraHeaders}) => _sendWithRetry(
-        () => _httpClient.post(
-          Uri.parse(url),
-          headers: {..._buildHeaders(), ...?extraHeaders},
-          body: body != null ? jsonEncode(body) : null,
-        ),
-        changes: mayHaveChanged(url),
-      );
+  Future<dynamic> _post(String url, {Object? body, Map<String, String>? extraHeaders}) => _change(
+      'POST', url, body, extraHeaders,
+      (uri, headers, encoded) => _httpClient.post(uri, headers: headers, body: encoded), mayHaveChanged(url));
 
-  Future<dynamic> _patch(String url, {Object? body}) => _sendWithRetry(
-        () => _httpClient.patch(
-          Uri.parse(url),
-          headers: _buildHeaders(),
-          body: body != null ? jsonEncode(body) : null,
-        ),
-        changes: true,
-      );
+  Future<dynamic> _patch(String url, {Object? body}) => _change(
+      'PATCH', url, body, null, (uri, headers, encoded) => _httpClient.patch(uri, headers: headers, body: encoded), true);
 
-  Future<dynamic> _put(String url, {Object? body}) => _sendWithRetry(
-        () => _httpClient.put(
-          Uri.parse(url),
-          headers: _buildHeaders(),
-          body: body != null ? jsonEncode(body) : null,
-        ),
-        changes: true,
-      );
+  Future<dynamic> _put(String url, {Object? body}) => _change(
+      'PUT', url, body, null, (uri, headers, encoded) => _httpClient.put(uri, headers: headers, body: encoded), true);
 
-  Future<dynamic> _delete(String url) => _sendWithRetry(
-        () => _httpClient.delete(
-          Uri.parse(url),
-          headers: _buildHeaders(),
-        ),
-        changes: true,
-      );
+  Future<dynamic> _delete(String url) => _change(
+      'DELETE', url, null, null, (uri, headers, encoded) => _httpClient.delete(uri, headers: headers), true);
+
+  /// Every change goes through [ChangeGuard]: one request per double tap, one key per unanswered one.
+  Future<dynamic> _change(String method, String url, Object? body, Map<String, String>? extraHeaders,
+      Future<http.Response> Function(Uri, Map<String, String>, String?) send, bool changes) {
+    final encoded = body != null ? jsonEncode(body) : null;
+    Future<dynamic> go(String? key) => _sendWithRetry(
+          () => send(Uri.parse(url),
+              {..._buildHeaders(), if (key != null) ChangeGuard.header: key, ...?extraHeaders}, encoded),
+          changes: changes,
+        );
+    if (!mayHaveChanged(url)) return go(null);
+    final named = extraHeaders?.keys.any((k) => k.toLowerCase().contains('idempotency-key')) ?? false;
+    final who = _storage.getString(keyAccessToken);
+    return ChangeGuard.run('$who|$method|$url|$encoded|${extraHeaders ?? ''}', (key) => go(named ? null : key));
+  }
 
   /// Uploads a photo or document and returns its URL.
   Future<String> uploadFile(String kind, Uint8List bytes, {String? bookingId}) async {
@@ -671,6 +665,12 @@ class WorkerApiClient {
         final refreshed = await _attemptRefreshToken();
         if (refreshed) {
           final retryResponse = await requestFn().timeout(timeout);
+          // Still refused with a new token: blocked or deleted, so the session is over
+          if (retryResponse.statusCode == 401) {
+            ApiClient.sessionEndCode = _errorCode(retryResponse.body);
+            await clearAuthSession();
+            onSessionExpired?.call();
+          }
           return await _finish(requestFn, retryResponse, timeout);
         }
       }
@@ -782,6 +782,14 @@ class WorkerApiClient {
     await clearAuthSession();
     onSessionExpired?.call();
     return false;
+  }
+
+  static String? _errorCode(String body) {
+    try {
+      return ((jsonDecode(body) as Map)['error'] as Map)['code'] as String?;
+    } catch (_) {
+      return null;
+    }
   }
 
   dynamic _handleResponse(http.Response response) {

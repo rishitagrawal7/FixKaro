@@ -70,9 +70,12 @@ class WorkerRepository {
     tasksLoadNotifier.value = (loading: false, failed: false, historyFailed: false);
   }
 
+  /// Purges this worker's data, then tells the shared session-ended screen (once, not per request).
   void handleSessionExpired() {
+    final wasSignedIn = isLoggedInNotifier.value;
     purgeOfflineData();
     isLoggedInNotifier.value = false;
+    if (wasSignedIn) ApiClient.sessionExpired.value++;
   }
 
   final ValueNotifier<List<WorkerTask>> tasksNotifier = WorkerTaskListNotifier();
