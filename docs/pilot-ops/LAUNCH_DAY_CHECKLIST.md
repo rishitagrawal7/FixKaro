@@ -15,9 +15,9 @@ Any box is unticked. The same open items are printed by `go_nogo.ps1` from [KNOW
 - [x] #135 merged: admin payout UTR fix
 - [ ] #133 merged: offline start OTP / finish PIN. Today an offline worker app accepts **any** code and credits earnings.
 - [ ] #129 merged: database roles and backend image. First the Config Lifecycle fix (branch `backend-config-lifecycle`, no PR yet).
-- [ ] No Flutter finding of review 11 (`REVIEW_BATCH_11.md`, #136, not on `main` yet) is still open: #127 items 1-4
-      (item 1 is the OTP/PIN line above), #128 items 1-5, #124 items 1-4. **All were OPEN on 2026-12-29** (not re-checked after #135 merged).
-      `FIX_PROMPTS_11` was not found on any branch.
+- [ ] No Flutter finding of review 11 (`REVIEW_BATCH_11.md` and `FIX_PROMPTS_11.md`, #136) is still open: #127 items 1-4
+      (item 1 is the OTP/PIN line above), #128 items 1-5, #124 items 1-4. **All were OPEN on 2026-12-29**; #135 did not
+      close any. Fix prompts: `FIX_PROMPTS_11.md` 1 (worker), 4 (customer), 5 (admin).
 
 ## A. Close the blockers
 
