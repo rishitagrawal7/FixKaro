@@ -28,8 +28,8 @@ class _WebApi implements QrWebApi {
 
   @override
   Future<Map<String, dynamic>> poll({required String pairingId, required String pollSecret}) async {
-    expect(pairingId, _id);
-    expect(pollSecret, 'poll-secret-0123456789abcdef');
+    expectSync(pairingId, _id); // called from a timer, possibly during a pump
+    expectSync(pollSecret, 'poll-secret-0123456789abcdef');
     final next = polls[polled < polls.length ? polled : polls.length - 1];
     polled++;
     if (next is Map<String, dynamic>) return next;
@@ -71,8 +71,10 @@ void main() {
     });
   });
 
+  // These run on the test's fake clock: with real sleeps a busy machine stalled past the wait
+  // before the second check had run, and the state was still `waiting`.
   group('the website side', () {
-    test('waits, then signs in once on approval', () async {
+    testWidgets('waits, then signs in once on approval', (tester) async {
       final signedIn = <Map<String, dynamic>>[];
       final api = _WebApi([
         {'status': 'PENDING'},
@@ -81,17 +83,17 @@ void main() {
       final c = QrWebLoginController(api: api, pollEvery: const Duration(milliseconds: 10), signIn: (d) async => signedIn.add(d));
       await c.start();
       expect([c.state, c.matchCode, c.qrData], [QrWebState.waiting, '482', 'fixkaro-qr:1:$_id:$_secret']);
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
       expect(c.state, QrWebState.signedIn);
       expect(signedIn, hasLength(1));
       expect(api.polled, 2); // it stops asking once signed in
       c.dispose();
     });
 
-    test('expired, too-many-requests, a dropped connection and a failed start each behave', () async {
+    testWidgets('expired, too-many-requests, a dropped connection and a failed start each behave', (tester) async {
       final expired = QrWebLoginController(api: _WebApi([{'status': 'EXPIRED'}]), pollEvery: const Duration(milliseconds: 10), signIn: (_) async {});
       await expired.start();
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 60));
       expect(expired.state, QrWebState.expired);
       expired.dispose();
 
@@ -100,13 +102,13 @@ void main() {
         pollEvery: const Duration(milliseconds: 10), signIn: (_) async {},
       );
       await limited.start();
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 60));
       expect(limited.state, QrWebState.waiting);
       limited.dispose();
 
       final dropped = QrWebLoginController(api: _WebApi([Exception('socket'), {'status': 'PENDING'}]), pollEvery: const Duration(milliseconds: 10), signIn: (_) async {});
       await dropped.start();
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 60));
       expect(dropped.state, QrWebState.waiting);
       dropped.dispose();
 
