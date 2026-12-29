@@ -60,4 +60,18 @@ void main() {
     expect(find.text(tr('app.offline_banner')), findsOneWidget);
     expect(find.text('screen'), findsOneWidget);
   });
+
+  testWidgets('the shared screens fit a 360 dp phone at text size 1.3', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)),
+        child: OfflineHost(isOnline: ValueNotifier<bool>(false), child: child!),
+      ),
+      home: const Scaffold(body: FriendlyErrorView()),
+    ));
+    expect(tester.takeException(), isNull);
+  });
 }
