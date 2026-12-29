@@ -17,6 +17,8 @@ class CustomerWebCashDueView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final due = booking.amountDue ?? booking.totalPrice;
+    // A zero the server sent is nothing to pay; a zero from missing data is unknown
+    final nothingDue = booking.amountDue == 0;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -31,7 +33,7 @@ class CustomerWebCashDueView extends StatelessWidget {
                 const SizedBox(height: 8),
                 // Never a made-up or zero amount: without one, say only how to pay
                 Text(
-                  due > 0 ? tr('web.cash_due.amount', {'amount': due.toStringAsFixed(2)}) : tr('web.cash_due.no_amount'),
+                  nothingDue ? tr('web.cash_due.nothing') : due > 0 ? tr('web.cash_due.amount', {'amount': due.toStringAsFixed(2)}) : tr('web.cash_due.no_amount'),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 12),

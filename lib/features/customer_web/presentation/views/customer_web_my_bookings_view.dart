@@ -805,7 +805,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
   List<Widget> _buildActionButtons(BookingModel booking, BookingStatus statusEnum) {
     return [
       if (!statusEnum.isTerminal) ...[
-        if (booking.paymentStatus != 'Paid Online')
+        if (!booking.isPaymentSettled)
           OutlinedButton.icon(
             onPressed: () => widget.onPayBooking?.call(booking),
             icon: const Icon(Icons.payment_rounded, size: 14),
@@ -845,9 +845,9 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
         OutlinedButton.icon(
           onPressed: () => widget.onPayBooking?.call(booking),
           icon: const Icon(Icons.receipt_outlined, size: 14),
-          label: Text(booking.paymentStatus == 'Paid Online' ? tr('web.my_bookings.receipt') : tr(FeatureFlagService.instance.offerOnlinePayment ? 'web.my_bookings.pay_now' : 'web.my_bookings.how_to_pay')),
+          label: Text(booking.isPaymentSettled ? tr('web.my_bookings.receipt') : tr(FeatureFlagService.instance.offerOnlinePayment ? 'web.my_bookings.pay_now' : 'web.my_bookings.how_to_pay')),
           style: OutlinedButton.styleFrom(
-            foregroundColor: booking.paymentStatus == 'Paid Online'
+            foregroundColor: booking.isPaymentSettled
                 ? FixKaroDesignSystem.brandNavy
                 : FixKaroDesignSystem.successGreen,
             side: const BorderSide(color: FixKaroDesignSystem.cardBorder),

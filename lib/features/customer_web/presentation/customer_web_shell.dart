@@ -1,5 +1,3 @@
-import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_cash_due_view.dart';
-import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -430,16 +428,7 @@ class _CustomerWebShellState extends State<CustomerWebShell> with WidgetsBinding
         },
       ));
     } else if (_activePaymentBooking != null) {
-      body = DeferredView(load: payment_view.loadLibrary, builder: (_) => !FeatureFlagService.instance.offerOnlinePayment && !_activePaymentBooking!.isPaymentSettled
-          // Online payments are off: say how to pay instead of offering a gateway
-          ? CustomerWebCashDueView(
-              booking: _activePaymentBooking!,
-              onBack: () => setState(() {
-                _activePaymentBooking = null;
-                _selectedNavIndex = 2;
-              }),
-            )
-          : payment_view.CustomerWebPaymentView(
+      body = DeferredView(load: payment_view.loadLibrary, builder: (_) => payment_view.CustomerWebPaymentView(
         booking: _activePaymentBooking!,
         onBack: () => setState(() {
           _activePaymentBooking = null;

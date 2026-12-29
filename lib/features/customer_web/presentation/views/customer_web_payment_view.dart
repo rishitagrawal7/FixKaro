@@ -1,3 +1,5 @@
+import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_cash_due_view.dart';
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
@@ -52,7 +54,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
   @override
   void initState() {
     super.initState();
-    _isPaid = widget.booking.paymentStatus == 'Paid Online';
+    _isPaid = widget.booking.isPaymentSettled;
     if (_isPaid) _phase = 'success';
   }
 
@@ -62,7 +64,7 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
     if (oldWidget.booking.id != widget.booking.id ||
         oldWidget.booking.paymentStatus != widget.booking.paymentStatus) {
       setState(() {
-        _isPaid = widget.booking.paymentStatus == 'Paid Online';
+        _isPaid = widget.booking.isPaymentSettled;
         if (_isPaid) {
           _phase = 'success';
         } else if (_phase == 'success') {
@@ -75,6 +77,11 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
   }
 
   Future<void> _handlePay() async {
+    // The flag can be switched off while this page is open
+    if (!FeatureFlagService.instance.offerOnlinePayment) {
+      setState(() {});
+      return;
+    }
     if (_isProcessing) return;
 
     setState(() {
@@ -124,6 +131,11 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
   @override
   Widget build(BuildContext context) {
     final isMobile = CustomerWebResponsiveContainer.isMobile(context);
+
+    // Online payments are off: say how to pay instead of offering a gateway
+    if (!FeatureFlagService.instance.offerOnlinePayment && !_isPaid) {
+      return CustomerWebCashDueView(booking: widget.booking, onBack: widget.onBack ?? () => Navigator.of(context).maybePop());
+    }
 
     return CustomerWebResponsiveContainer(
       padding: EdgeInsets.symmetric(

@@ -186,13 +186,28 @@ class FixKaroStorageService {
   @visibleForTesting
   static bool? debugSharedTabs;
 
-  /// Browser tabs share one stored session: pick up what another tab saved.
-  Future<void> reloadAuthTokens() async {
-    if (!(debugSharedTabs ?? (kIsWeb || _secureStorage == null))) return;
-    await _prefs?.reload();
+  /// Browser tabs share one stored session: pick up what another tab saved, or that it
+  /// signed out. False when another person has signed in there.
+  Future<bool> reloadAuthTokens() async {
+    if (!(debugSharedTabs ?? (kIsWeb || _secureStorage == null)) || _prefs == null) return true;
+    await _prefs!.reload();
+    final mine = _memoryCache[keyAccessToken];
+    final stored = _prefs!.getString(keyAccessToken);
+    if (stored != null && mine != null && _subject(stored) != _subject(mine)) return false;
     for (final key in [keyAccessToken, keyRefreshToken]) {
-      final stored = _prefs?.getString(key);
-      if (stored != null) _memoryCache[key] = stored;
+      final value = _prefs!.getString(key);
+      value == null ? _memoryCache.remove(key) : _memoryCache[key] = value;
+    }
+    return true;
+  }
+
+  /// Whose token this is (the JWT `sub`), or null when it cannot be read.
+  static Object? _subject(String token) {
+    try {
+      final body = token.split('.')[1];
+      return (jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(body)))) as Map)['sub'];
+    } catch (_) {
+      return null;
     }
   }
 

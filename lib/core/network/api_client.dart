@@ -239,7 +239,11 @@ class ApiClient {
   Future<bool> _attemptRefreshToken() => _refreshing ??= _refreshToken().whenComplete(() => _refreshing = null);
 
   Future<bool> _refreshToken() async {
-    await _storage.reloadAuthTokens();
+    // Someone else signed in from another tab: this one must not act as them
+    if (!await _storage.reloadAuthTokens()) {
+      sessionExpired.value++;
+      return false;
+    }
     final refreshToken = _storage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) {
       await _storage.clearAuthSession();
@@ -275,10 +279,6 @@ class ApiClient {
       }
     }
     if (response.statusCode < 500 && response.statusCode != 429) {
-      // Refused because another tab used this token first: its new one is the session
-      await _storage.reloadAuthTokens();
-      final latest = _storage.getRefreshToken();
-      if (latest != null && latest.isNotEmpty && latest != refreshToken) return true;
       await _storage.clearAuthSession();
       sessionExpired.value++;
     }

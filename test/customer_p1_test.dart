@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:fixkaro_app/core/network/api_client.dart';
 import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:fixkaro_app/core/services/localization_service.dart';
@@ -17,6 +19,7 @@ import 'package:fixkaro_app/features/customer_web/presentation/views/customer_we
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_chat_view.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_location_modal.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_my_bookings_view.dart';
+import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_payment_view.dart';
 import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_tracking_view.dart';
 import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
 import 'package:flutter/material.dart';
@@ -149,6 +152,27 @@ void main() {
       expect(find.text(tr('pay_msg_pay_cash_only')), findsOneWidget);
     });
 
+    testWidgets('the payment page shows no gateway while off, and never for a booking paid in cash', (tester) async {
+      online(false);
+      await show(tester, CustomerWebPaymentView(booking: _booking()));
+      expect(find.byKey(const Key('web_cash_due')), findsOneWidget);
+      expect(find.text(tr('web.payment.select_payment_method')), findsNothing);
+      for (final on in [false, true]) {
+        online(on);
+        await show(tester, CustomerWebPaymentView(booking: _booking().copyWith(paymentStatus: 'Paid in Cash', amountDue: 0)));
+        expect(find.text(tr('web.payment.select_payment_method')), findsNothing, reason: 'on=$on');
+      }
+      online(true);
+      await show(tester, CustomerWebPaymentView(booking: _booking()));
+      expect(find.text(tr('web.payment.select_payment_method')), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('nothing due is said as such', (tester) async {
+      await show(tester, CustomerWebCashDueView(booking: _booking().copyWith(amountDue: 0), onBack: () {}));
+      expect(find.text(tr('web.cash_due.nothing')), findsOneWidget);
+    });
+
     testWidgets('the page in place of the gateway states the amount, never a zero', (tester) async {
       await show(tester, CustomerWebCashDueView(booking: _booking(), onBack: () {}));
       expect(find.text(tr('web.cash_due.amount', {'amount': '352.82'})), findsOneWidget);
@@ -208,25 +232,28 @@ void main() {
           await BookingRepository.instance.syncBookingsFromBackend(); // background callers stay quiet
         }));
 
-    test('a refresh refused because another tab got there first keeps the session', () async {
+    test('tabs share a session: a newer token and a sign-out are picked up, another person is not', () async {
       FixKaroStorageService.debugSharedTabs = true;
       addTearDown(() => FixKaroStorageService.debugSharedTabs = null);
-      await FixKaroStorageService.instance.saveAuthTokens(accessToken: 'a1', refreshToken: 'r1');
+      String jwt(String sub, int n) => 'h.${base64Url.encode(utf8.encode('{"sub":"$sub","n":$n}'))}.s';
+      final storage = FixKaroStorageService.instance;
+      await storage.saveAuthTokens(accessToken: jwt('a', 1), refreshToken: 'r1');
       final prefs = await SharedPreferences.getInstance();
-      await http.runWithClient(() async {
-        await ApiClient().get('http://x/api/v1/bookings');
-        expect(FixKaroStorageService.instance.getRefreshToken(), 'r2');
-      }, () => MockClient((r) async {
-            if (r.url.path.endsWith('/auth/refresh')) {
-              // The other tab rotated the token while this request was on its way
-              await prefs.setString(FixKaroStorageService.keyAccessToken, 'a2');
-              await prefs.setString(FixKaroStorageService.keyRefreshToken, 'r2');
-              return http.Response('{"success":false,"error":{"code":"TOKEN_REUSE"}}', 401);
-            }
-            return r.headers['Authorization'] == 'Bearer a2'
-                ? http.Response('{"success":true,"data":[]}', 200)
-                : http.Response('{"success":false,"error":{"code":"TOKEN_EXPIRED"}}', 401);
-          }));
+      Future<void> otherTab(String sub, String refresh) async {
+        await prefs.setString(FixKaroStorageService.keyAccessToken, jwt(sub, 2));
+        await prefs.setString(FixKaroStorageService.keyRefreshToken, refresh);
+      }
+
+      await otherTab('a', 'r2');
+      expect(await storage.reloadAuthTokens(), true);
+      expect(storage.getRefreshToken(), 'r2');
+      await otherTab('b', 'r3');
+      expect(await storage.reloadAuthTokens(), false);
+      expect(storage.getRefreshToken(), 'r2', reason: 'never adopts another account');
+      await prefs.remove(FixKaroStorageService.keyAccessToken);
+      await prefs.remove(FixKaroStorageService.keyRefreshToken);
+      expect(await storage.reloadAuthTokens(), true);
+      expect(storage.getRefreshToken(), isNull);
     });
   });
 }
