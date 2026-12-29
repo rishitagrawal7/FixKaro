@@ -1,5 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
+import { isAreaBookable } from '../services/location-distance.service.js';
 
 let prismaClient: PrismaClient | null = null;
 
@@ -29,7 +30,7 @@ export async function checkPincodeCoverageHandler(request: FastifyRequest, reply
     include: { city: true }
   });
 
-  if (!area || !area.isEnabled || !area.city?.isEnabled) {
+  if (!isAreaBookable(area) || !area.city?.isEnabled) {
     return reply.status(200).send({
       success: true,
       data: { isServed: false, pincode: cleanPincode, message: 'FixKaro service is coming soon to your pincode!' }

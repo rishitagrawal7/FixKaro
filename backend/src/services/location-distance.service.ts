@@ -577,6 +577,11 @@ export async function getBookingWorkerLocationAndEta(
   };
 }
 
+/** A PIN takes bookings only when its service-area row exists and is switched on. */
+export function isAreaBookable(area: { isEnabled?: boolean; isServiceable?: boolean; isPaused?: boolean } | null | undefined): boolean {
+  return !!area && area.isEnabled !== false && area.isServiceable !== false && area.isPaused !== true;
+}
+
 /**
  * Checks pre-booking service availability for a service/category at a target customer location.
  */
@@ -593,20 +598,20 @@ export async function checkPreBookingServiceAvailability(
 ): Promise<PreBookingServiceabilityResult> {
   const cleanPin = params.pincode?.trim();
 
-  // 1. Platform service area check
-  if (cleanPin && (prisma as any).serviceArea) {
-    const area = await prisma.serviceArea.findUnique({
-      where: { pincode: cleanPin },
-    });
-    if (area && !area.isServiceable) {
-      return {
-        serviceAvailable: false,
-        eligibleWorkerCount: 0,
-        nearestWorkerDistanceKm: null,
-        estimatedArrivalMinutes: null,
-        reason: `Service is currently not available in PIN code ${cleanPin}.`,
-      };
-    }
+  // 1. The service-area row alone decides; the workers below are information
+  const area = cleanPin && (prisma as any).serviceArea
+    ? await prisma.serviceArea.findUnique({ where: { pincode: cleanPin } })
+    : null;
+  if (!isAreaBookable(area)) {
+    return {
+      serviceAvailable: false,
+      eligibleWorkerCount: 0,
+      nearestWorkerDistanceKm: null,
+      estimatedArrivalMinutes: null,
+      reason: cleanPin
+        ? `Service is currently not available in PIN code ${cleanPin}.`
+        : 'A PIN code is needed to check service availability.',
+    };
   }
 
   // 2. Query online, verified workers
@@ -616,16 +621,6 @@ export async function checkPreBookingServiceAvailability(
       verificationStatus: VerificationStatus.VERIFIED,
     },
   });
-
-  if (onlineWorkers.length === 0) {
-    return {
-      serviceAvailable: false,
-      eligibleWorkerCount: 0,
-      nearestWorkerDistanceKm: null,
-      estimatedArrivalMinutes: null,
-      reason: 'No active service professionals are currently online in this area.',
-    };
-  }
 
   // 3. Filter workers covering the location and category/service
   const eligibleWorkers: { distanceKm: number | null }[] = [];
@@ -656,13 +651,13 @@ export async function checkPreBookingServiceAvailability(
     }
   }
 
+  // Nobody online now is not a refusal: the booking is taken and someone is assigned later
   if (eligibleWorkers.length === 0) {
     return {
-      serviceAvailable: false,
+      serviceAvailable: true,
       eligibleWorkerCount: 0,
       nearestWorkerDistanceKm: null,
       estimatedArrivalMinutes: null,
-      reason: 'Currently no eligible service professionals available in this location.',
     };
   }
 
