@@ -2002,38 +2002,95 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
 
                 FixKaroSectionCard(
                   padding: const EdgeInsets.all(12),
-                  child: Column(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final m in kRbacModules) ...[
-                        const Divider(),
-                        Text(m.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        Wrap(spacing: 8, children: kRbacActions.map((a) {
-                          final code = '$m:$a';
-                          final isChecked = _selectedPermissions.contains('*') || _selectedPermissions.contains(code);
-                          return SizedBox(
-                            width: 164,
-                            child: CheckboxListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(a == 'reveal_pii' ? 'REVEAL PII' : a.toUpperCase(), style: const TextStyle(fontSize: 13)),
-                              controlAffinity: ListTileControlAffinity.leading,
-                              value: isChecked,
-                              activeColor: const Color(0xFFD5B572),
-                              checkColor: const Color(0xFF08080A),
-                              onChanged: (val) {
-                                setState(() {
-                                  if (val == true) {
-                                    _selectedPermissions.add(code);
-                                  } else {
-                                    _selectedPermissions.remove(code);
-                                    _selectedPermissions.remove('*');
-                                  }
-                                });
-                              },
+                      // Sticky First Column (Module Name)
+                      SizedBox(
+                        width: 140,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              height: 48,
+                              alignment: Alignment.centerLeft,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF111827),
+                                border: Border(bottom: BorderSide(color: Color(0xFF374151))),
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: const Text('MODULE', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 12)),
                             ),
-                          );
-                        }).toList()),
-                      ],
+                            ...kRbacModules.map((m) => Container(
+                                  height: 48,
+                                  alignment: Alignment.centerLeft,
+                                  decoration: const BoxDecoration(
+                                    border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  child: Text(m.toUpperCase(),
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.white),
+                                      overflow: TextOverflow.ellipsis),
+                                )),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      // Share available space between all permission columns.
+                      Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                height: 48,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFF111827),
+                                  border: Border(bottom: BorderSide(color: Color(0xFF374151))),
+                                ),
+                                child: Row(
+                                  children: kRbacActions.map((a) => Expanded(
+                                        flex: a == 'reveal_pii' ? 4 : 3,
+                                        child: Text(
+                                          a == 'reveal_pii' ? 'REVEAL PII' : a.toUpperCase(),
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFFD5B572)),
+                                        ),
+                                      )).toList(),
+                                ),
+                              ),
+                              ...kRbacModules.map((m) => Container(
+                                    height: 48,
+                                    decoration: const BoxDecoration(
+                                      border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
+                                    ),
+                                    child: Row(
+                                      children: kRbacActions.map((a) {
+                                        final code = '$m:$a';
+                                        final isChecked = _selectedPermissions.contains('*') || _selectedPermissions.contains(code);
+                                        return Expanded(
+                                          flex: a == 'reveal_pii' ? 4 : 3,
+                                          child: Checkbox(
+                                            value: isChecked,
+                                            activeColor: const Color(0xFFD5B572),
+                                            checkColor: const Color(0xFF08080A),
+                                            onChanged: (val) {
+                                              setState(() {
+                                                if (val == true) {
+                                                  _selectedPermissions.add(code);
+                                                } else {
+                                                  _selectedPermissions.remove(code);
+                                                  _selectedPermissions.remove('*');
+                                                }
+                                              });
+                                            },
+                                          ),
+                                        );
+                                      }).toList(),
+                                    ),
+                                  )),
+                            ],
+                        ),
+                      ),
                     ],
                   ),
                 ),

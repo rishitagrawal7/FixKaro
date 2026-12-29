@@ -1050,7 +1050,7 @@ class _AdminShellState extends State<AdminShell> {
   Widget _buildGroupHeader(String title, bool isCollapsed) {
     if (isCollapsed) return const SizedBox(height: 12);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
       child: Text(
         title,
         style: const TextStyle(
@@ -1076,7 +1076,7 @@ class _AdminShellState extends State<AdminShell> {
     final item = Container(
       margin: EdgeInsets.symmetric(
         horizontal: isCollapsed ? 8 : 10,
-        vertical: 2,
+        vertical: 1,
       ),
       decoration: BoxDecoration(
         color: isSelected ? const Color(0xFF18191E) : Colors.transparent,
