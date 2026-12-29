@@ -268,8 +268,10 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
         _loadAll();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Adjustment rejected: Check limits or prevent duplicate submission.'),
+          SnackBar(
+            content: Text(_repository.lastAdjustmentError == null
+                ? 'Adjustment rejected: Check limits or prevent duplicate submission.'
+                : 'Adjustment rejected: ${_repository.lastAdjustmentError}'),
             backgroundColor: FixKaroDesignSystem.errorRose,
           ),
         );
