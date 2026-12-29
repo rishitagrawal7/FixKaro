@@ -75,9 +75,18 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
 
     await Future.wait([
       read('Server alerts', () async {
-        final rows = (await _get(ApiConfig.adminAlerts))['alerts'];
+        final data = await _get(ApiConfig.adminAlerts);
+        final rows = data['alerts'];
         if (rows is! List) throw const FormatException('alerts missing');
-        alerts.addAll(rows.whereType<Map>().map((a) => Map<String, dynamic>.from(a)));
+        // The server names what it could not read: an empty list is then not an all-clear
+        final failed = data['failedSources'];
+        final named = failed is List && failed.isNotEmpty;
+        if (named) unchecked.add('Some checks failed to load: ${failed.join(', ')}.');
+        alerts.addAll(rows
+            .whereType<Map>()
+            // Its own row says the same thing as the line above
+            .where((a) => !(named && a['type'] == 'ALERT_SOURCE_FAILED'))
+            .map((a) => Map<String, dynamic>.from(a)));
       }),
       read('Pilot health', () async {
         final health = await _get(ApiConfig.adminPilotHealth);
@@ -146,7 +155,7 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
         'PAYMENT_FAILED' || 'REFUND_FAILED' || 'PAYMENT_STUCK' => AdminNavSection.payments,
         'KYC_OVERDUE' => AdminNavSection.kyc,
         'WORKER_SOS' || 'OPEN_SOS' => AdminNavSection.customerSafetySos,
-        'PILOT_HEALTH' => null,
+        'PILOT_HEALTH' || 'ALERT_SOURCE_FAILED' => null,
         _ => AdminNavSection.bookings,
       };
 

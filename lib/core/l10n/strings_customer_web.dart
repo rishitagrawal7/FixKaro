@@ -4,6 +4,12 @@
 
 const customerWebStrings = <String, Map<String, String>>{
   'en': {
+    'web.cash_due.nothing': 'Nothing more to pay for this booking.',
+    'web.support.payment_cash_only': 'Payment: cash to your professional. Online payment is not available.',
+    'web.chat.open_from_booking': 'Open chat from one of your bookings.',
+    'web.cash_due.amount': 'Pay ₹{amount} to your professional in cash. Online payment is not available.',
+    'web.cash_due.no_amount': 'Pay your professional in cash after the job. Online payment is not available.',
+    'web.my_bookings.how_to_pay': 'How to pay',
     'web.booking_details.cancelled_refund_failed':
         'Booking cancelled, but your refund could not be sent. Please contact support to get it.',
     'web.booking_details.cancelled_refund_confirming':
@@ -926,6 +932,12 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.complaint_not_sent': 'Your complaint was not sent. Check your internet and try again.',
   },
   'hi': {
+    'web.cash_due.nothing': 'इस बुकिंग के लिए और कुछ नहीं देना है।',
+    'web.support.payment_cash_only': 'भुगतान: अपने प्रोफ़ेशनल को कैश। ऑनलाइन भुगतान उपलब्ध नहीं है।',
+    'web.chat.open_from_booking': 'अपनी किसी बुकिंग से चैट खोलें।',
+    'web.cash_due.amount': 'अपने प्रोफ़ेशनल को ₹{amount} कैश दें। ऑनलाइन भुगतान उपलब्ध नहीं है।',
+    'web.cash_due.no_amount': 'काम के बाद अपने प्रोफ़ेशनल को कैश दें। ऑनलाइन भुगतान उपलब्ध नहीं है।',
+    'web.my_bookings.how_to_pay': 'भुगतान कैसे करें',
     'web.booking_details.cancelled_refund_failed':
         'बुकिंग रद्द हो गई, लेकिन आपका रिफंड नहीं भेजा जा सका। रिफंड के लिए कृपया सपोर्ट से संपर्क करें।',
     'web.booking_details.cancelled_refund_confirming':

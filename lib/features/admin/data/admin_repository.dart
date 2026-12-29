@@ -540,15 +540,20 @@ class AdminRepository {
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchKycQueue failed: $e');
+      rethrow; // an unread queue is not an empty one
     }
     return [];
   }
+
+  /// Why the last KYC decision was not saved, in the server's words.
+  ApiException? lastKycError;
 
   Future<bool> verifyKycDocument(
     String docId, {
     required String status,
     String? rejectionReason,
   }) async {
+    lastKycError = null;
     try {
       final Map<String, dynamic> body = {'status': status};
       if (rejectionReason != null) body['rejectionReason'] = rejectionReason;
@@ -558,6 +563,7 @@ class AdminRepository {
       );
       return apiOk(res);
     } catch (e) {
+      if (e is ApiException) lastKycError = e;
       debugPrint('AdminRepository: verifyKycDocument failed: $e');
       return false;
     }
@@ -1577,6 +1583,7 @@ class AdminRepository {
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchAuditLogs failed: $e');
+      rethrow; // the screen says the trail could not be loaded
     }
     return [];
   }
@@ -2518,6 +2525,7 @@ class AdminRepository {
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchApprovalRequests failed: $e');
+      rethrow; // an unread inbox is not an empty one
     }
     return [];
   }
@@ -2551,6 +2559,7 @@ class AdminRepository {
 
   /// The server's own reason when the last approval decision was refused.
   String? lastApprovalError;
+  String? lastApprovalErrorCode;
 
   /// The approval's status after the decision (APPROVED, APPROVED_PENDING when the payout has not gone
   /// through, REJECTED), or null when the server refused or could not be reached (TG-26).
@@ -2560,6 +2569,7 @@ class AdminRepository {
     String? rejectionReason,
   }) async {
     lastApprovalError = null;
+    lastApprovalErrorCode = null;
     try {
       final res = await ApiClient().post(
         '${ApiConfig.baseUrl}/api/v1/admin/approvals/requests/$id/process',
@@ -2572,7 +2582,12 @@ class AdminRepository {
       if (details is Map && details['next'] != null) lastApprovalNextStep = details['next'].toString();
       return (data is Map ? data['status']?.toString() : null) ?? decision;
     } catch (e) {
-      if (e is ApiException) lastApprovalError = e.message;
+      if (e is ApiException) {
+        lastApprovalError = isResultUnknown(e) && e.code != 'NO_INTERNET'
+            ? '${e.message} It may still have gone through: refresh before trying again.'
+            : e.message;
+        lastApprovalErrorCode = e.code;
+      }
       debugPrint('AdminRepository: processApprovalRequest failed: $e');
       return null;
     }
@@ -8761,6 +8776,9 @@ class AdminRepository {
     return [];
   }
 
+  /// Why the last adjustment was refused, in the server's words.
+  String? lastAdjustmentError;
+
   Future<Map<String, dynamic>?> createFinancialAdjustment({
     required String bookingId,
     String? paymentId,
@@ -8769,6 +8787,7 @@ class AdminRepository {
     required int amountPaise,
     required String reason,
   }) async {
+    lastAdjustmentError = null;
     try {
       final res = await ApiClient().post(
         ApiConfig.adminFinancialAdjustments,
@@ -8786,6 +8805,7 @@ class AdminRepository {
       }
     } on ApiException catch (e) {
       debugPrint('AdminRepository: createFinancialAdjustment failed: $e');
+      lastAdjustmentError = e.message;
       // The money may already have left: this is not a rejection, so say what the server says
       if (e.code == 'REFUND_PENDING_RECONCILE') return {'refundPendingReconcile': true, 'message': e.message};
       // GATEWAY_ERROR is the gateway saying no (the server marks the refund FAILED): a refusal, not unknown
@@ -8878,7 +8898,8 @@ class AdminRepository {
         return res;
       }
     } catch (e) {
-      debugPrint('AdminRepository: fetchCashCollectionSummary failed: ');
+      debugPrint('AdminRepository: fetchCashCollectionSummary failed: $e');
+      rethrow;
     }
     return null;
   }
@@ -8898,7 +8919,8 @@ class AdminRepository {
             .toList();
       }
     } catch (e) {
-      debugPrint('AdminRepository: fetchCashCollectionWorkers failed: ');
+      debugPrint('AdminRepository: fetchCashCollectionWorkers failed: $e');
+      rethrow; // never "no worker holds cash" when the list could not be read
     }
     return [];
   }

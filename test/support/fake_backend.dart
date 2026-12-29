@@ -70,6 +70,11 @@ class FakeBackend {
     calls.clear();
     unknown.clear();
     holds.clear();
+    workerCreditPaise = 0;
+    refundFails = false;
+    approvals.clear();
+    failedAlertSources = [];
+    configWritesRefused = false;
     workerOnline = true;
     workerDeletionStatus = 'NONE';
     servicePricePaise = 29900;
@@ -540,6 +545,94 @@ class FakeBackend {
     };
   }
 
+  // ---- Admin money and ops -------------------------------------------------
+
+  /// What admins have credited to workers, in paise.
+  int workerCreditPaise = 0;
+  int founderLimitPaise = 100000;
+
+  /// The gateway sends nothing back when an admin cancels.
+  bool refundFails = false;
+  final List<Map<String, dynamic>> approvals = [];
+  List<String> failedAlertSources = [];
+  bool configWritesRefused = false;
+
+  Map<String, dynamic> _adminBooking(FakeBooking b) => {
+        'id': b.id,
+        'bookingReference': b.reference,
+        'status': b.status,
+        'workerId': b.workerId,
+        'totalRupees': b.totalPaise / 100,
+        'scheduledStartTime': b.start.toUtc().toIso8601String(),
+        'customer': {'fullName': 'Rishi'},
+        'payments': [
+          if (b.paymentStatus == 'Paid') {'status': 'CAPTURED', 'amountPaise': b.totalPaise},
+        ],
+      };
+
+  http.Response? _adminOps(String method, String path, List<String> s, Map<String, dynamic> body) {
+    if (path == '/admin/bookings-center') return _ok([for (final b in bookings.values) _adminBooking(b)]);
+    if (s.length >= 3 && s[1] == 'bookings-center') {
+      final b = bookings[s[2]];
+      if (s.length == 3) return b == null ? null : _ok(_adminBooking(b));
+      if (s.length == 4 && s[3] == 'cancel' && b != null) {
+        // bookings-command-center.controller.ts:766-890: the compensation is only logged
+        if (const {'COMPLETED', 'CANCELLED'}.contains(b.status)) return _no(400, 'TERMINAL_STATE', 'Cannot cancel a ${b.status} booking');
+        final refunded = b.paymentStatus == 'Paid' && body['refundChoice'] != 'NONE' && !refundFails ? b.totalPaise : 0;
+        b.status = 'CANCELLED';
+        return _ok({..._adminBooking(b), 'refundAmountPaise': refunded, 'workerCompensationPaise': body['workerCompensationPaise']});
+      }
+      return null;
+    }
+    if (path == '/admin/financial-adjustments' && method == 'POST') {
+      // admin.controller.ts:4925-5390
+      final b = bookings[body['bookingId']];
+      if (b == null) return _no(404, 'BOOKING_NOT_FOUND', 'Booking not found.');
+      if (b.workerId != body['workerId']) return _no(409, 'WORKER_NOT_ON_BOOKING', 'This worker is not assigned to the booking.');
+      final paise = body['amountPaise'] as int;
+      if (paise > founderLimitPaise) {
+        approvals.add({'id': 'APR-ADJ-${approvals.length + 1}', 'entityType': 'PAYOUT_ADJUSTMENT', 'actionType': body['type'], 'amountPaise': paise, 'amountRupees': 0, 'status': 'PENDING_APPROVAL', 'reason': body['reason']});
+        return _json(202, {'success': true, 'pendingApproval': true, 'approvalId': approvals.last['id'], 'message': 'Routed to Tasks & Approvals for authorization.'});
+      }
+      workerCreditPaise += paise;
+      return _ok({'id': 'adj-1', ...body}, 201);
+    }
+    // admin.routes.ts:1404-1580
+    if (path == '/admin/approvals/requests') return _ok(approvals);
+    if (s.length == 5 && s[1] == 'approvals' && s[4] == 'process') {
+      if (body['decision'] == 'APPROVED') return _no(403, 'FOUNDER_APPROVAL_REQUIRED', 'This price change is over the founder approval limit. Only the founder can approve it.');
+      approvals.firstWhere((a) => a['id'] == s[3])['status'] = 'REJECTED';
+      return _ok({'status': 'REJECTED'});
+    }
+    if (path == '/admin/kyc/review-queue') {
+      return _ok([
+        {'id': 'doc-1', 'workerId': workerProfileId, 'workerName': 'Vikram Singh', 'documentType': 'AADHAAR', 'status': 'PENDING'},
+      ]);
+    }
+    if (s.length == 3 && s[1] == 'kyc') return _no(409, 'KYC_ALREADY_DECIDED', 'This document was already decided.');
+    if (path == '/admin/cash-collection/summary') return _ok({'totalCashInHandPaise': 34900});
+    if (path == '/admin/cash-collection/workers') {
+      return _ok([
+        {'workerId': workerProfileId, 'workerName': 'Vikram Singh'},
+      ]);
+    }
+    if (path == '/admin/audit-logs') return _ok([]);
+    if (path == '/admin/alerts') return _ok({'alerts': <Object>[], 'failedSources': failedAlertSources});
+    if (path == '/admin/diagnostics/pilot-health') return _ok({'info': {'support': {'openSos': 0}}, 'triggers': <Object>[]});
+    if (path == '/admin/money-hub/overview') return _ok({'alerts': {'stuckPayments': 0}});
+    if (path == '/admin/config-lifecycle') {
+      return _ok([
+        {'config_key': 'checkout_rules', 'version': 2, 'status': 'DRAFT', 'draft_values': {'codMaxAmount': 5000}},
+      ]);
+    }
+    if (s.length == 4 && s[1] == 'config-lifecycle') {
+      if (s[3] == 'history') return configWritesRefused ? _no(500, 'INTERNAL_SERVER_ERROR', 'History is unavailable.') : _ok([]);
+      if (configWritesRefused) return _no(403, 'FORBIDDEN', 'Only the founder can change this.');
+      return _ok({});
+    }
+    return null;
+  }
+
   // ---- Admin --------------------------------------------------------------
 
   http.Response? _admin(String method, String path, List<String> s, Map<String, dynamic> body) {
@@ -583,6 +676,8 @@ class FakeBackend {
       return _ok(found.first);
     }
     if (path == '/admin/incidents') return _ok(<Object>[]);
+    final ops = _adminOps(method, path, s, body);
+    if (ops != null) return ops;
     return null;
   }
 }

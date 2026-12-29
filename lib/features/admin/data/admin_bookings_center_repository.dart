@@ -92,6 +92,24 @@ class AdminBookingsCenterRepository extends AdminBaseRepository {
     }
   }
 
+  /// Credits the worker on [bookingId]. Over the founder limit the reply says `pendingApproval`;
+  /// a refusal throws with the server's reason.
+  Future<Map<String, dynamic>> creditWorkerCompensation({
+    required String bookingId,
+    required String workerId,
+    required int amountPaise,
+    required String reason,
+  }) async {
+    final res = await apiClient.post(ApiConfig.adminFinancialAdjustments, body: {
+      'bookingId': bookingId,
+      'workerId': workerId,
+      'type': 'WORKER_EARNING_ADJUSTMENT',
+      'amountPaise': amountPaise,
+      'reason': reason,
+    });
+    return unwrapItem(res);
+  }
+
   Future<Map<String, dynamic>> forceStatus(String id, Map<String, dynamic> data) async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/$id/force-status';

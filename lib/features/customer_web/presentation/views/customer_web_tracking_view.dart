@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -82,7 +83,10 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
 
   void _onBookingsChanged() {
     if (!mounted) return;
+    final before = _activeBooking?.id;
     _resolveActiveBooking();
+    // After a page refresh the booking arrives later than this screen
+    if (_activeBooking?.id != before) _startTrackingPolling();
   }
 
   void _resolveActiveBooking() {
@@ -116,7 +120,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     if (_isRefreshing) return;
     setState(() { _isRefreshing = true; _refreshError = null; });
     try {
-      await _bookingRepository.syncBookingsFromBackend();
+      await _bookingRepository.syncBookingsFromBackend(throwOnError: true);
     } catch (_) {
       if (mounted) setState(() => _refreshError = tr('web.tracking.could_not_refresh_status_check'));
     }
@@ -878,7 +882,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
                     ),
                     if (statusEnum == BookingStatus.serviceCompleted) ...[
                       if (!booking.isPaymentSettled) ...[
-                        ElevatedButton.icon(
+                        if (FeatureFlagService.instance.offerOnlinePayment) ElevatedButton.icon(
                           onPressed: () => payOnlineForBooking(
                             context,
                             booking,

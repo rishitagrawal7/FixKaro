@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_support_safety_repository.dart';
+import 'admin_action_dialog.dart';
 import 'admin_log_complaint_dialog.dart';
 import 'widgets/admin_pager.dart';
 
@@ -141,7 +142,7 @@ class _TicketsTabState extends State<_TicketsTab> {
       ).toList();
       setState(() { _tickets = filtered; _hasNext = list.length >= 20; _loading = false; });
     } catch (e) {
-      setState(() { _error = e.toString(); _loading = false; });
+      setState(() { _error = adminErrorText(e); _loading = false; });
     }
   }
 
@@ -186,7 +187,7 @@ class _TicketsTabState extends State<_TicketsTab> {
       _load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Bulk $action done')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not done: ${adminErrorText(e)}'), backgroundColor: Colors.red));
     }
   }
 
@@ -213,7 +214,7 @@ class _TicketsTabState extends State<_TicketsTab> {
       _load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ticket escalated')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not done: ${adminErrorText(e)}'), backgroundColor: Colors.red));
     }
   }
 
@@ -245,7 +246,7 @@ class _TicketsTabState extends State<_TicketsTab> {
       _load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ticket resolved'), backgroundColor: Colors.green));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not done: ${adminErrorText(e)}'), backgroundColor: Colors.red));
     }
   }
 
@@ -276,7 +277,7 @@ class _TicketsTabState extends State<_TicketsTab> {
       _load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ticket assigned')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not done: ${adminErrorText(e)}'), backgroundColor: Colors.red));
     }
   }
 
@@ -669,7 +670,7 @@ class _CannedRepliesTabState extends State<_CannedRepliesTab> {
       _load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Canned reply created')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Not done: ${adminErrorText(e)}'), backgroundColor: Colors.red));
     }
   }
 

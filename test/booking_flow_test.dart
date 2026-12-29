@@ -125,7 +125,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 6. Booking Confirmation Screen
-    expect(find.text('Booking Confirmed!'), findsOneWidget);
+    expect(find.text('Booking received!'), findsOneWidget);
     expect(find.text('Back to Home'), findsOneWidget);
 
     await tester.tap(find.text('Back to Home'));
@@ -143,7 +143,7 @@ void main() {
     expect(find.text('Confirmed'), findsWidgets);
     }, () => MockClient((req) async => req.url.path.endsWith('/service-areas/check-eligibility')
         ? http.Response(jsonEncode({'success': true, 'data': {'serviceAvailable': true}}), 200, headers: {'content-type': 'application/json'})
-        // The server prices the job, then accepts the booking (pay after the job); a failed create never shows 'Booking Confirmed!'
+        // The server prices the job, then accepts the booking (pay after the job); a failed create never shows 'Booking received!'
         : req.url.path.endsWith('/bookings/quote')
             ? http.Response(jsonEncode({'success': true, 'data': FakeBackend.quoteFor(29900)}), 200, headers: {'content-type': 'application/json'})
         : req.method == 'POST' && req.url.path == '/api/v1/bookings'

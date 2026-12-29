@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 Widget _b17PlatError(String err, VoidCallback onRetry) {
   return Center(
@@ -257,6 +258,7 @@ class _AdminConfigLifecycleViewState extends State<AdminConfigLifecycleView> {
   List<Map<String, dynamic>> _configs = [];
   List<Map<String, dynamic>> _history = [];
   Map<String, dynamic>? _selected;
+  String? _historyError;
 
   @override
   void initState() {
@@ -269,18 +271,28 @@ class _AdminConfigLifecycleViewState extends State<AdminConfigLifecycleView> {
     try {
       final list = await widget.repository.fetchB17ConfigLifecycle();
       if (!mounted) return;
+      final key = _selected?['config_key'];
       setState(() {
         _configs = list;
-        if (_selected == null && list.isNotEmpty) _selected = list.first;
+        // The fresh row, so a status changed by an action is the one shown
+        _selected = list.where((c) => c['config_key'] == key).firstOrNull ?? list.firstOrNull;
         _loading = false;
       });
-      if (_selected != null) {
-        final h = await widget.repository.fetchB17ConfigHistory(_selected!['config_key'].toString());
-        if (mounted) setState(() => _history = h);
-      }
+      if (_selected != null) await _loadHistory(_selected!['config_key'].toString());
     } catch (e) {
       if (!mounted) return;
-      setState(() { _error = e.toString(); _loading = false; });
+      setState(() { _error = adminErrorText(e); _loading = false; });
+    }
+  }
+
+  /// A refused history leaves the list on screen and says so where the history would be.
+  Future<void> _loadHistory(String key) async {
+    setState(() { _history = []; _historyError = null; });
+    try {
+      final h = await widget.repository.fetchB17ConfigHistory(key);
+      if (mounted && _selected?['config_key'].toString() == key) setState(() => _history = h);
+    } catch (e) {
+      if (mounted && _selected?['config_key'].toString() == key) setState(() => _historyError = adminErrorText(e));
     }
   }
 
@@ -314,10 +326,9 @@ class _AdminConfigLifecycleViewState extends State<AdminConfigLifecycleView> {
                                 return Card(
                                   color: _selected?['config_key'] == key ? const Color(0xFF334155) : const Color(0xFF1E293B),
                                   child: ListTile(
-                                    onTap: () async {
+                                    onTap: () {
                                       setState(() => _selected = c);
-                                      final h = await widget.repository.fetchB17ConfigHistory(key);
-                                      if (mounted) setState(() => _history = h);
+                                      _loadHistory(key);
                                     },
                                     title: Text('$key (v${c['version'] ?? 1})', style: const TextStyle(color: Colors.white)),
                                     subtitle: Text('Status: ${c['status']} | Sched: ${c['scheduled_publish_at'] ?? 'Immediate'} | ApprovedBy: ${c['approved_by'] ?? 'Pending'}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
@@ -352,7 +363,10 @@ class _AdminConfigLifecycleViewState extends State<AdminConfigLifecycleView> {
         ]),
         const SizedBox(height: 12),
         Wrap(spacing: 8, children: [
-          ElevatedButton(onPressed: () async { await widget.repository.approveB17ConfigLifecycle(key); _load(); }, child: const Text('Approve')),
+          ElevatedButton(
+            onPressed: _busy ? null : () => _act(() => widget.repository.approveB17ConfigLifecycle(key), 'Not approved'),
+            child: const Text('Approve'),
+          ),
           ElevatedButton(onPressed: () => _publishDialog(key), child: const Text('Publish')),
           if (c['rollback_token'] != null)
             OutlinedButton(
@@ -362,6 +376,8 @@ class _AdminConfigLifecycleViewState extends State<AdminConfigLifecycleView> {
         ]),
         const SizedBox(height: 14),
         const Text('Change Calendar / History', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        if (_historyError != null)
+          Text('History could not be loaded: $_historyError', style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
         ..._history.map((h) => ListTile(
               dense: true,
               title: Text('v${h['version']} by ${h['published_by'] ?? '-'}', style: const TextStyle(color: Colors.white, fontSize: 12)),
@@ -381,6 +397,19 @@ class _AdminConfigLifecycleViewState extends State<AdminConfigLifecycleView> {
         Text(const JsonEncoder.withIndent('  ').convert(v ?? {}), style: const TextStyle(color: Colors.greenAccent, fontSize: 11, fontFamily: 'monospace')),
       ]),
     );
+  }
+
+  bool _busy = false;
+
+  /// One change at a time; the server's reason on refusal, and a reload only when it worked.
+  Future<bool> _act(Future<void> Function() action, String failure) async {
+    if (_busy) return false;
+    setState(() => _busy = true);
+    final ok = await runAdminAction(context, action, failure: failure);
+    if (!mounted) return ok;
+    setState(() => _busy = false);
+    if (ok) _load();
+    return ok;
   }
 
   Future<void> _draftDialog() async {
@@ -403,14 +432,22 @@ class _AdminConfigLifecycleViewState extends State<AdminConfigLifecycleView> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
               onPressed: () async {
-                final decoded = jsonDecode(jsonCtrl.text);
-                await widget.repository.saveB17ConfigDraft(keyCtrl.text.trim(), {
-                  'draftValues': decoded,
-                  if (schedCtrl.text.trim().isNotEmpty) 'scheduledPublishAt': schedCtrl.text.trim(),
-                  'approveRequired': reqApprove,
-                });
-                if (ctx.mounted) Navigator.pop(ctx);
-                _load();
+                final Object? decoded;
+                try {
+                  decoded = jsonDecode(jsonCtrl.text);
+                } on FormatException {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Draft JSON is not valid JSON'), backgroundColor: Colors.red));
+                  return;
+                }
+                final ok = await _act(
+                  () => widget.repository.saveB17ConfigDraft(keyCtrl.text.trim(), {
+                    'draftValues': decoded,
+                    if (schedCtrl.text.trim().isNotEmpty) 'scheduledPublishAt': schedCtrl.text.trim(),
+                    'approveRequired': reqApprove,
+                  }),
+                  'Draft not saved',
+                );
+                if (ok && ctx.mounted) Navigator.pop(ctx);
               },
               child: const Text('Save Draft'),
             ),
@@ -432,9 +469,8 @@ class _AdminConfigLifecycleViewState extends State<AdminConfigLifecycleView> {
           ElevatedButton(
             onPressed: () async {
               if (reasonCtrl.text.trim().isEmpty) return;
-              await widget.repository.publishB17ConfigLifecycle(key, reasonCtrl.text.trim());
-              if (ctx.mounted) Navigator.pop(ctx);
-              _load();
+              final ok = await _act(() => widget.repository.publishB17ConfigLifecycle(key, reasonCtrl.text.trim()), 'Not published');
+              if (ok && ctx.mounted) Navigator.pop(ctx);
             },
             child: const Text('Publish'),
           ),
@@ -455,9 +491,8 @@ class _AdminConfigLifecycleViewState extends State<AdminConfigLifecycleView> {
           ElevatedButton(
             onPressed: () async {
               if (reasonCtrl.text.trim().isEmpty) return;
-              await widget.repository.rollbackB17ConfigLifecycle(key, token, reasonCtrl.text.trim());
-              if (ctx.mounted) Navigator.pop(ctx);
-              _load();
+              final ok = await _act(() => widget.repository.rollbackB17ConfigLifecycle(key, token, reasonCtrl.text.trim()), 'Not rolled back');
+              if (ok && ctx.mounted) Navigator.pop(ctx);
             },
             child: const Text('Rollback'),
           ),

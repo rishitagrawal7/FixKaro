@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 
 import '../data/payment_repository.dart';
@@ -13,6 +14,11 @@ Future<bool> payOnlineForBooking(
   double? amount,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  // The last line of defence: no screen can start an online payment while they are off
+  if (!FeatureFlagService.instance.offerOnlinePayment) {
+    messenger.showSnackBar(SnackBar(content: Text(tr('pay_msg_pay_cash_only'))));
+    return false;
+  }
   final result = await PaymentRepository.instance.processPayment(
     bookingId: booking.id,
     method: PaymentMethodType.upi,

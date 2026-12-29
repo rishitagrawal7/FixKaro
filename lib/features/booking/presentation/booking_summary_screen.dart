@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/booking/presentation/help_cards.dart';
 import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:async';
 import '../../../core/network/user_message.dart';
@@ -536,6 +537,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(tr('booking_summary.booking_summary')),
+          actions: const [HelpAction()],
         ),
       body: SafeArea(
         child: _isSubmitting

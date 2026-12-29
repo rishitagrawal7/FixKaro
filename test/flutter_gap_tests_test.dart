@@ -81,7 +81,7 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(seconds: 1));
           await tester.pumpAndSettle();
-          expect(find.text('Booking Confirmed!'), findsNothing);
+          expect(find.text('Booking received!'), findsNothing);
           expect(find.byType(SnackBar), findsOneWidget, reason: 'the failure is said, not silent');
         });
       });

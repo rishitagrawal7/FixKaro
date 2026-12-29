@@ -167,11 +167,13 @@ class BookingReceiptDialog extends StatelessWidget {
               const Divider(height: 20),
               Row(
                 children: [
-                  Text(
-                    tr('booking_receipt.total_amount'),
-                    style: Theme.of(context).textTheme.titleLarge,
+                  Expanded(
+                    child: Text(
+                      tr('booking_receipt.total_amount'),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     tr('booking_receipt.fmt_amount_totalprice', {'totalPrice': booking.totalPrice.toStringAsFixed(2)}),
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
