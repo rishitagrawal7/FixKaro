@@ -1,0 +1,76 @@
+# FixKaro pilot handoff
+
+## Review and merge order
+
+Review #139 first, then #143, then the handoff PR. The two code PRs are independent. Skip #130 and #133. No merges performed.
+
+PR | Branch | Reviewed or archived head | Verdict | Change
+---|---|---|---|---
+[#139](https://github.com/rishitagrawal7/FixKaro/pull/139) | codex-worker | 99ad95d3d386d1f5d0b7a6795050bf8dce7524ed | MERGE-READY | Offline OTP/PIN block, status and cash confirmation, KYC, support, notices, deletion and payout journey
+[#143](https://github.com/rishitagrawal7/FixKaro/pull/143) | codex-truecaller-fallback | 7f17dcc1baee13de48906b47b93d2e7c4d74d513 | MERGE-READY while disabled | Shared Worker and Customer fallback UI, fake SDK tests and provider plan
+[#130](https://github.com/rishitagrawal7/FixKaro/pull/130) | flutter-worker-gaps | 22730156a5e1230d7ede27964db9b77a542de7e8 | Closed, superseded by #139 | Worker audit
+[#133](https://github.com/rishitagrawal7/FixKaro/pull/133) | flutter-worker-p0 | b66f35124663f4060c03991065a4ae86f7fd3ae9 | Closed, superseded by #139 | Worker server confirmation
+
+```text
+review codex-worker at 99ad95d3d386d1f5d0b7a6795050bf8dce7524ed
+review codex-truecaller-fallback at 7f17dcc1baee13de48906b47b93d2e7c4d74d513
+```
+
+Archived heads for comparison only
+
+```text
+review flutter-worker-gaps at 22730156a5e1230d7ede27964db9b77a542de7e8
+review flutter-worker-p0 at b66f35124663f4060c03991065a4ae86f7fd3ae9
+```
+
+Both active heads passed independent review, scope checks, Gitleaks and Flutter analysis with zero errors and warnings. Full Flutter tests passed separately (#139 1,543 and #143 1,536). CI NOT run (billing blocked). Combined branches have not been tested.
+
+Customer support and tap-through work belongs to Agent 5 (#138 and #142). Admin alerts, money and operations belong to Agent 1 (#122 and #141). No duplicate app branches opened. Existing test/journeys_test.dart covers admin manual assignment and cash disputes. Customer web stays closed. Verify Admin at 1366×768 and tablet widths after integration. This review does not certify those branches.
+
+## BLOCKED
+
+- Agent 2 should isolate worker-origin support tickets in backend/src/controllers/worker.controller.ts at 4291, 4313, 4350 and 4411. Return actual net ledger credit or period earnings for completion at 1703 and 1715. The gross bill cannot stand in for earnings.
+- [[DECIDE]] Founder to define how to resolve cash discrepancies and failed proof uploads. Keep exact cash and proof requirements meanwhile.
+- [[DECIDE]] Confirm a permission-free SMS grant with Truecaller or review phone permissions separately. No permissions added. Keep login_truecaller_fallback_enabled OFF. The shipped adapter returns unavailable and offers normal OTP. Agent 2 needs the state and proof endpoints in #143's TRUECALLER_FALLBACK_PLAN.md. Require provider validation and server-issued login before activation.
+
+## Real phone checks
+
+- Cheap Android at 360 dp and 1.3 text scale, both languages. Test OTP delivery, one-tap decline, normal OTP recovery and KYC camera uploads on a slow connection.
+- Verify offer, cancellation and reschedule push while backgrounded and after process death. Try GPS denial, timeout and airplane mode at arrival, start, proof and cash collection. Reconnect and confirm no stale code replay.
+- Complete a real cash job and reconcile the receipt, net credit and payout with office records. Test manual Truecaller SMS only after the blockers above are resolved.
+
+## Native Hindi review for #139
+- दस्तावेज़ की स्थिति नहीं देख सके।
+- आप काम छोड़ेंगे तो FixKaro इसे किसी और पार्टनर को दे सकता है।
+- जवाब लोड नहीं हुए।
+- कोई जुड़ा काम नहीं
+- इस चैट में काम की बात करें। फ़ोन नंबर और भुगतान की जानकारी साझा न करें।
+- फ़ोटो भेजें
+- यूपीआई आईडी
+- खाता हटाने का अनुरोध बाकी है।
+- खाता हटाने का पिछला अनुरोध रद्द हो गया।
+- खाता हटाने के अनुरोध की स्थिति नहीं देख सके।
+- खाता हटाने का अनुरोध रद्द नहीं हो सका।
+- खाता हटाने का अनुरोध रद्द करें
+- मिली नकद रकम (₹)
+- दिखाई गई रकम डालें। अलग रकम मिली है तो FixKaro सपोर्ट से संपर्क करें।
+
+## Native Hindi review for #143
+- Truecaller से पुष्टि करें
+- सामान्य OTP
+- यहाँ Truecaller से पुष्टि नहीं हो सकती। लॉग इन करने के लिए सामान्य OTP चुनें।
+- मोबाइल नंबर
+- सही 10 अंकों का मोबाइल नंबर डालें।
+- पहला नाम
+- उपनाम (ज़रूरी नहीं)
+- अपना पहला नाम डालें।
+- कोड {seconds} सेकंड में खत्म होगा
+- Truecaller कोड
+- मिला हुआ कोड डालें।
+- यह कोड गलत है। जांचकर फिर कोशिश करें।
+- कोड खत्म हो गया। नया कोड मंगाएं।
+- बहुत बार कोशिश हुई। सामान्य OTP चुनें या बाद में फिर कोशिश करें।
+- लॉग इन की पुष्टि नहीं हुई। फिर कोशिश करें या सामान्य OTP चुनें।
+- कोड भेजें
+- नया कोड भेजें
+- कोड की पुष्टि करें
