@@ -1,3 +1,10 @@
+import 'dart:async';
+
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fake_backend.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -270,42 +277,40 @@ void main() {
   // =========================================================================
   group('Production Hardening - Double-Tap Mutation Protection', () {
     testWidgets('WorkerTaskDetailsScreen: Accept Job prevents duplicate concurrent taps', (tester) async {
-      final workerRepo = WorkerRepository.instance;
-      final testTask = WorkerTask(
-        id: 'task-test-doubletap-1',
-        taskNumber: 'TSK-1001',
-        title: 'AC Gas Refill',
-        category: 'AC Repair',
-        description: 'Inspection and refill',
-        clientName: 'Aarav Gupta',
-        clientPhone: '+91 98765 00000',
-        address: 'Flat 101, Indiranagar',
-        city: 'Delhi',
-        pincode: '110001',
-        status: WorkerTaskStatus.pending,
-        scheduledDate: DateTime.now(),
-        timeSlot: '10:00 AM - 12:00 PM',
-        estimatedEarnings: 650.0,
-      );
-      workerRepo.tasksNotifier.value = [testTask];
-
-      await tester.pumpWidget(
-        MaterialApp(
+      SharedPreferences.setMockInitialValues({});
+      await tester.runAsync(() async {
+        await FixKaroStorageService.instance.init();
+        await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'worker-token');
+      });
+      final backend = FakeBackend();
+      final job = backend.addBooking();
+      final answer = backend.holds['/accept'] = Completer<void>();
+      await backend.run(() async {
+        final workerRepo = WorkerRepository.instance;
+        workerRepo.isLoggedInNotifier.value = true;
+        addTearDown(() {
+          workerRepo.isLoggedInNotifier.value = false;
+          workerRepo.tasksNotifier.value = [];
+        });
+        await workerRepo.refreshTasksFromBackend();
+        await tester.pumpWidget(MaterialApp(
           theme: FixKaroTheme.lightTheme,
-          home: const Scaffold(
-            body: WorkerTaskDetailsScreen(taskId: 'task-test-doubletap-1'),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final acceptBtn = find.widgetWithText(ElevatedButton, 'Accept Job');
-      expect(acceptBtn, findsOneWidget);
-
-      await tester.tap(acceptBtn);
-      await tester.pump();
-
-      expect(workerRepo.getTaskById('task-test-doubletap-1')?.status, equals(WorkerTaskStatus.accepted));
+          home: Scaffold(body: WorkerTaskDetailsScreen(taskId: job.id)),
+        ));
+        await tester.pumpAndSettle();
+        final acceptBtn = find.widgetWithText(ElevatedButton, 'Accept Job');
+        expect(acceptBtn, findsOneWidget);
+        await tester.ensureVisible(acceptBtn);
+        await tester.tap(acceptBtn);
+        await tester.tap(acceptBtn);
+        await tester.pump();
+        expect(workerRepo.getTaskById(job.id)?.status, WorkerTaskStatus.pending);
+        answer.complete();
+        await tester.pumpAndSettle();
+        expect(backend.calls.where((call) => call.endsWith('/accept')), hasLength(1));
+        expect(workerRepo.getTaskById(job.id)?.status, equals(WorkerTaskStatus.accepted));
+        expect(job.workerId, workerProfileId);
+      });
     });
   });
 }

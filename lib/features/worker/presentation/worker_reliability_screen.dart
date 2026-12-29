@@ -34,24 +34,49 @@ class _WorkerReliabilityScreenState extends State<WorkerReliabilityScreen> with 
     if (state == AppLifecycleState.resumed) _service.refresh();
   }
 
+  WorkerSettingsResult? _feedback;
+
   Future<void> _open(WorkerSettingsPage page) async {
-    final messenger = ScaffoldMessenger.of(context);
     final result = await _service.open(page);
-    if (!mounted || result == WorkerSettingsResult.page) return;
-    // The app's own page was what was asked for: nothing to explain
-    if (result == WorkerSettingsResult.appSettings && page == WorkerSettingsPage.app) return;
-    messenger.showSnackBar(SnackBar(
-      content: Text(tr(result == WorkerSettingsResult.failed
-          ? 'worker.reliability.open_failed'
-          : 'worker.reliability.opened_app_settings')),
-      duration: const Duration(seconds: 6),
-    ));
+    if (!mounted) return;
+    setState(() {
+      _feedback = result == WorkerSettingsResult.page ||
+              (result == WorkerSettingsResult.appSettings && page == WorkerSettingsPage.app)
+          ? null
+          : result;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(tr('worker.reliability.title'), maxLines: 2)),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_feedback != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(tr(_feedback == WorkerSettingsResult.failed
+                    ? 'worker.reliability.open_failed'
+                    : 'worker.reliability.opened_app_settings')),
+              ),
+            TextButton(
+              key: const Key('worker_reliability_app_settings'),
+              onPressed: () => _open(WorkerSettingsPage.app),
+              child: Text(tr('worker.reliability.open_app_settings'), textAlign: TextAlign.center),
+            ),
+            ElevatedButton(
+              key: const Key('worker_reliability_done'),
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: Text(tr('worker.reliability.done'), textAlign: TextAlign.center),
+            ),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: ValueListenableBuilder<WorkerReliabilityStatus?>(
           valueListenable: _service.statusNotifier,
@@ -87,17 +112,6 @@ class _WorkerReliabilityScreenState extends State<WorkerReliabilityScreen> with 
                   warning: status?.notificationsOff ?? false,
                   page: WorkerSettingsPage.notifications,
                   button: tr('worker.reliability.open_notifications'),
-                ),
-                TextButton(
-                  key: const Key('worker_reliability_app_settings'),
-                  onPressed: () => _open(WorkerSettingsPage.app),
-                  child: Text(tr('worker.reliability.open_app_settings'), textAlign: TextAlign.center),
-                ),
-                const SizedBox(height: 8),
-                ElevatedButton(
-                  key: const Key('worker_reliability_done'),
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  child: Text(tr('worker.reliability.done'), textAlign: TextAlign.center),
                 ),
               ],
             );
