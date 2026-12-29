@@ -12,6 +12,7 @@ import 'package:fixkaro_app/features/admin/presentation/admin_cash_collection_vi
 import 'package:fixkaro_app/features/admin/presentation/admin_disputes_incidents_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_kyc_review_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_operations_alerts_panel.dart';
+import 'package:fixkaro_app/features/admin/presentation/admin_operations_queue_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -132,6 +133,13 @@ void main() {
     await tap(tester, find.descendant(of: find.byType(AlertDialog), matching: find.text('Approve')));
     expect(find.text('KYC not updated: This document was already decided.'), findsOneWidget);
     expect(find.text('Document marked as VERIFIED'), findsNothing);
+  });
+
+  scenario('a failed KYC load does not blank the rest of the operations queue', (tester) async {
+    backend.down.add('/kyc/review-queue');
+    await show(tester, const AdminOperationsQueueView());
+    expect(find.textContaining('KYC not loaded'), findsOneWidget);
+    expect(find.text('Unassigned Bookings Queue'), findsOneWidget);
   });
 
   scenario('cash: an amount the server did not send is not zero', (tester) async {

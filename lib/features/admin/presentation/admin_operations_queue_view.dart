@@ -17,6 +17,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
 
   List<Map<String, dynamic>> _unassignedBookings = [];
   List<Map<String, dynamic>> _pendingKycDocs = [];
+  bool _kycFailed = false;
   List<Map<String, dynamic>> _pendingPayouts = [];
 
   @override
@@ -33,7 +34,14 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
 
     try {
       final bookings = await _repository.fetchBookings(status: 'CONFIRMED');
-      final kycDocs = await _repository.fetchKycQueue(status: 'PENDING');
+      // Not every role may read KYC: that must not blank the bookings and payouts
+      var kycDocs = <Map<String, dynamic>>[];
+      var kycFailed = false;
+      try {
+        kycDocs = await _repository.fetchKycQueue(status: 'PENDING');
+      } catch (_) {
+        kycFailed = true;
+      }
       final payouts = await _repository.fetchPayouts();
 
       if (!mounted) return;
@@ -41,6 +49,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
         _isLoading = false;
         _unassignedBookings = bookings;
         _pendingKycDocs = kycDocs;
+        _kycFailed = kycFailed;
         _pendingPayouts = payouts.where((p) => p['status'] == 'REQUESTED' || p['status'] == 'PROCESSING').toList();
       });
     } catch (_) {
@@ -180,7 +189,9 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
             icon: Icons.verified_user_rounded,
           ),
           const SizedBox(height: 12),
-          if (_pendingKycDocs.isEmpty)
+          if (_kycFailed)
+            _buildEmptyQueueCard('KYC not loaded: your role may not allow it, or the server did not answer.')
+          else if (_pendingKycDocs.isEmpty)
             _buildEmptyQueueCard('No pending partner verification documents in queue.')
           else
             ListView.separated(

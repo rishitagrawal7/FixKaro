@@ -599,10 +599,13 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
         failed = false;
       }
     } catch (e) {
-      message = isResultUnknown(e)
+      final code = e is ApiException ? e.code : null;
+      message = isResultUnknown(e) || code == 'DUPLICATE_ADJUSTMENT'
+          // A duplicate means the same credit is already recorded: adding it again would pay twice
           ? "Booking cancelled. The compensation result is unknown: check the worker's balance before adding it again."
           : 'Booking cancelled, but compensation was NOT added: ${adminErrorText(e)} '
-              'Add it in Refund Policy as a Worker Earning Adjustment for booking $bookingId.';
+              '${e is ApiException && e.statusCode == 403 ? 'Ask Finance or the founder to add it' : 'Add it in Refund Policy'} '
+              'as a Worker Earning Adjustment for booking $bookingId.';
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(

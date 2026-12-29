@@ -66,11 +66,11 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
         (_repository.currentAdminNotifier.value?.isSuperAdmin ?? false);
     if (founder) return false;
     final id = req['id']?.toString() ?? '';
-    // APR-ADJ- rows are written only when a refund or bonus is over the founder's limit, and the
-    // server lets only the founder approve catalogue price changes
+    // An APR-ADJ- refund is written only when it is over the founder's limit. A bonus can be over
+    // only for that day, so those are left to the server's answer. Catalogue prices are the founder's.
     return req['founderOnly'] == true ||
         _refusedAsFounderOnly.contains(id) ||
-        id.startsWith('APR-ADJ-') ||
+        (id.startsWith('APR-ADJ-') && req['entityType'] == 'PAYMENT_REFUND') ||
         const {'SERVICE_PRICE_CHANGE', 'SERVICE_BULK_PRICE_CHANGE'}.contains(req['entityType']);
   }
 
