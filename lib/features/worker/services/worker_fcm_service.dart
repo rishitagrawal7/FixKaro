@@ -97,7 +97,7 @@ class WorkerFcmService {
       // 6. Token handling & sync with backend
       final token = await _fcm.getToken();
       if (token != null && token.isNotEmpty) {
-        debugPrint('[FCM] Token retrieved: ${token.substring(0, 10)}...');
+        debugPrint('[FCM] Token retrieved.');
         await _registerTokenWithBackend(token);
       }
 

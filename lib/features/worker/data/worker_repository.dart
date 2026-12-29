@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../core/network/api_client.dart';
-import '../../../core/network/api_config.dart';
 import '../../../core/services/storage_service.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/domain/booking_model.dart';
@@ -674,7 +673,7 @@ class WorkerRepository {
 
     try {
       final workerId = profileNotifier.value.id.isNotEmpty ? profileNotifier.value.id : null;
-      debugPrint('WorkerRepository: Requesting test booking at ${ApiConfig.devTestBooking} (workerId: $workerId, token present: ${_api.accessToken != null})');
+      debugPrint('WorkerRepository: Requesting test booking');
       final res = await _api.createDevTestBooking(workerUserId: workerId);
       final data = res['data'] as Map<String, dynamic>?;
       if (data != null) {

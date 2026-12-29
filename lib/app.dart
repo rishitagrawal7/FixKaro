@@ -1,3 +1,4 @@
+import 'core/widgets/offline_host.dart';
 import 'package:flutter/material.dart';
 
 import 'l10n/app_localizations.dart';
@@ -54,17 +55,9 @@ class FixKaroApp extends StatelessWidget {
                       );
                     }
 
-                    return Column(
-                      children: [
-                        ValueListenableBuilder<bool>(
-                          valueListenable: CustomerConnectivityService.instance.isOnlineNotifier,
-                          builder: (context, isOnline, _) {
-                            if (isOnline) return const SizedBox.shrink();
-                            return const AppOfflineBanner();
-                          },
-                        ),
-                        if (child != null) Expanded(child: UpdateAvailableHost(child: child)),
-                      ],
+                    return OfflineHost(
+                      isOnline: CustomerConnectivityService.instance.isOnlineNotifier,
+                      child: UpdateAvailableHost(child: child ?? const SizedBox.shrink()),
                     );
                   },
                 );

@@ -1,4 +1,8 @@
-﻿import 'app.dart';
+﻿import 'core/widgets/offline_host.dart';
+import 'core/widgets/friendly_error.dart';
+import 'core/services/customer_connectivity_service.dart';
+import 'core/services/startup_guard.dart';
+import 'app.dart';
 import 'core/widgets/session_ended.dart';
 import 'package:flutter/material.dart';
 import 'core/l10n/strings_customer_web.dart';
@@ -19,6 +23,7 @@ import 'core/services/pricing_config_service.dart';
 void main() async {
   FixKaroLocalization.addStrings(customerStrings);
   FixKaroLocalization.addStrings(customerWebStrings);
+  configureReleaseLogging();
   WidgetsFlutterBinding.ensureInitialized();
 
   // Initialize storage and restore customer session if available
@@ -57,6 +62,8 @@ void main() async {
   };
 
   SessionEnded.watch(FixKaroApp.navigatorKey);
+  FriendlyErrorView.install();
+  CustomerConnectivityService.instance.initialize();
   runApp(const FixKaroCustomerWebApp());
 }
 
@@ -110,7 +117,10 @@ class FixKaroCustomerWebApp extends StatelessWidget {
                     ),
                   );
                 }
-                return child ?? const SizedBox.shrink();
+                return OfflineHost(
+                  isOnline: CustomerConnectivityService.instance.isOnlineNotifier,
+                  child: child ?? const SizedBox.shrink(),
+                );
               },
             );
           },

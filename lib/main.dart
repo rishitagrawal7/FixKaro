@@ -1,3 +1,4 @@
+import 'core/widgets/friendly_error.dart';
 import 'core/network/step_up_coordinator.dart';
 import 'features/auth/step_up/step_up_dialog.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -112,5 +113,6 @@ Future<void> _startCustomerApp() async {
 
   StepUpCoordinator.prompt = promptStepUp;
   SessionEnded.watch(FixKaroApp.navigatorKey, signInRoute: CustomerLoginScreen.routeName);
+  FriendlyErrorView.install();
   runApp(const FixKaroApp());
 }
