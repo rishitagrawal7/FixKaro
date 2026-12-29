@@ -147,9 +147,13 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
       'PROCESSING' => (en['admin.payout.retry_title']!, en['admin.payout.confirm_retry']!, en['admin.payout.retry']!, FixKaroDesignSystem.brandNavy),
       _ => ('Reject Payout', en['admin.payout.confirm_reject']!, 'Reject', FixKaroDesignSystem.errorRose),
     };
-    // The server refuses a rejection without a reason
+    // The server refuses a rejection without a reason, and PAID without the bank's UTR
     String? reason;
-    if (decision == 'FAILED') {
+    String? utr;
+    if (decision == 'PAID') {
+      utr = await askAdminReason(context, title: title, body: question, label: 'Bank UTR', confirmLabel: action, minLength: 6);
+      if (utr == null) return;
+    } else if (decision == 'FAILED') {
       reason = await askAdminReason(context, title: title, body: question, confirmLabel: action);
       if (reason == null) return;
     } else {
@@ -177,7 +181,7 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
 
     await runAdminAction(
       context,
-      () => _repository.updatePayoutStatus(payoutId, status: decision, reason: reason),
+      () => _repository.updatePayoutStatus(payoutId, status: decision, reason: reason, utrNumber: utr),
       failure: 'Payout not updated',
       success: 'Payout marked as $decision.',
     );
@@ -390,7 +394,8 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
                                             ],
                                           ),
                                         ),
-                                        if (status == 'PROCESSING') ...[
+                                        // A new request is REQUESTED; with batches off it is paid from here
+                                        if (status == 'REQUESTED' || status == 'PROCESSING') ...[
                                           OutlinedButton(
                                             style: OutlinedButton.styleFrom(
                                               foregroundColor: FixKaroDesignSystem.errorRose,
