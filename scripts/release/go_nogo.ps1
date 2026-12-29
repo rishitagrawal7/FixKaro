@@ -101,6 +101,19 @@ $mode = if ($AllowWrites) { 'WRITES ALLOWED' } else { 'READ-ONLY' }
 Write-Host "go_nogo: $mode; base URL kind: $kind$(if ($apiHost) { " ($apiHost)" })" -ForegroundColor Cyan
 if ($Phone -and -not $AllowWrites) { Write-Host 'Note: -Phone is not used in read-only mode.' -ForegroundColor Yellow }
 
+# ---- 0. Known blockers: a list the founder keeps by hand (merged PRs cannot be checked offline). Printed only: it does
+# not change the result below.
+Write-Host "`n=== Known blockers (hand-kept list, not checked) ===" -ForegroundColor Cyan
+$blockerFile = Join-Path $repo 'docs\pilot-ops\KNOWN_BLOCKERS.txt'
+if (-not (Test-Path -LiteralPath $blockerFile)) {
+  Write-Host 'docs/pilot-ops/KNOWN_BLOCKERS.txt is missing: open blockers are unknown.' -ForegroundColor Red
+} else {
+  $blockers = @(Get-Content -LiteralPath $blockerFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#(\s|$)' })
+  foreach ($b in $blockers) { Write-Host "BLOCKER  $b" -ForegroundColor Red }
+  if ($blockers.Count -eq 0) { Write-Host '(none listed)' }
+  else { Write-Host "Do not deploy while these are open (docs/pilot-ops/LAUNCH_DAY_CHECKLIST.md). $($blockers.Count) listed." -ForegroundColor Yellow }
+}
+
 # ---- 1. Release preflight (reads local files, the server env file you give, and public flags) --------------------
 $preflight = @()
 if ($ApiBaseUrl) { $preflight += '-ApiBaseUrl', $ApiBaseUrl }
