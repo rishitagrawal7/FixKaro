@@ -382,6 +382,9 @@ class SpecialInstructions {
 }
 
 /// What the professional should know, as one note.
+/// The server counts UTF-16 units, so a Hindi note is cut by length, not by visible characters.
+String cutNotes(String notes) => notes.length > 1000 ? notes.substring(0, 1000) : notes;
+
 String bookingNotes(BookingRecipient recipient, SpecialInstructions instructions, {String? landmark}) {
   final notes = [
       // The professional's job page shows these notes but not the address's landmark
@@ -394,7 +397,7 @@ String bookingNotes(BookingRecipient recipient, SpecialInstructions instructions
       if (instructions.houseNotes?.isNotEmpty ?? false) instructions.houseNotes!,
     ].join('\n');
   // The server refuses a booking whose notes are longer (booking.controller.ts:73)
-  return notes.length > 1000 ? notes.substring(0, 1000) : notes;
+  return cutNotes(notes);
 }
 
 class AssignedProfessional {

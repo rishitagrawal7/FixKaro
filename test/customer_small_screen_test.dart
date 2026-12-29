@@ -22,7 +22,7 @@ void main() {
     await FixKaroStorageService.instance.init();
     backend.reset();
   });
-  for (final lang in ['en', 'hi']) {
+  for (final lang in [FixKaroLocalization.english, FixKaroLocalization.hindi]) {
     testWidgets('summary, address form and tracking fit 360 dp at 1.3 text ($lang)', (tester) => http.runWithClient(() async {
           FixKaroLocalization.instance.setLanguage(lang, saveToProfile: false);
           tester.view.physicalSize = const Size(360, 740);

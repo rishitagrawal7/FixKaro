@@ -245,7 +245,7 @@ void main() {
     });
 
     testWidgets('questions in the app language, without overflow; cash answer only while online is off', (tester) async {
-      for (final language in ['hi', 'en']) {
+      for (final language in [FixKaroLocalization.hindi, FixKaroLocalization.english]) {
         FixKaroLocalization.instance.setLanguage(language, saveToProfile: false);
         FeatureFlagService.instance.setForTesting({'online_payments_enabled': false});
         await show(tester, const FaqScreen());
