@@ -384,6 +384,8 @@ class FakeBackend {
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
       });
     }
+    if (path == '/worker/payouts/eligibility' && method == 'GET') return _ok({'eligible': true});
+    if (path == '/worker/payments/methods' && method == 'GET') return _ok(<Object>[]);
     if (path == '/worker/payouts' && method == 'GET') return _ok(workerPayouts);
     if (path == '/worker/payouts/request' && method == 'POST') {
       final amount = body['amountPaise'];
@@ -485,6 +487,13 @@ class FakeBackend {
           'cancellationReason': b.cancellationReason,
           'timeline': <Object>[],
         });
+      case 'cancel':
+        // worker.controller.ts:2329-2379
+        if (!active.contains(b.status)) return _no(400, 'INVALID_BOOKING_STATE');
+        b.status = 'CANCELLED';
+        b.cancellationReason = body['reason'] as String?;
+        return _ok({'id': b.id, 'bookingReference': b.reference, 'status': b.status,
+          'cancellationReason': b.cancellationReason});
       case 'decline':
         // worker.controller.ts:1857-1975
         if (b.status != 'ASSIGNED') return _no(400, 'INVALID_STATE_FOR_DECLINE', 'Cannot decline job in status ${b.status}.');

@@ -61,6 +61,8 @@ class _WorkerReliabilityScreenState extends State<WorkerReliabilityScreen> with 
               padding: const EdgeInsets.all(16),
               children: [
                 Text(tr('worker.reliability.intro'), style: const TextStyle(fontSize: 15)),
+                const SizedBox(height: 8),
+                Text(tr('worker.reliability.reopen'), style: const TextStyle(fontSize: 15)),
                 const SizedBox(height: 16),
                 _section(
                   key: 'battery',

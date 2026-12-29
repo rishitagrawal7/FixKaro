@@ -891,20 +891,29 @@ class WorkerRepository {
     try {
       final now = DateTime.now();
 
-      if (isLoggedInNotifier.value) {
-        try {
-          await _api.acceptJob(taskId);
-        } catch (e) {
-          // Only the server can give a job: never show it as accepted when it has not
-          debugPrint('WorkerRepository: acceptTask API failed: $e');
-          lastAcceptError = e is ApiException && (e.statusCode == 409 || e.statusCode == 403 || e.outcomeUnknown)
-              ? e.message
-              : tr('worker.task_details.could_not_reach_server');
+      final expires = getTaskById(taskId)?.acceptanceExpiresAt;
+      if (expires != null && !expires.isAfter(now)) {
+        lastAcceptError = tr('worker.dashboard.acceptance_window_expired');
+        return false;
+      }
+      if (!_signedInForAction()) {
+        lastAcceptError = lastActionError;
+        return false;
+      }
+      try {
+        final result = await _api.acceptJob(taskId);
+        if (result['success'] != true || !isLoggedInNotifier.value) {
+          lastAcceptError = tr('err_result_unknown');
           return false;
         }
+      } catch (e) {
+        lastAcceptError = e is ApiException && (e.statusCode == 409 || e.statusCode == 403 || e.outcomeUnknown)
+            ? e.message
+            : tr('worker.task_details.could_not_reach_server');
+        return false;
       }
-
-      if (isLoggedInNotifier.value) await _rememberConfirmed(taskId);
+      await _rememberConfirmed(taskId);
+      if (!isLoggedInNotifier.value) return false;
       tasksNotifier.value = tasksNotifier.value.map((task) {
         if (task.id == taskId) {
           final newTimeline = List<TaskTimelineEntry>.from(task.timeline)
@@ -947,17 +956,20 @@ class WorkerRepository {
 
   Future<bool> rejectTask(String taskId, String reason) async {
     final now = DateTime.now();
-    lastActionError = null;
+    if (!_signedInForAction()) return false;
 
     // An open offer is only hidden on this phone; a job already given to this worker goes back
     // to dispatch, which only the server can do
     final isOpenOffer = getTaskById(taskId)?.status == WorkerTaskStatus.pending;
     if (isOpenOffer) _dismissedOffers.add(taskId);
-    if (!isOpenOffer && isLoggedInNotifier.value) {
+    if (!isOpenOffer) {
       try {
-        await _api.declineJob(taskId);
+        final result = await _api.declineJob(taskId);
+        if (result['success'] != true || !isLoggedInNotifier.value) {
+          lastActionError = tr('err_result_unknown');
+          return false;
+        }
       } catch (e) {
-        debugPrint('WorkerRepository: declineJob API failed: $e');
         lastActionError = e is ApiException ? e.message : tr('worker.task_details.could_not_reach_server');
         return false;
       }
@@ -981,6 +993,7 @@ class WorkerRepository {
       return task;
     }).toList();
 
+    if (isOpenOffer) return true;
     // Sync rejection with customer booking repository
     BookingRepository.instance.updateBookingStatus(
       taskId,
@@ -993,15 +1006,16 @@ class WorkerRepository {
   Future<bool> cancelTask(String taskId, String reason) async {
     final now = DateTime.now();
 
-    if (isLoggedInNotifier.value) {
-      lastActionError = null;
-      try {
-        await _api.cancelJob(taskId, reason: reason);
-      } catch (e) {
-        debugPrint('WorkerRepository: cancelJob API failed: $e');
-        lastActionError = e is ApiException ? e.message : tr('worker.task_details.could_not_reach_server');
+    if (!_signedInForAction()) return false;
+    try {
+      final result = await _api.cancelJob(taskId, reason: reason);
+      if (result['success'] != true || !isLoggedInNotifier.value) {
+        lastActionError = tr('err_result_unknown');
         return false;
       }
+    } catch (e) {
+      lastActionError = _jobActionError(e, 'worker.task_details.step_refused');
+      return false;
     }
 
     tasksNotifier.value = tasksNotifier.value.map((task) {
@@ -1418,12 +1432,15 @@ class WorkerRepository {
           _payoutKeys
               .putIfAbsent(amountPaise, () => (key: 'payout_${amountPaise}_${DateTime.now().microsecondsSinceEpoch}', before: _seenPayoutIds))
               .key;
-      await _api.requestPayout(amountPaise: amountPaise, idempotencyKey: key);
+      final result = await _api.requestPayout(amountPaise: amountPaise, idempotencyKey: key);
+      if (result['success'] != true || !isLoggedInNotifier.value) {
+        _lastPayoutError = tr('err_result_unknown');
+        return false;
+      }
       _payoutKeys.remove(amountPaise);
       return true;
     } catch (e) {
       _lastPayoutError = e is ApiException ? e.message : tr('err_generic');
-      debugPrint('WorkerRepository: requestPayout failed: $e');
       return false;
     }
   }

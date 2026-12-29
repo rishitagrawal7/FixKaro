@@ -1,3 +1,7 @@
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../support/fake_backend.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
@@ -43,11 +47,17 @@ void main() {
     });
 
     test('Double-tap guard prevents duplicate concurrent acceptTask calls', () async {
-      final repo = WorkerRepository.instance;
-      final f1 = repo.acceptTask('dup-job-1');
-      final f2 = repo.acceptTask('dup-job-1');
+      SharedPreferences.setMockInitialValues({});
+      await FixKaroStorageService.instance.init();
+      await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'worker-token');
+      final backend = FakeBackend();
+      final repo = WorkerRepository.forTesting(WorkerApiClient(httpClient: backend.client()));
+      final job = backend.addBooking();
+      final f1 = repo.acceptTask(job.id);
+      final f2 = repo.acceptTask(job.id);
       final results = await Future.wait([f1, f2]);
       expect(results, [true, true]);
+      expect(backend.calls.where((c) => c.endsWith('/accept')), hasLength(1));
     });
   });
 }

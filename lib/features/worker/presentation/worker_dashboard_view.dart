@@ -401,7 +401,14 @@ class WorkerDashboardView extends StatelessWidget {
                       messenger.removeCurrentSnackBar();
                       messenger.showSnackBar(
                         SnackBar(
-                          content: Text(changed
+                          content: Text(changed && !val && repository.tasksNotifier.value.any(
+                                (job) => const {
+                                  WorkerTaskStatus.accepted,
+                                  WorkerTaskStatus.onTheWay,
+                                  WorkerTaskStatus.inProgress,
+                                }.contains(job.status))
+                              ? tr('worker.dashboard.offline_active')
+                              : changed
                               ? tr(val
                                   ? 'worker.dashboard.you_are_now_online'
                                   : 'worker.dashboard.you_are_now_offline')
@@ -655,7 +662,7 @@ class WorkerDashboardView extends StatelessWidget {
               color: statusColor.withValues(alpha: 0.12),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
             ),
-            child: Row(
+            child: Wrap(runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Icon(Icons.bolt_rounded, size: 16, color: statusColor),
                 const SizedBox(width: 6),
@@ -672,7 +679,7 @@ class WorkerDashboardView extends StatelessWidget {
                     color: statusColor,
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Text(
                   tr('worker.common.estimatedearnings', {'estimatedEarnings': task.estimatedEarnings.toStringAsFixed(0)}),
                   style: const TextStyle(
@@ -689,18 +696,12 @@ class WorkerDashboardView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        task.title,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    Text(
+                      task.title,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     Text(
                       task.timeSlot,
@@ -834,8 +835,8 @@ class WorkerDashboardView extends StatelessWidget {
       valueListenable: WorkerOfflineSyncService.instance.queueNotifier,
       builder: (context, _, _) {
         final pendingSync = WorkerOfflineSyncService.instance.pendingCount;
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return Wrap(runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
           children: [
             Text(
               updatedLabel,
@@ -993,8 +994,10 @@ class WorkerDashboardView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 6,
                 children: [
                   FixKaroStatusBadge(
                     label: task.status.label,
@@ -1022,10 +1025,10 @@ class WorkerDashboardView extends StatelessWidget {
                 children: [
                   const Icon(Icons.person_outline, size: 15, color: FixKaroTheme.mutedText),
                   const SizedBox(width: 4),
-                  Text(
+                  Flexible(child: Text(
                     task.clientName,
                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
+                  )),
                   const SizedBox(width: 14),
                   const Icon(Icons.location_on_outlined, size: 15, color: FixKaroTheme.mutedText),
                   const SizedBox(width: 4),
@@ -1086,6 +1089,18 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
     _startCountdown();
   }
 
+  @override
+  void didUpdateWidget(_UrgentTaskCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.task.id != widget.task.id ||
+        oldWidget.task.acceptanceExpiresAt != widget.task.acceptanceExpiresAt) {
+      _timer?.cancel();
+      _expired = false;
+      _remaining = Duration.zero;
+      _startCountdown();
+    }
+  }
+
   void _startCountdown() {
     final expiresAt = widget.task.acceptanceExpiresAt;
     if (expiresAt == null) return; // no expiry — no countdown
@@ -1100,7 +1115,7 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
 
     _remaining = diff;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      final remaining = widget.task.acceptanceExpiresAt!.toUtc().difference(DateTime.now().toUtc());
+      final remaining = expiresAt.toUtc().difference(DateTime.now().toUtc());
       if (!mounted) return;
       if (remaining.isNegative) {
         setState(() {
@@ -1157,10 +1172,10 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Top row: badge + task number + earnings
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Row(
+                  Wrap(runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       FixKaroStatusBadge(
                         label: task.priority.label,
@@ -1191,7 +1206,7 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
               // Countdown row (only when expiry is set)
               if (hasCountdown) ...[
                 const SizedBox(height: 6),
-                Row(
+                Wrap(runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Icon(
                       _expired ? Icons.timer_off_outlined : Icons.timer_outlined,
