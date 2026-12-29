@@ -67,11 +67,11 @@ void main() {
     testWidgets('web booking: the $label gets no answer, so no "Booking Confirmed!"', (tester) => backend.run(() async {
           await reachReview(tester);
           backend.down.add('/api/v1$path'.replaceFirst('/api/v1', ''));
-          await tapOn(tester, find.text('Confirm & Request Specialist'));
+          await tapOn(tester, find.text('Confirm & Request Professional'));
           expect(find.text('Booking Confirmed!'), findsNothing);
           expect(backend.bookings, isEmpty);
           expect(BookingRepository.instance.bookingsNotifier.value, isEmpty);
-          expect(find.text('Confirm & Request Specialist'), findsOneWidget, reason: 'still on the review step');
+          expect(find.text('Confirm & Request Professional'), findsOneWidget, reason: 'still on the review step');
         }));
   }
 
@@ -83,7 +83,7 @@ void main() {
           addTearDown(() => BookingRepository.instance.addressesNotifier.value = saved);
           addTearDown(() => CustomerWebLocationNotifier.instance.locationNotifier.value = const FixKaroLocationState());
           await reachReview(tester);
-          await tapOn(tester, find.text('Confirm & Request Specialist'));
+          await tapOn(tester, find.text('Confirm & Request Professional'));
           expect(backend.addresses.single['state'], chosenState);
         }));
   }

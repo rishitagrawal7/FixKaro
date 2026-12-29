@@ -200,7 +200,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Professional details card
-      expect(find.text('Assigned Service Specialist'), findsOneWidget);
+      expect(find.text('Assigned Service Professional'), findsOneWidget);
       expect(find.text('Ramesh Sharma'), findsWidgets);
       // No call button: there is no masked-number service to call through
       expect(find.text('Call Specialist'), findsNothing);

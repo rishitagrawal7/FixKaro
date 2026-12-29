@@ -26,28 +26,28 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.pincode_hint': 'e.g. 474001',
     'web.cart.saved': 'Saved',
     'web.booking.confirming': 'Confirming...',
-    'web.booking.express_duration': 'Express (if a partner is free)',
+    'web.booking.express_duration': 'Express (if a professional is free)',
     'web.support.cat_other': 'Other Service Issue',
     'web.support.cat_warranty': '30-Day Warranty & Rework Claim',
     'web.support.cat_payment': 'Payment, Refunds & Invoices',
-    'web.support.cat_delay': 'Technician Delay / No Show',
+    'web.support.cat_delay': 'Professional Delay / No Show',
     'web.support.cat_booking': 'Booking & Scheduling',
     'web.booking_details.issue_other': 'Other',
     'web.booking_details.issue_wrong': 'Wrong Service',
     'web.booking_details.issue_incomplete': 'Work Incomplete',
     'web.booking_details.issue_damaged': 'Item Damaged',
-    'web.booking_details.issue_misconduct': 'Technician Misconduct',
+    'web.booking_details.issue_misconduct': 'Professional Misconduct',
     'web.booking_details.issue_quality': 'Poor Quality',
     'web.booking_details.reason_other': 'Other reason',
     'web.booking_details.reason_fee': 'Service fee higher than expected',
     'web.booking_details.reason_alternative': 'Found another repair alternative',
-    'web.booking_details.reason_delayed': 'Technician delayed / Slot inconvenient',
+    'web.booking_details.reason_delayed': 'Professional delayed / Slot inconvenient',
     'web.booking_details.reason_mistake': 'Booked by mistake',
     'web.booking_details.reason_plans': 'Change of plans / Want to reschedule',
     'web.rating.tag_pricing': 'Transparent Pricing',
     'web.rating.tag_value': 'Great Value',
     'web.rating.tag_fast': 'Fast Repair',
-    'web.rating.tag_polite': 'Polite Specialist',
+    'web.rating.tag_polite': 'Polite Professional',
     'web.rating.tag_clean_work': 'Clean Work',
     'web.rating.tag_on_time': 'On Time',
     'web.catalog.all_services': 'All Services',
@@ -145,7 +145,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'Booking ID copied to clipboard!',
     'web.booking.card': 'Card',
     'web.booking.change': 'Change',
-    'web.booking.confirm_request_specialist': 'Confirm & Request Specialist',
+    'web.booking.confirm_request_specialist': 'Confirm & Request Professional',
     'web.booking.confirmed': 'CONFIRMED',
     'web.booking.could_not_check_this_pin':
         'Could not check this PIN code. Please try again.',
@@ -175,8 +175,8 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.fixkaro_service_guarantee': '30-day service warranty',
     'web.booking.fixkaro_verified': 'FixKaro Verified',
     'web.booking.fixkaro_verified_specialists_operate_in':
-        'FixKaro verified specialists operate in your area.',
-    'web.booking.fixkaro_verified_technician': 'FixKaro Verified Technician',
+        'FixKaro verified professionals operate in your area.',
+    'web.booking.fixkaro_verified_technician': 'FixKaro Verified Professional',
     'web.booking.flat_house_building': 'Flat / House / Building',
     'web.booking.flexible_timing': 'Flexible timing',
     'web.booking.fri': 'Fri',
@@ -282,7 +282,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.30_day_service_warranty': '30-Day Service Warranty',
     'web.booking_details.are_you_sure_you_want': 'Cancel booking #{bookingId}?',
     'web.booking_details.assigned_service_specialist':
-        'Assigned Service Specialist',
+        'Assigned Service Professional',
     'web.booking_details.background_checked_trained_professional': 'ID checked by FixKaro',
     'web.booking_details.base_service_charge': 'Base Service Charge',
     'web.booking_details.bill_details': 'Bill details',
@@ -298,11 +298,11 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.cancelled': 'Booking was cancelled.',
     'web.booking_details.cancelled_with_reason':
         'Booking was cancelled: {reason}',
-    'web.booking_details.chat_with_specialist': 'Chat with Specialist',
+    'web.booking_details.chat_with_specialist': 'Chat with Professional',
     'web.booking_details.checking_specialist_availability':
-        'Checking specialist availability...',
+        'Checking professional availability...',
     'web.booking_details.choose_a_convenient_date_and':
-        'Choose a convenient date and time slot for #{bookingId}. Our specialist schedule will be verified in real time.',
+        'Choose a convenient date and time slot for #{bookingId}. Our professional schedule will be verified in real time.',
     'web.booking_details.complaint_filed': 'Complaint Filed',
     'web.booking_details.confirm_cancellation': 'Confirm Cancellation',
     'web.booking_details.confirm_reschedule': 'Confirm Reschedule',
@@ -318,13 +318,13 @@ const customerWebStrings = <String, Map<String, String>>{
         'Estimated Arrival Countdown',
     'web.booking_details.express_fee': 'Express fee',
     'web.booking_details.extra_work': 'Extra work',
-    'web.booking_details.failed_to_reschedule': 'Failed to reschedule: {e}',
+    'web.booking_details.failed_to_reschedule': 'Could not change the time. Please try again.',
     'web.booking_details.file_a_complaint_dispute':
         'File a Complaint / Dispute',
     'web.booking_details.fixkaro_has_checked_this_professional':
         'FixKaro has checked this professional\'s identity documents',
     'web.booking_details.fixkaro_verified_technician':
-        'FixKaro Verified Technician',
+        'FixKaro Verified Professional',
     'web.booking_details.id_verified': 'ID verified',
     'web.booking_details.id_verified_by_fixkaro': 'ID verified by FixKaro',
     'web.booking_details.issue_type': 'Issue Type',
@@ -348,21 +348,21 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.satisfaction_promise': '30-day warranty',
     'web.booking_details.select_new_date': 'Select New Date',
     'web.booking_details.share_this_4_digit_code':
-        'Share this 4-digit code with your specialist upon arrival:',
+        'Share this 4-digit code with your professional upon arrival:',
     'web.booking_details.slot_conflict_detected_please_select':
         'Slot conflict detected. Please select another slot.',
     'web.booking_details.slot_unavailable_due_to_schedule':
         'Slot unavailable due to schedule conflict.',
     'web.booking_details.specialist_has_an_overlapping_booking':
-        'Specialist has an overlapping booking during this slot.',
+        'Professional has an overlapping booking during this slot.',
     'web.booking_details.specialist_is_available_for_this':
-        'Specialist is available for this slot',
-    'web.booking_details.specialist_profile': 'Specialist Profile',
+        'Professional is available for this slot',
+    'web.booking_details.specialist_profile': 'Professional Profile',
     'web.booking_details.submit_complaint': 'Submit Complaint',
     'web.booking_details.suggested_available_slots':
         'Suggested available slots:',
     'web.booking_details.taxes_gst': 'Taxes & GST',
-    'web.booking_details.technician_window_open': 'Technician Window Open',
+    'web.booking_details.technician_window_open': 'Professional Window Open',
     'web.booking_details.text': '₹{total}',
     'web.booking_details.text_2': '{day}/{month}/{year}',
     'web.booking_details.this_slot_was_just_booked':
@@ -389,7 +389,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.your_refund_was_sent_to':
         'Your refund was sent to your original payment method.',
     'web.booking_details.your_specialist_should_be_arriving':
-        'Your specialist should be arriving now!',
+        'Your professional should be arriving now!',
     'web.bottom_nav.chat': 'Chat',
     'web.bottom_nav.services': 'Services',
     'web.bottom_nav.tracking': 'Tracking',
@@ -466,20 +466,20 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.chat.please_ring_bell': 'Please ring bell',
     'web.chat.refresh_chat': 'Refresh Chat',
     'web.chat.retry': 'Retry',
-    'web.chat.type_a_message_to_your': 'Type a message to your specialist...',
+    'web.chat.type_a_message_to_your': 'Type a message to your professional...',
     'web.chat.unable_to_load_chat_messages':
         'Unable to load chat messages. Tap to retry.',
     'web.chat.what_is_your_current_eta': 'What is your current ETA?',
     'web.home.60_min_express': 'EXPRESS',
     'web.home.60_min_express_dispatch': 'EXPRESS SERVICE',
-    'web.home.a_background_checked_uniformed_technician': 'A partner whose ID we checked comes to your home. You can follow them on the map.',
+    'web.home.a_background_checked_uniformed_technician': 'A professional whose ID we checked comes to your home. You can follow them on the map.',
     'web.home.are_spare_parts_included': 'Are spare parts included?',
     'web.home.book_express_repair': 'Book Express Repair',
     'web.home.book_this_service': 'Book This Service',
     'web.home.book_trusted_electricians_plumbers_appliance':
-        'Book trusted electricians, plumbers, appliance technicians, and carpenters in minutes with upfront pricing and transparent tracking.',
+        'Book trusted electricians, plumbers, appliance professionals, and carpenters in minutes with upfront pricing and transparent tracking.',
     'web.home.book_verified_repair_technicians_with':
-        'Book verified repair technicians with upfront pricing and live tracking.',
+        'Book verified repair professionals with upfront pricing and live tracking.',
     'web.home.can_i_reschedule_or_cancel': 'Can I reschedule or cancel?',
     'web.home.cancellation_refund_policy': 'Cancellation & Refund Policy',
     'web.home.change': '• Change',
@@ -496,7 +496,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.explore_catalog': 'Explore Catalog',
     'web.home.explore_service_categories': 'Explore Service Categories',
     'web.home.express_dispatch_in_select_serviceable':
-        '*Express dispatch in select serviceable zones; turnaround subject to specialist availability.',
+        '*Express dispatch in select serviceable zones; turnaround subject to professional availability.',
     'web.home.frequently_asked_questions': 'FREQUENTLY ASKED QUESTIONS',
     'web.home.got_questions_we_ve_got': 'Got Questions? We\'ve Got Answers.',
     'web.home.help': 'Help',
@@ -530,8 +530,8 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.service_location': 'Service Location: {displayName} ({pincode})',
     'web.home.service_overview': 'Service Overview',
     'web.home.services': 'Services',
-    'web.home.short_circuit_burst_pipe_water': 'Short circuit or burst pipe? Switch off power or water first. Then book a partner.',
-    'web.home.short_circuit_pipe_burst_water': 'Short circuit or burst pipe? Switch off power or water first. Then book a partner.',
+    'web.home.short_circuit_burst_pipe_water': 'Short circuit or burst pipe? Switch off power or water first. Then book a professional.',
+    'web.home.short_circuit_pipe_burst_water': 'Short circuit or burst pipe? Switch off power or water first. Then book a professional.',
     'web.home.simple_3_step_process': 'SIMPLE 3-STEP PROCESS',
     'web.home.standard_estimate': 'Standard Estimate',
     'web.home.starting_from': 'Starting from',
@@ -542,7 +542,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'The price covers the service described. If parts or extra work are needed, you get a price in the app and nothing is charged unless you approve it.',
     'web.home.urgent_breakdown_pro_at_doorstep': 'Urgent problem? Ask for Express.',
     'web.home.urgent_breakdown_pro_at_your': 'Urgent problem? Ask for Express.',
-    'web.home.verified_specialist_arrives': 'Verified Specialist Arrives',
+    'web.home.verified_specialist_arrives': 'Verified Professional Arrives',
     'web.home.view_all': 'View All',
     'web.home.view_deals': 'View Deals',
     'web.home.yes_from_my_bookings_free':
@@ -584,7 +584,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'Failed to sync latest bookings from server.',
     'web.my_bookings.log_in_now': 'Log In Now',
     'web.my_bookings.log_in_to_view_your': 'Log In to View Your Bookings',
-    'web.my_bookings.matching_specialist': 'Matching specialist...',
+    'web.my_bookings.matching_specialist': 'Matching professional...',
     'web.my_bookings.my_service_bookings': 'My Service Bookings',
     'web.my_bookings.need_a_home_repair_browse':
         'Need a home repair? Browse our catalog and book an expert today.',
@@ -593,7 +593,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.my_bookings.rate_fix': 'Rate Fix',
     'web.my_bookings.rated': '{rating} ★ Rated',
     'web.my_bookings.receipt': 'Receipt',
-    'web.my_bookings.specialist': 'Specialist: {workerName}',
+    'web.my_bookings.specialist': 'Professional: {workerName}',
     'web.my_bookings.status': 'Status: {steps}',
     'web.my_bookings.step_assigned': 'Assigned',
     'web.my_bookings.step_confirmed': 'Confirmed',
@@ -602,7 +602,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.my_bookings.sync_latest_status': 'Sync latest status',
     'web.my_bookings.text': '₹{totalPrice}',
     'web.my_bookings.track_active_repairs_view_booking':
-        'Track active repairs, view booking receipts, and connect directly with assigned specialists.',
+        'Track active repairs, view booking receipts, and connect directly with assigned professionals.',
     'web.my_bookings.track_live': 'Track Live',
     'web.my_bookings.track_live_progress_review_invoices':
         'Track live progress, review invoices, and manage bookings.',
@@ -757,9 +757,9 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.rating.rate_your_service': 'Rate Your Service',
     'web.rating.share_your_repair_experience':
         'Share your repair experience...',
-    'web.rating.specialist': 'Specialist: {workerName}',
+    'web.rating.specialist': 'Professional: {workerName}',
     'web.rating.submit_rating_review': 'Submit Rating & Review',
-    'web.rating.tap_a_star_to_rate': 'Tap a star to rate your specialist',
+    'web.rating.tap_a_star_to_rate': 'Tap a star to rate your professional',
     'web.rating.thank_you_your_rating_and':
         'Thank you! Your rating and review have been submitted.',
     'web.rating.what_went_well': 'What went well?',
@@ -809,7 +809,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'How to claim free rework if repair issue recurs',
     'web.support.how_to_download_official_gst': 'How to get your receipt',
     'web.support.how_to_reschedule_a_booking':
-        'How to reschedule a booking before technician arrival',
+        'How to reschedule a booking before professional arrival',
     'web.support.issue_category': 'Issue Category',
     'web.support.link_booking_optional': 'Link Booking (Optional)',
     'web.support.money_debited_but_booking_status':
@@ -825,7 +825,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.refund_timeframe_for_cancelled_bookings':
         'Refunds for cancelled bookings',
     'web.support.rescheduling_technician_delay_slot_changes':
-        'Rescheduling, technician delay, slot changes, or cancellation queries',
+        'Rescheduling, professional delay, slot changes, or cancellation queries',
     'web.support.resolution': 'Resolution: {resolutionNote}',
     'web.support.select_a_recent_booking': 'Select a recent booking',
     'web.support.select_an_issue_topic_below':
@@ -844,7 +844,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.use_the_raise_ticket_tab':
         'Use the "Raise Ticket" tab if you need assistance with an order.',
     'web.support.what_to_do_if_technician':
-        'What to do if technician is running late beyond slot',
+        'What to do if professional is running late beyond slot',
     'web.support.your_ticket_was_not_sent':
         'Your ticket was not sent. Please try again.',
     'web.tracking.active_diagnostic_and_service_underway':
@@ -853,12 +853,12 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.booking': 'Booking {displayReference}',
     'web.tracking.booking_cancelled': 'Booking Cancelled',
     'web.tracking.booking_placed': 'Booking Placed',
-    'web.tracking.chat_with_specialist': 'Chat with Specialist',
+    'web.tracking.chat_with_specialist': 'Chat with Professional',
     'web.tracking.completion_pin': 'Completion PIN',
     'web.tracking.confirm': 'Confirm',
     'web.tracking.confirm_cash_payment': 'Confirm Cash Payment',
     'web.tracking.confirm_cash_payment_of_paid':
-        'Confirm cash payment of ₹{totalPrice} paid to specialist?',
+        'Confirm cash payment of ₹{totalPrice} paid to professional?',
     'web.tracking.confirm_completion_rate': 'Confirm Completion & Rate',
     'web.tracking.connecting_to_live_location':
         'Connecting to live location...',
@@ -868,7 +868,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'Diagnostic & active repair underway',
     'web.tracking.doorstep_arrival_repair': 'Doorstep Arrival & Repair',
     'web.tracking.establishing_gps_connection_with_your':
-        'Establishing GPS connection with your specialist',
+        'Establishing GPS connection with your professional',
     'web.tracking.estimated_arrival_minutes':
         'Estimated arrival: ~{eta} minutes',
     'web.tracking.fixkaro_help_safety': 'FixKaro Help & Safety',
@@ -880,9 +880,9 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.live_service_tracking': 'Live Service Tracking',
     'web.tracking.live_updated_s_ago': 'Live • Updated {freshnessSecs}s ago',
     'web.tracking.location_will_resume_when_specialist':
-        'Location will resume when specialist is back online',
-    'web.tracking.matching_specialist': 'Matching specialist',
-    'web.tracking.matching_your_specialist': 'Matching Your Specialist...',
+        'Location will resume when professional is back online',
+    'web.tracking.matching_specialist': 'Matching professional',
+    'web.tracking.matching_your_specialist': 'Matching Your Professional...',
     'web.tracking.no_active_service_in_progress':
         'No Active Service in Progress',
     'web.tracking.on_the_way': 'On The Way',
@@ -905,20 +905,20 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.settle_with_cash': 'Settle with Cash',
     'web.tracking.share_after_work_is_done': 'Share after work is done',
     'web.tracking.share_with_pro_on_arrival': 'Share with pro on arrival',
-    'web.tracking.specialist': 'Specialist',
+    'web.tracking.specialist': 'Professional',
     'web.tracking.specialist_arrived_at_doorstep':
-        'Specialist Arrived at Doorstep',
+        'Professional Arrived at Doorstep',
     'web.tracking.specialist_arrived_at_location':
-        'Specialist arrived at location',
-    'web.tracking.specialist_assigned': 'Specialist Assigned',
-    'web.tracking.specialist_is_on_the_way': 'Specialist is On The Way',
+        'Professional arrived at location',
+    'web.tracking.specialist_assigned': 'Professional Assigned',
+    'web.tracking.specialist_is_on_the_way': 'Professional is On The Way',
     'web.tracking.specialist_location_will_appear_here':
-        'Specialist location will appear here once en route',
+        'Professional location will appear here once en route',
     'web.tracking.start_service_otp': 'Start Service OTP',
     'web.tracking.technician_is_en_route_to':
-        'Technician is en route to address',
+        'Professional is en route to address',
     'web.tracking.technician_is_waiting_at_your':
-        'Technician is waiting at your doorstep/gate.',
+        'Professional is waiting at your doorstep/gate.',
     'web.tracking.view_booking_invoice_details':
         'View Booking & Invoice Details',
     'web.tracking.view_receipt': 'View receipt',
@@ -928,20 +928,20 @@ const customerWebStrings = <String, Map<String, String>>{
         'You do not have any live bookings currently en route or in progress.',
     'web.tracking.your_professional_is_on_the':
         'Your professional is on the way.',
-    'web.tracking.your_specialist_is_assigned': 'Your Specialist is Assigned',
+    'web.tracking.your_specialist_is_assigned': 'Your Professional is Assigned',
     'web.booking_details.complaint_not_sent': 'Your complaint was not sent. Check your internet and try again.',
   },
   'hi': {
     'web.cash_due.nothing': 'इस बुकिंग के लिए और कुछ नहीं देना है।',
-    'web.support.payment_cash_only': 'भुगतान: अपने प्रोफ़ेशनल को कैश। ऑनलाइन भुगतान उपलब्ध नहीं है।',
+    'web.support.payment_cash_only': 'भुगतान: अपने प्रोफ़ेशनल को नकद। ऑनलाइन भुगतान उपलब्ध नहीं है।',
     'web.chat.open_from_booking': 'अपनी किसी बुकिंग से चैट खोलें।',
-    'web.cash_due.amount': 'अपने प्रोफ़ेशनल को ₹{amount} कैश दें। ऑनलाइन भुगतान उपलब्ध नहीं है।',
-    'web.cash_due.no_amount': 'काम के बाद अपने प्रोफ़ेशनल को कैश दें। ऑनलाइन भुगतान उपलब्ध नहीं है।',
+    'web.cash_due.amount': 'अपने प्रोफ़ेशनल को ₹{amount} नकद दें। ऑनलाइन भुगतान उपलब्ध नहीं है।',
+    'web.cash_due.no_amount': 'काम के बाद अपने प्रोफ़ेशनल को नकद दें। ऑनलाइन भुगतान उपलब्ध नहीं है।',
     'web.my_bookings.how_to_pay': 'भुगतान कैसे करें',
     'web.booking_details.cancelled_refund_failed':
         'बुकिंग रद्द हो गई, लेकिन आपका रिफंड नहीं भेजा जा सका। रिफंड के लिए कृपया सपोर्ट से संपर्क करें।',
     'web.booking_details.cancelled_refund_confirming':
-        'बुकिंग रद्द हो गई। आपका रिफंड बैंक से कन्फर्म हो रहा है; आपको कुछ करने की ज़रूरत नहीं है।',
+        'बुकिंग रद्द हो गई। आपका रिफंड बैंक से पक्का हो रहा है; आपको कुछ करने की ज़रूरत नहीं है।',
     'web.booking.youpi_done': 'मैंने पैसे भेज दिए हैं',
     'web.booking.youpi_open_upi': 'UPI भुगतान खोलें',
     'web.booking.youpi_pay_body': 'ठीक {amount} भेजें, पैसे समेत, ताकि हम आपका भुगतान पहचान सकें। भुगतान मिलते ही आपकी बुकिंग पक्की हो जाएगी।',
@@ -954,7 +954,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.pincode_hint': 'जैसे 474001',
     'web.cart.saved': 'सेव हो गया',
     'web.booking.confirming': 'पुष्टि हो रही है...',
-    'web.booking.express_duration': 'एक्सप्रेस (पार्टनर खाली हो तो)',
+    'web.booking.express_duration': 'एक्सप्रेस (प्रोफ़ेशनल खाली हो तो)',
     'web.support.cat_other': 'सेवा की दूसरी समस्या',
     'web.support.cat_warranty': '30 दिन की वारंटी और दोबारा काम का दावा',
     'web.support.cat_payment': 'भुगतान, रिफंड और बिल',
@@ -1025,14 +1025,14 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.address.street_road_sector': 'गली / रोड / सेक्टर *',
     'web.address.update_address': 'पता अपडेट करें',
     'web.address.where_should_our_verified_professional':
-        'हमारा जांचा-परखा प्रोफेशनल कहां पहुंचे?',
+        'हमारा जांचा-परखा प्रोफ़ेशनल कहां पहुंचे?',
     'web.auth.6_digit_otp_code': '6 अंकों का OTP कोड',
     'web.auth.6_digit_otp_dispatched_to':
         '6 अंकों का OTP {phone} पर भेज दिया गया है।',
     'web.auth.by_continuing_you_agree_to':
         'FixKaro के सेवा की शर्तों और गोपनीयता नीति से आप सहमत हैं।',
     'web.auth.continue_with_phone': 'फ़ोन से आगे बढ़ें',
-    'web.auth.customer_login': 'कस्टमर लॉगिन',
+    'web.auth.customer_login': 'ग्राहक लॉगिन',
     'web.auth.invalid_or_expired_otp_code':
         'OTP गलत है या पुराना हो गया है। कृपया जांचकर दोबारा कोशिश करें।',
     'web.auth.mobile_phone_number': 'मोबाइल नंबर',
@@ -1043,7 +1043,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.auth.send_otp': 'OTP भेजें',
     'web.auth.unable_to_send_otp_please':
         'OTP नहीं भेजा जा सका। कृपया इंटरनेट जांचें और दोबारा कोशिश करें।',
-    'web.auth.verify_log_in': 'वेरिफाई करें और लॉग इन करें',
+    'web.auth.verify_log_in': 'पुष्टि करें और लॉग इन करें',
     'web.booking.1_select_service_tier': '1. सेवा का प्रकार चुनें',
     'web.booking.2_service_address': '2. सेवा का पता',
     'web.booking.30_day_service_warranty': '30 दिन की सेवा वारंटी',
@@ -1056,10 +1056,10 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.are_you_sure_you_want':
         'क्या आप "{title}" को सेव किए गए पतों से हटाना चाहते हैं?',
     'web.booking.back': 'वापस',
-    'web.booking.background_checked_trained_professional': 'FixKaro ने पहचान पत्र जाँचा है',
+    'web.booking.background_checked_trained_professional': 'FixKaro ने पहचान पत्र जांचा है',
     'web.booking.base_service_price': 'बेसिक सेवा कीमत',
     'web.booking.book_a_repair': 'रिपेयर बुक करें',
-    'web.booking.booking_confirmed': 'बुकिंग कन्फर्म हो गई!',
+    'web.booking.booking_confirmed': 'बुकिंग पक्की हो गई!',
     'web.booking.booking_creation_failed_please_check':
         'बुकिंग नहीं हो पाई। कृपया इंटरनेट जांचें और दोबारा कोशिश करें।',
     'web.booking.booking_for_family_member_or':
@@ -1068,8 +1068,8 @@ const customerWebStrings = <String, Map<String, String>>{
         'बुकिंग ID क्लिपबोर्ड पर कॉपी हो गई!',
     'web.booking.card': 'कार्ड',
     'web.booking.change': 'बदलें',
-    'web.booking.confirm_request_specialist': 'कन्फर्म करें और विशेषज्ञ बुलाएं',
-    'web.booking.confirmed': 'कन्फर्म',
+    'web.booking.confirm_request_specialist': 'पक्का करें और प्रोफ़ेशनल बुलाएं',
+    'web.booking.confirmed': 'पक्की',
     'web.booking.could_not_check_this_pin':
         'यह PIN कोड जांचा नहीं जा सका। कृपया दोबारा कोशिश करें।',
     'web.booking.could_not_get_the_price':
@@ -1096,10 +1096,10 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.express_priority_dispatch_subject_to':
         'एक्सप्रेस प्रायोरिटी सेवा (उपलब्धता के अनुसार)',
     'web.booking.fixkaro_service_guarantee': '30 दिन की सेवा वारंटी',
-    'web.booking.fixkaro_verified': 'FixKaro वेरिफाइड',
+    'web.booking.fixkaro_verified': 'FixKaro सत्यापित',
     'web.booking.fixkaro_verified_specialists_operate_in':
-        'FixKaro के वेरिफाइड विशेषज्ञ आपके इलाके में सेवा देते हैं।',
-    'web.booking.fixkaro_verified_technician': 'FixKaro वेरिफाइड तकनीशियन',
+        'FixKaro के सत्यापित प्रोफ़ेशनल आपके इलाके में सेवा देते हैं।',
+    'web.booking.fixkaro_verified_technician': 'FixKaro सत्यापित प्रोफ़ेशनल',
     'web.booking.flat_house_building': 'फ्लैट / मकान / बिल्डिंग',
     'web.booking.flexible_timing': 'लचीला समय',
     'web.booking.fri': 'शुक्र',
@@ -1139,11 +1139,11 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.please_provide_complete_service_address':
         'सेवा के पते की पूरी जानकारी दें।',
     'web.booking.please_sign_in_with_your':
-        'अपनी बुकिंग कन्फर्म करने के लिए कृपया मोबाइल नंबर से साइन इन करें।',
+        'अपनी बुकिंग पक्की करने के लिए कृपया मोबाइल नंबर से साइन इन करें।',
     'web.booking.please_specify_the_custom_relationship': 'कृपया रिश्ता बताएं।',
     'web.booking.previous_step': 'पिछला स्टेप',
     'web.booking.priority_dispatch_where_available_the':
-        'प्रायोरिटी सेवा, जहां उपलब्ध हो। शुल्क कन्फर्म करने से पहले दिखाया जाता है।',
+        'प्रायोरिटी सेवा, जहां उपलब्ध हो। शुल्क पक्का करने से पहले दिखाया जाता है।',
     'web.booking.promo_discount': 'प्रोमो छूट ({code})',
     'web.booking.qty': '{selectedOption} (मात्रा: {quantity})',
     'web.booking.quantity': 'मात्रा: ',
@@ -1182,7 +1182,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.text_2': '{formattedDate} • {timeSlot}',
     'web.booking.text_3': '₹{totalPrice} ({paymentMethod})',
     'web.booking.the_final_price_is_please':
-        'अंतिम कीमत ₹{computePayableAmount} है। कृपया फिर से कन्फर्म करें।',
+        'अंतिम कीमत ₹{computePayableAmount} है। कृपया फिर से पक्का करें।',
     'web.booking.thu': 'गुरु',
     'web.booking.tier': 'टियर',
     'web.booking.track_live_booking_status': 'बुकिंग की लाइव स्थिति ट्रैक करें',
@@ -1198,14 +1198,14 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking.view_receipt': 'रसीद देखें',
     'web.booking.wed': 'बुध',
     'web.booking.you_see_the_exact_price':
-        'कन्फर्म करने से पहले आपको सही कीमत दिखती है।',
+        'पक्का करने से पहले आपको सही कीमत दिखती है।',
     'web.booking.your_service_request_has_been':
         'आपकी सेवा का अनुरोध हमारी डिस्पैच टीम को मिल गया है।',
     'web.booking_details.30_day_service_warranty': '30 दिन की सेवा वारंटी',
     'web.booking_details.are_you_sure_you_want': 'बुकिंग #{bookingId} रद्द करें?',
     'web.booking_details.assigned_service_specialist':
-        'असाइन किया गया सेवा विशेषज्ञ',
-    'web.booking_details.background_checked_trained_professional': 'FixKaro ने पहचान पत्र जाँचा है',
+        'असाइन किया गया प्रोफ़ेशनल',
+    'web.booking_details.background_checked_trained_professional': 'FixKaro ने पहचान पत्र जांचा है',
     'web.booking_details.base_service_charge': 'बेसिक सेवा शुल्क',
     'web.booking_details.bill_details': 'बिल की जानकारी',
     'web.booking_details.book_again': 'दोबारा बुक करें',
@@ -1220,34 +1220,33 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.cancelled': 'बुकिंग रद्द कर दी गई।',
     'web.booking_details.cancelled_with_reason':
         'बुकिंग रद्द कर दी गई: {reason}',
-    'web.booking_details.chat_with_specialist': 'विशेषज्ञ से चैट करें',
+    'web.booking_details.chat_with_specialist': 'प्रोफ़ेशनल से चैट करें',
     'web.booking_details.checking_specialist_availability':
-        'विशेषज्ञ की उपलब्धता देखी जा रही है...',
+        'प्रोफ़ेशनल की उपलब्धता देखी जा रही है...',
     'web.booking_details.choose_a_convenient_date_and':
-        '#{bookingId} के लिए सुविधाजनक तारीख और समय चुनें। हमारे विशेषज्ञ का शेड्यूल उसी समय जांचा जाएगा।',
+        '#{bookingId} के लिए सुविधाजनक तारीख और समय चुनें। हमारे प्रोफ़ेशनल का शेड्यूल उसी समय जांचा जाएगा।',
     'web.booking_details.complaint_filed': 'शिकायत दर्ज हो गई',
-    'web.booking_details.confirm_cancellation': 'रद्द करना कन्फर्म करें',
-    'web.booking_details.confirm_reschedule': 'रीशेड्यूल कन्फर्म करें',
+    'web.booking_details.confirm_cancellation': 'रद्द करना पक्का करें',
+    'web.booking_details.confirm_reschedule': 'नया समय पक्का करें',
     'web.booking_details.contact_support_if_you_have':
         'कोई भी चिंता हो तो सपोर्ट से संपर्क करें',
     'web.booking_details.could_not_cancel_the_booking':
         'बुकिंग रद्द नहीं हो पाई। कृपया दोबारा कोशिश करें।',
     'web.booking_details.describe_the_issue_in_detail':
         'समस्या विस्तार से बताएं...',
-    'web.booking_details.doorstep_verification_pin':
-        'दरवाज़े पर वेरिफिकेशन PIN',
+    'web.booking_details.doorstep_verification_pin': 'दरवाज़े पर बताने वाला PIN',
     'web.booking_details.estimated_arrival_countdown':
         'पहुंचने का अनुमानित समय',
     'web.booking_details.express_fee': 'एक्सप्रेस शुल्क',
     'web.booking_details.extra_work': 'अतिरिक्त काम',
-    'web.booking_details.failed_to_reschedule': 'रीशेड्यूल नहीं हो पाया: {e}',
+    'web.booking_details.failed_to_reschedule': 'समय नहीं बदला जा सका। फिर कोशिश करें।',
     'web.booking_details.file_a_complaint_dispute': 'शिकायत / विवाद दर्ज करें',
     'web.booking_details.fixkaro_has_checked_this_professional':
-        'FixKaro ने इस प्रोफेशनल के पहचान पत्र जांच लिए हैं',
+        'FixKaro ने इस प्रोफ़ेशनल के पहचान पत्र जांच लिए हैं',
     'web.booking_details.fixkaro_verified_technician':
-        'FixKaro वेरिफाइड तकनीशियन',
-    'web.booking_details.id_verified': 'ID वेरिफाइड',
-    'web.booking_details.id_verified_by_fixkaro': 'FixKaro द्वारा ID वेरिफाइड',
+        'FixKaro सत्यापित प्रोफ़ेशनल',
+    'web.booking_details.id_verified': 'ID सत्यापित',
+    'web.booking_details.id_verified_by_fixkaro': 'FixKaro द्वारा ID सत्यापित',
     'web.booking_details.issue_type': 'समस्या का प्रकार',
     'web.booking_details.jobs_completed': '•  {completedJobs} काम पूरे किए',
     'web.booking_details.keep_booking': 'बुकिंग रखें',
@@ -1264,34 +1263,33 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.rating': '{rating} रेटिंग',
     'web.booking_details.reason_for_cancellation': 'रद्द करने का कारण',
     'web.booking_details.report_an_issue': 'समस्या बताएं',
-    'web.booking_details.reschedule': 'रीशेड्यूल करें',
+    'web.booking_details.reschedule': 'समय बदलें',
     'web.booking_details.same_issue_within_30_days': '30 दिन में वही दिक्कत? दोबारा काम की मज़दूरी नहीं लगेगी।',
     'web.booking_details.satisfaction_promise': '30 दिन की वारंटी',
     'web.booking_details.select_new_date': 'नई तारीख चुनें',
     'web.booking_details.share_this_4_digit_code':
-        'पहुंचने पर विशेषज्ञ को यह 4 अंकों का कोड बताएं:',
+        'पहुंचने पर प्रोफ़ेशनल को यह 4 अंकों का कोड बताएं:',
     'web.booking_details.slot_conflict_detected_please_select':
         'स्लॉट में टकराव है। कृपया दूसरा स्लॉट चुनें।',
     'web.booking_details.slot_unavailable_due_to_schedule':
         'शेड्यूल में टकराव के कारण स्लॉट उपलब्ध नहीं है।',
     'web.booking_details.specialist_has_an_overlapping_booking':
-        'इस स्लॉट में विशेषज्ञ की दूसरी बुकिंग है।',
+        'इस स्लॉट में प्रोफ़ेशनल की दूसरी बुकिंग है।',
     'web.booking_details.specialist_is_available_for_this':
-        'विशेषज्ञ इस स्लॉट के लिए उपलब्ध हैं',
-    'web.booking_details.specialist_profile': 'विशेषज्ञ की प्रोफाइल',
+        'प्रोफ़ेशनल इस स्लॉट के लिए उपलब्ध हैं',
+    'web.booking_details.specialist_profile': 'प्रोफ़ेशनल की प्रोफाइल',
     'web.booking_details.submit_complaint': 'शिकायत भेजें',
     'web.booking_details.suggested_available_slots': 'उपलब्ध सुझाए गए स्लॉट:',
     'web.booking_details.taxes_gst': 'टैक्स और GST',
-    'web.booking_details.technician_window_open': 'तकनीशियन विंडो खुली है',
+    'web.booking_details.technician_window_open': 'प्रोफ़ेशनल विंडो खुली है',
     'web.booking_details.text': '₹{total}',
     'web.booking_details.text_2': '{day}/{month}/{year}',
     'web.booking_details.this_slot_was_just_booked':
         'यह स्लॉट अभी किसी दूसरे ग्राहक ने बुक कर लिया।',
     'web.booking_details.tomorrow': 'कल',
-    'web.booking_details.trust_verification': 'भरोसा और वेरिफिकेशन',
-    'web.booking_details.unable_to_confirm_reschedule_slot':
-        'रीशेड्यूल कन्फर्म नहीं हो पाया। हो सकता है स्लॉट अब खाली न हो।',
-    'web.booking_details.verification_in_progress': 'वेरिफिकेशन चल रहा है',
+    'web.booking_details.trust_verification': 'भरोसा और सत्यापन',
+    'web.booking_details.unable_to_confirm_reschedule_slot': 'नया समय पक्का नहीं हो पाया। हो सकता है वह समय अब खाली न हो।',
+    'web.booking_details.verification_in_progress': 'सत्यापन चल रहा है',
     'web.booking_details.view_receipt': 'रसीद देखें',
     'web.booking_details.visit_in_day': '{days} दिन में विज़िट ({timeSlot})',
     'web.booking_details.visit_in_days': '{days} दिन में विज़िट ({timeSlot})',
@@ -1300,7 +1298,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.visit_in_m_s': '{minutes} मि {seconds} से में विज़िट',
     'web.booking_details.warranty_guarantee': 'वारंटी और गारंटी',
     'web.booking_details.we_are_finding_your_professional':
-        'हम आपके प्रोफेशनल को ढूंढ रहे हैं',
+        'हम आपके प्रोफ़ेशनल को ढूंढ रहे हैं',
     'web.booking_details.you_were_not_charged': 'आपसे कोई पैसा नहीं लिया गया।',
     'web.booking_details.your_complaint_has_been_registered':
         'आपकी शिकायत दर्ज हो गई है। हमारी टीम इसे देखेगी।',
@@ -1309,7 +1307,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.booking_details.your_refund_was_sent_to':
         'आपका रिफंड आपके पुराने भुगतान तरीके में भेज दिया गया।',
     'web.booking_details.your_specialist_should_be_arriving':
-        'आपके विशेषज्ञ अब पहुंचने ही वाले हैं!',
+        'आपके प्रोफ़ेशनल अब पहुंचने ही वाले हैं!',
     'web.bottom_nav.chat': 'चैट',
     'web.bottom_nav.services': 'सेवाएं',
     'web.bottom_nav.tracking': 'ट्रैकिंग',
@@ -1386,23 +1384,23 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.chat.please_ring_bell': 'कृपया घंटी बजा दें',
     'web.chat.refresh_chat': 'चैट रिफ्रेश करें',
     'web.chat.retry': 'दोबारा कोशिश करें',
-    'web.chat.type_a_message_to_your': 'अपने विशेषज्ञ को मैसेज लिखें...',
+    'web.chat.type_a_message_to_your': 'अपने प्रोफ़ेशनल को मैसेज लिखें...',
     'web.chat.unable_to_load_chat_messages':
         'चैट मैसेज नहीं खुल पाए। दोबारा कोशिश करने के लिए छुएं।',
     'web.chat.what_is_your_current_eta': 'आपका अभी का ETA क्या है?',
     'web.home.60_min_express': 'एक्सप्रेस',
     'web.home.60_min_express_dispatch': 'एक्सप्रेस सेवा',
-    'web.home.a_background_checked_uniformed_technician': 'पहचान जाँचा हुआ पार्टनर आपके घर आएगा। आप नक्शे पर देख सकते हैं।',
+    'web.home.a_background_checked_uniformed_technician': 'पहचान जांचा हुआ प्रोफ़ेशनल आपके घर आएगा। आप नक्शे पर देख सकते हैं।',
     'web.home.are_spare_parts_included':
         'क्या स्पेयर पार्ट्स कीमत में शामिल हैं?',
     'web.home.book_express_repair': 'एक्सप्रेस रिपेयर बुक करें',
     'web.home.book_this_service': 'यह सेवा बुक करें',
     'web.home.book_trusted_electricians_plumbers_appliance':
-        'कुछ ही मिनटों में भरोसेमंद इलेक्ट्रीशियन, प्लंबर, अप्लायंस तकनीशियन और कारपेंटर बुक करें। कीमत पहले से पता, ट्रैकिंग साफ।',
+        'कुछ ही मिनटों में भरोसेमंद इलेक्ट्रीशियन, प्लंबर, अप्लायंस प्रोफ़ेशनल और कारपेंटर बुक करें। कीमत पहले से पता, ट्रैकिंग साफ।',
     'web.home.book_verified_repair_technicians_with':
-        'पहले से तय कीमत और लाइव ट्रैकिंग के साथ जांचे-परखे रिपेयर तकनीशियन बुक करें।',
+        'पहले से तय कीमत और लाइव ट्रैकिंग के साथ जांचे-परखे रिपेयर प्रोफ़ेशनल बुक करें।',
     'web.home.can_i_reschedule_or_cancel':
-        'क्या मैं बुकिंग रीशेड्यूल या रद्द कर सकता हूं?',
+        'क्या मैं बुकिंग का समय बदल या रद्द कर सकता हूं?',
     'web.home.cancellation_refund_policy': 'रद्द करने और रिफंड की नीति',
     'web.home.change': '• बदलें',
     'web.home.choose_what_you_need_help': 'बताइए, आपको किस काम में मदद चाहिए',
@@ -1417,11 +1415,11 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.explore_catalog': 'कैटलॉग देखें',
     'web.home.explore_service_categories': 'सेवा की श्रेणियां देखें',
     'web.home.express_dispatch_in_select_serviceable':
-        '*एक्सप्रेस सेवा चुनिंदा सेवा क्षेत्रों में उपलब्ध है; समय विशेषज्ञ की उपलब्धता पर निर्भर करता है।',
+        '*एक्सप्रेस सेवा चुनिंदा सेवा क्षेत्रों में उपलब्ध है; समय प्रोफ़ेशनल की उपलब्धता पर निर्भर करता है।',
     'web.home.frequently_asked_questions': 'अक्सर पूछे जाने वाले सवाल',
     'web.home.got_questions_we_ve_got': 'कोई सवाल है? हमारे पास जवाब हैं।',
     'web.home.help': 'मदद',
-    'web.home.help_support': 'मदद और सहायता',
+    'web.home.help_support': 'मदद और सपोर्ट',
     'web.home.home_services_at_your_doorstep':
         'आपके दरवाज़े पर घरेलू सेवाएं, बुक करने से पहले पूरी कीमत के साथ।',
     'web.home.how_do_i_pay': 'मैं भुगतान कैसे करूं?',
@@ -1451,8 +1449,8 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.service_location': 'सेवा का पता: {displayName} ({pincode})',
     'web.home.service_overview': 'सेवा का ब्योरा',
     'web.home.services': 'सेवाएं',
-    'web.home.short_circuit_burst_pipe_water': 'शॉर्ट सर्किट या पाइप फटा? पहले बिजली या पानी बंद करें। फिर पार्टनर बुक करें।',
-    'web.home.short_circuit_pipe_burst_water': 'शॉर्ट सर्किट या पाइप फटा? पहले बिजली या पानी बंद करें। फिर पार्टनर बुक करें।',
+    'web.home.short_circuit_burst_pipe_water': 'शॉर्ट सर्किट या पाइप फटा? पहले बिजली या पानी बंद करें। फिर प्रोफ़ेशनल बुक करें।',
+    'web.home.short_circuit_pipe_burst_water': 'शॉर्ट सर्किट या पाइप फटा? पहले बिजली या पानी बंद करें। फिर प्रोफ़ेशनल बुक करें।',
     'web.home.simple_3_step_process': 'आसान 3 स्टेप',
     'web.home.standard_estimate': 'स्टैंडर्ड अनुमान',
     'web.home.starting_from': 'शुरुआती कीमत',
@@ -1463,11 +1461,11 @@ const customerWebStrings = <String, Map<String, String>>{
         'कीमत में बताई गई सेवा शामिल है। पार्ट्स या अतिरिक्त काम लगे तो आपको ऐप में कीमत दिखेगी, और आपकी मंज़ूरी के बिना कोई पैसा नहीं लिया जाएगा।',
     'web.home.urgent_breakdown_pro_at_doorstep': 'जल्दी चाहिए? एक्सप्रेस चुनें।',
     'web.home.urgent_breakdown_pro_at_your': 'जल्दी चाहिए? एक्सप्रेस चुनें।',
-    'web.home.verified_specialist_arrives': 'वेरिफाइड विशेषज्ञ आता है',
+    'web.home.verified_specialist_arrives': 'सत्यापित प्रोफ़ेशनल आता है',
     'web.home.view_all': 'सभी देखें',
     'web.home.view_deals': 'डील देखें',
     'web.home.yes_from_my_bookings_free':
-        'हां, My Bookings से, आपका प्रोफेशनल रास्ते में आने तक मुफ्त। उसके बाद रद्द करने का शुल्क लगता है, जो कन्फर्म करने से पहले आपको दिखता है।',
+        'हां, \'मेरी बुकिंग\' से, आपका प्रोफ़ेशनल रास्ते में आने तक मुफ्त। उसके बाद रद्द करने का शुल्क लगता है, जो पक्का करने से पहले आपको दिखता है।',
     'web.home.yes_if_the_same_problem':
         'हां। अगर वही समस्या 30 दिन के अंदर दोबारा आए, तो मेरी बुकिंग से मुफ्त दोबारा काम करवाएं।',
     'web.location.apply': 'लगाएं',
@@ -1507,7 +1505,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.my_bookings.log_in_now': 'अभी लॉग इन करें',
     'web.my_bookings.log_in_to_view_your':
         'अपनी बुकिंग देखने के लिए लॉग इन करें',
-    'web.my_bookings.matching_specialist': 'विशेषज्ञ ढूंढा जा रहा है...',
+    'web.my_bookings.matching_specialist': 'प्रोफ़ेशनल ढूंढा जा रहा है...',
     'web.my_bookings.my_service_bookings': 'मेरी सेवा बुकिंग',
     'web.my_bookings.need_a_home_repair_browse':
         'घर में कोई रिपेयर करवानी है? हमारा कैटलॉग देखें और आज ही एक्सपर्ट बुक करें।',
@@ -1516,16 +1514,16 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.my_bookings.rate_fix': 'रेट करें',
     'web.my_bookings.rated': '{rating} ★ रेटिंग',
     'web.my_bookings.receipt': 'रसीद',
-    'web.my_bookings.specialist': 'विशेषज्ञ: {workerName}',
+    'web.my_bookings.specialist': 'प्रोफ़ेशनल: {workerName}',
     'web.my_bookings.status': 'स्थिति: {steps}',
     'web.my_bookings.step_assigned': 'असाइन हुआ',
-    'web.my_bookings.step_confirmed': 'कन्फर्म',
+    'web.my_bookings.step_confirmed': 'पक्की',
     'web.my_bookings.step_in_progress': 'काम जारी',
     'web.my_bookings.step_of': 'स्टेप {activeIdx} / {stepsCount}',
     'web.my_bookings.sync_latest_status': 'ताज़ा स्थिति लें',
     'web.my_bookings.text': '₹{totalPrice}',
     'web.my_bookings.track_active_repairs_view_booking':
-        'चालू रिपेयर ट्रैक करें, बुकिंग की रसीद देखें और असाइन किए गए विशेषज्ञ से सीधे जुड़ें।',
+        'चालू रिपेयर ट्रैक करें, बुकिंग की रसीद देखें और असाइन किए गए प्रोफ़ेशनल से सीधे जुड़ें।',
     'web.my_bookings.track_live': 'लाइव ट्रैक करें',
     'web.my_bookings.track_live_progress_review_invoices':
         'लाइव प्रगति ट्रैक करें, इनवॉइस देखें और बुकिंग संभालें।',
@@ -1537,7 +1535,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.navbar.customer': 'ग्राहक',
     'web.navbar.log_out': 'लॉग आउट',
     'web.navbar.logged_out_of_fixkaro_customer':
-        'FixKaro कस्टमर वेब से लॉग आउट हो गए।',
+        'FixKaro ग्राहक वेब से लॉग आउट हो गए।',
     'web.navbar.my_bookings': 'मेरी बुकिंग',
     'web.navbar.offers_deals': 'ऑफर और डील',
     'web.navbar.service_location': 'सेवा का पता: {displayName} ({pincode})',
@@ -1561,10 +1559,10 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.offers.expiring_soon': 'जल्द खत्म हो रहे',
     'web.offers.for_you': 'आपके लिए',
     'web.offers.hide_t_c': 'T&C छिपाएं',
-    'web.offers.min_order': 'कम से कम ऑर्डर ₹{minOrderAmount}',
+    'web.offers.min_order': 'बुकिंग कम से कम ₹{minOrderAmount}',
     'web.offers.no_expiry_date': 'कोई समाप्ति तारीख नहीं',
     'web.offers.no_matching_offers_found': 'कोई मिलता हुआ ऑफर नहीं मिला',
-    'web.offers.no_minimum_order': 'कोई न्यूनतम ऑर्डर नहीं',
+    'web.offers.no_minimum_order': 'कोई न्यूनतम रकम नहीं',
     'web.offers.off': '{value}% छूट',
     'web.offers.off_2': '₹{value} छूट',
     'web.offers.offers_coupons_center': 'ऑफर और कूपन सेंटर',
@@ -1577,7 +1575,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.payment.address': 'पता',
     'web.payment.back_to_my_bookings': 'मेरी बुकिंग पर वापस जाएं',
     'web.payment.connecting_to_payment_gateway':
-        'पेमेंट गेटवे से जुड़ रहे हैं...',
+        'भुगतान गेटवे से जुड़ रहे हैं...',
     'web.payment.copied_to_clipboard': 'क्लिपबोर्ड पर कॉपी हो गया!',
     'web.payment.cost_breakdown': 'खर्च का ब्योरा',
     'web.payment.desktop_any_app': 'डेस्कटॉप / कोई भी ऐप',
@@ -1591,7 +1589,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.payment.pay_amount': '₹{amount} का भुगतान करें',
     'web.payment.pay_now': 'अभी भुगतान करें',
     'web.payment.payment_gateway_encountered_a_network':
-        'पेमेंट गेटवे में नेटवर्क टाइमआउट हुआ। कृपया सुरक्षित तरीके से दोबारा कोशिश करें।',
+        'भुगतान गेटवे में नेटवर्क टाइमआउट हुआ। कृपया सुरक्षित तरीके से दोबारा कोशिश करें।',
     'web.payment.payment_receipt': 'भुगतान की रसीद',
     'web.payment.payment_verification_was_declined_please':
         'भुगतान की जांच नामंज़ूर हुई। कृपया अपना खाता देखें और दोबारा कोशिश करें।',
@@ -1609,22 +1607,22 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.payment.upi_qr': 'UPI QR',
     'web.payment.verifying_with_server': 'सर्वर से जांच हो रही है...',
     'web.payment.view_receipt': 'रसीद देखें',
-    'web.profile.account_support': 'खाता और सहायता',
+    'web.profile.account_support': 'खाता और सपोर्ट',
     'web.profile.add_address': 'पता जोड़ें',
     'web.profile.could_not_remove_the_address':
         'पता नहीं हट पाया। कृपया दोबारा कोशिश करें।',
-    'web.profile.customer_profile_settings': 'कस्टमर प्रोफाइल और सेटिंग',
+    'web.profile.customer_profile_settings': 'ग्राहक प्रोफाइल और सेटिंग',
     'web.profile.delete_account': 'खाता हटाएं',
     'web.profile.delete_account_warning':
-        'इससे आपका खाता तुरंत हट जाएगा और नाम, फ़ोन, ईमेल, पते, फ़ोटो और चैट मिटा दिए जाएंगे। भुगतान का रिकॉर्ड आपकी जानकारी के बिना रखा जाता है। यह वापस नहीं हो सकता, और चालू बुकिंग या बाकी भुगतान/रिफ़ंड होने पर नहीं हटेगा।',
+        'इससे आपका खाता तुरंत हट जाएगा और नाम, फ़ोन, ईमेल, पते, फ़ोटो और चैट मिटा दिए जाएंगे। भुगतान का रिकॉर्ड आपकी जानकारी के बिना रखा जाता है। यह वापस नहीं हो सकता, और चालू बुकिंग या बाकी भुगतान/रिफंड होने पर नहीं हटेगा।',
     'web.profile.delete_my_account': 'मेरा खाता हटाएं',
     'web.profile.delete_your_account': 'अपना खाता हटाएं?',
     'web.profile.edit_address': 'पता बदलें',
     'web.profile.edit_personal_info': 'निजी जानकारी बदलें',
     'web.profile.edit_prefs': 'पसंद बदलें',
     'web.profile.faqs_refunds_and_support_tickets': 'FAQ, रिफंड और सपोर्ट टिकट',
-    'web.profile.fixkaro_customer': 'FixKaro कस्टमर',
-    'web.profile.help_customer_support': 'मदद और कस्टमर सपोर्ट',
+    'web.profile.fixkaro_customer': 'FixKaro ग्राहक',
+    'web.profile.help_customer_support': 'मदद और ग्राहक सपोर्ट',
     'web.profile.invite_friends_and_earn_rewards':
         'दोस्तों को बुलाएं और इनाम पाएं',
     'web.profile.keep': 'रखें',
@@ -1635,7 +1633,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.profile.log_in_to_manage_your': 'अपना खाता संभालने के लिए लॉग इन करें',
     'web.profile.log_out': 'लॉग आउट',
     'web.profile.logged_out_of_fixkaro_customer':
-        'FixKaro कस्टमर वेब से लॉग आउट हो गए।',
+        'FixKaro ग्राहक वेब से लॉग आउट हो गए।',
     'web.profile.member_since': '{year} से सदस्य',
     'web.profile.no_saved_addresses_yet_add':
         'अभी कोई पता सेव नहीं है। जल्दी बुकिंग के लिए एक जोड़ें।',
@@ -1662,23 +1660,23 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.rating.4_0_good_satisfied_with': '⭐ 4.0 — अच्छा, रिपेयर से संतुष्ट',
     'web.rating.5_0_excellent_exceeded_expectations':
         '⭐ 5.0 — बहुत बढ़िया, उम्मीद से भी बेहतर!',
-    'web.rating.add_photo': 'फोटो जोड़ें',
+    'web.rating.add_photo': 'फ़ोटो जोड़ें',
     'web.rating.an_error_occurred_while_submitting':
         'आपका रिव्यू भेजते समय कोई गड़बड़ हुई। कृपया दोबारा कोशिश करें।',
-    'web.rating.attach_photos_optional': 'फोटो जोड़ें (वैकल्पिक)',
+    'web.rating.attach_photos_optional': 'फ़ोटो जोड़ें (वैकल्पिक)',
     'web.rating.could_not_attach_photo_please':
-        'फोटो नहीं जुड़ पाई। कृपया दोबारा कोशिश करें।',
+        'फ़ोटो नहीं जुड़ पाई। कृपया दोबारा कोशिश करें।',
     'web.rating.could_not_record_review_for':
         'इस बुकिंग का रिव्यू सेव नहीं हो पाया। कृपया दोबारा कोशिश करें।',
     'web.rating.maximum_3_photos_allowed':
-        'अधिकतम 3 फोटो ही जोड़ी जा सकती हैं।',
+        'अधिकतम 3 फ़ोटो ही जोड़ी जा सकती हैं।',
     'web.rating.please_select_a_star_rating': 'कृपया स्टार रेटिंग चुनें।',
     'web.rating.rate_your_service': 'अपनी सेवा को रेट करें',
     'web.rating.share_your_repair_experience': 'अपना रिपेयर का अनुभव बताएं...',
-    'web.rating.specialist': 'विशेषज्ञ: {workerName}',
+    'web.rating.specialist': 'प्रोफ़ेशनल: {workerName}',
     'web.rating.submit_rating_review': 'रेटिंग और रिव्यू भेजें',
     'web.rating.tap_a_star_to_rate':
-        'अपने विशेषज्ञ को रेट करने के लिए स्टार दबाएं',
+        'अपने प्रोफ़ेशनल को रेट करने के लिए स्टार दबाएं',
     'web.rating.thank_you_your_rating_and':
         'धन्यवाद! आपकी रेटिंग और रिव्यू मिल गया है।',
     'web.rating.what_went_well': 'क्या अच्छा रहा?',
@@ -1693,7 +1691,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.service_appliance_graphic.60_c': '60°C',
     'web.shell.404_page_not_found': '404 - पेज नहीं मिला',
     'web.shell.back_to_home': 'होम पर वापस जाएं',
-    'web.shell.customer_chat': 'कस्टमर चैट',
+    'web.shell.customer_chat': 'ग्राहक चैट',
     'web.shell.fixkaro_404_page_not_found': 'FixKaro - पेज नहीं मिला',
     'web.shell.fixkaro_all_services_repairs': 'FixKaro - सभी सेवाएं और रिपेयर',
     'web.shell.fixkaro_home_services_at_your':
@@ -1709,7 +1707,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.shell.the_page_you_are_looking':
         'आप जिस पेज को ढूंढ रहे हैं वह मौजूद नहीं है या हटा दिया गया है।',
     'web.support.accepted_payment_modes_upi_cards':
-        'भुगतान के तरीके: UPI, कार्ड, नेटबैंकिंग, कैश ऑन डिलीवरी',
+        'भुगतान के तरीके: UPI, कार्ड, नेटबैंकिंग, काम के बाद नकद',
     'web.support.booking_slot_issues': 'बुकिंग और स्लॉट की समस्याएं',
     'web.support.brief_summary_of_the_issue': 'समस्या का छोटा सार',
     'web.support.cancellation_policy_instant_refund_credit': 'रद्द करने के नियम और रिफंड का समय',
@@ -1722,13 +1720,13 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.double_debit_upi_pending_status':
         'डबल कटौती, UPI पेंडिंग, इनवॉइस रसीद या रिफंड की जानकारी',
     'web.support.fixkaro_30_day_rework_guarantee': '30 दिन की वारंटी की जानकारी',
-    'web.support.help_customer_support': 'मदद और कस्टमर सपोर्ट',
+    'web.support.help_customer_support': 'मदद और ग्राहक सपोर्ट',
     'web.support.help_faqs': 'मदद के सवाल-जवाब',
     'web.support.how_to_claim_free_rework':
         'रिपेयर की दिक्कत दोबारा आए तो मुफ्त रीवर्क कैसे लें',
     'web.support.how_to_download_official_gst': 'रसीद कैसे मिलेगी',
     'web.support.how_to_reschedule_a_booking':
-        'तकनीशियन के आने से पहले बुकिंग रीशेड्यूल कैसे करें',
+        'प्रोफ़ेशनल के आने से पहले बुकिंग का समय कैसे बदलें',
     'web.support.issue_category': 'समस्या की श्रेणी',
     'web.support.link_booking_optional': 'बुकिंग जोड़ें (वैकल्पिक)',
     'web.support.money_debited_but_booking_status':
@@ -1745,7 +1743,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.refund_timeframe_for_cancelled_bookings':
         'रद्द की गई बुकिंग का रिफंड',
     'web.support.rescheduling_technician_delay_slot_changes':
-        'रीशेड्यूल, तकनीशियन की देरी, स्लॉट बदलना या रद्द करने के सवाल',
+        'समय बदलना, प्रोफ़ेशनल की देरी, स्लॉट बदलना या रद्द करने के सवाल',
     'web.support.resolution': 'समाधान: {resolutionNote}',
     'web.support.select_a_recent_booking': 'हाल की कोई बुकिंग चुनें',
     'web.support.select_an_issue_topic_below':
@@ -1762,9 +1760,9 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.support.talk_to_us': 'हमसे बात करें',
     'web.support.text': '{name} (#{bId})',
     'web.support.use_the_raise_ticket_tab':
-        'अपने ऑर्डर में मदद चाहिए तो "टिकट बनाएं" टैब इस्तेमाल करें।',
+        'अपनी बुकिंग में मदद चाहिए तो "टिकट बनाएं" टैब इस्तेमाल करें।',
     'web.support.what_to_do_if_technician':
-        'तकनीशियन स्लॉट के बाद भी देर करे तो क्या करें',
+        'प्रोफ़ेशनल स्लॉट के बाद भी देर करे तो क्या करें',
     'web.support.your_ticket_was_not_sent':
         'आपका टिकट नहीं भेजा जा सका। कृपया दोबारा कोशिश करें।',
     'web.tracking.active_diagnostic_and_service_underway':
@@ -1773,14 +1771,14 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.booking': 'बुकिंग {displayReference}',
     'web.tracking.booking_cancelled': 'बुकिंग रद्द हो गई',
     'web.tracking.booking_placed': 'बुकिंग हो गई',
-    'web.tracking.chat_with_specialist': 'विशेषज्ञ से चैट करें',
+    'web.tracking.chat_with_specialist': 'प्रोफ़ेशनल से चैट करें',
     'web.tracking.completion_pin': 'पूरा होने का PIN',
-    'web.tracking.confirm': 'कन्फर्म',
-    'web.tracking.confirm_cash_payment': 'नकद भुगतान कन्फर्म करें',
+    'web.tracking.confirm': 'पक्का करें',
+    'web.tracking.confirm_cash_payment': 'नकद भुगतान पक्का करें',
     'web.tracking.confirm_cash_payment_of_paid':
-        'क्या विशेषज्ञ को ₹{totalPrice} नकद दे दिए गए हैं?',
+        'क्या प्रोफ़ेशनल को ₹{totalPrice} नकद दे दिए गए हैं?',
     'web.tracking.confirm_completion_rate':
-        'काम पूरा कन्फर्म करें और रेटिंग दें',
+        'काम पूरा होने की पुष्टि करें और रेटिंग दें',
     'web.tracking.connecting_to_live_location':
         'लाइव लोकेशन से जुड़ रहे हैं...',
     'web.tracking.could_not_refresh_status_check':
@@ -1789,10 +1787,10 @@ const customerWebStrings = <String, Map<String, String>>{
         'जांच और रिपेयर का काम चल रहा है',
     'web.tracking.doorstep_arrival_repair': 'दरवाज़े पर पहुंचना और रिपेयर',
     'web.tracking.establishing_gps_connection_with_your':
-        'आपके विशेषज्ञ से GPS कनेक्शन बन रहा है',
+        'आपके प्रोफ़ेशनल से GPS कनेक्शन बन रहा है',
     'web.tracking.estimated_arrival_minutes': 'अनुमानित पहुंच: लगभग {eta} मिनट',
     'web.tracking.fixkaro_help_safety': 'FixKaro मदद और सुरक्षा',
-    'web.tracking.id_verified': 'ID वेरिफाइड',
+    'web.tracking.id_verified': 'ID सत्यापित',
     'web.tracking.is_currently_offline': '{workerName} अभी ऑफलाइन हैं',
     'web.tracking.job_completed': 'काम पूरा हुआ',
     'web.tracking.live_gps_tracking': 'लाइव GPS ट्रैकिंग',
@@ -1801,17 +1799,17 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.live_updated_s_ago':
         'लाइव • {freshnessSecs} सेकंड पहले अपडेट हुआ',
     'web.tracking.location_will_resume_when_specialist':
-        'विशेषज्ञ के ऑनलाइन आते ही लोकेशन दोबारा दिखेगी',
-    'web.tracking.matching_specialist': 'विशेषज्ञ ढूंढा जा रहा है',
+        'प्रोफ़ेशनल के ऑनलाइन आते ही लोकेशन दोबारा दिखेगी',
+    'web.tracking.matching_specialist': 'प्रोफ़ेशनल ढूंढा जा रहा है',
     'web.tracking.matching_your_specialist':
-        'आपके लिए विशेषज्ञ ढूंढा जा रहा है...',
+        'आपके लिए प्रोफ़ेशनल ढूंढा जा रहा है...',
     'web.tracking.no_active_service_in_progress': 'कोई सेवा चालू नहीं है',
     'web.tracking.on_the_way': 'रास्ते में',
     'web.tracking.open_chat': 'चैट खोलें',
     'web.tracking.open_in_google_maps': 'Google Maps में खोलें',
-    'web.tracking.order_confirmed_on_backend': 'ऑर्डर सर्वर पर कन्फर्म हो गया',
+    'web.tracking.order_confirmed_on_backend': 'बुकिंग पक्की हो गई',
     'web.tracking.pay_online': '₹{totalPrice} ऑनलाइन भुगतान करें',
-    'web.tracking.professional': 'प्रोफेशनल',
+    'web.tracking.professional': 'प्रोफ़ेशनल',
     'web.tracking.quality_check_invoice_generated':
         'क्वालिटी जांच और इनवॉइस तैयार',
     'web.tracking.refresh_status': 'स्टेटस रिफ्रेश करें',
@@ -1822,32 +1820,32 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.tracking.service_execution': 'सेवा का काम',
     'web.tracking.service_marked_completed_thank_you':
         'सेवा पूरी मानी गई! धन्यवाद।',
-    'web.tracking.service_verification_codes': 'सेवा वेरिफिकेशन कोड',
+    'web.tracking.service_verification_codes': 'सेवा के कोड',
     'web.tracking.settle_with_cash': 'नकद में भुगतान करें',
     'web.tracking.share_after_work_is_done': 'काम पूरा होने के बाद बताएं',
     'web.tracking.share_with_pro_on_arrival': 'पहुंचने पर प्रो को बताएं',
-    'web.tracking.specialist': 'विशेषज्ञ',
+    'web.tracking.specialist': 'प्रोफ़ेशनल',
     'web.tracking.specialist_arrived_at_doorstep':
-        'विशेषज्ञ दरवाज़े पर पहुंच गए',
+        'प्रोफ़ेशनल दरवाज़े पर पहुंच गए',
     'web.tracking.specialist_arrived_at_location':
-        'विशेषज्ञ लोकेशन पर पहुंच गए',
-    'web.tracking.specialist_assigned': 'विशेषज्ञ असाइन हुए',
-    'web.tracking.specialist_is_on_the_way': 'विशेषज्ञ रास्ते में हैं',
+        'प्रोफ़ेशनल लोकेशन पर पहुंच गए',
+    'web.tracking.specialist_assigned': 'प्रोफ़ेशनल असाइन हुए',
+    'web.tracking.specialist_is_on_the_way': 'प्रोफ़ेशनल रास्ते में हैं',
     'web.tracking.specialist_location_will_appear_here':
-        'विशेषज्ञ की लोकेशन रास्ते में आने पर यहां दिखेगी',
+        'प्रोफ़ेशनल की लोकेशन रास्ते में आने पर यहां दिखेगी',
     'web.tracking.start_service_otp': 'सेवा शुरू करने का OTP',
-    'web.tracking.technician_is_en_route_to': 'तकनीशियन पते की ओर आ रहे हैं',
+    'web.tracking.technician_is_en_route_to': 'प्रोफ़ेशनल पते की ओर आ रहे हैं',
     'web.tracking.technician_is_waiting_at_your':
-        'तकनीशियन आपके दरवाज़े/गेट पर इंतज़ार कर रहे हैं।',
+        'प्रोफ़ेशनल आपके दरवाज़े/गेट पर इंतज़ार कर रहे हैं।',
     'web.tracking.view_booking_invoice_details':
         'बुकिंग और इनवॉइस का ब्योरा देखें',
     'web.tracking.view_receipt': 'रसीद देखें',
     'web.tracking.we_are_finding_your_professional':
-        'हम आपके प्रोफेशनल को ढूंढ रहे हैं',
+        'हम आपके प्रोफ़ेशनल को ढूंढ रहे हैं',
     'web.tracking.you_do_not_have_any':
         'अभी आपकी कोई बुकिंग रास्ते में या चालू नहीं है।',
-    'web.tracking.your_professional_is_on_the': 'आपका प्रोफेशनल रास्ते में है।',
-    'web.tracking.your_specialist_is_assigned': 'आपके विशेषज्ञ असाइन हो गए हैं',
+    'web.tracking.your_professional_is_on_the': 'आपका प्रोफ़ेशनल रास्ते में है।',
+    'web.tracking.your_specialist_is_assigned': 'आपके प्रोफ़ेशनल असाइन हो गए हैं',
     'web.booking_details.complaint_not_sent': 'आपकी शिकायत नहीं भेजी गई। इंटरनेट जांचें और फिर कोशिश करें।',
   },
 };

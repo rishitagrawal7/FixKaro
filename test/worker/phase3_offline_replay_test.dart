@@ -59,7 +59,7 @@ void main() {
       final failed = sync.queueNotifier.value.first;
       expect(failed.targetId, 'job_p2_conflict');
       expect(failed.syncStatus, WorkerSyncState.failed);
-      expect(failed.errorMessage, contains('Conflict: server state wins'));
+      expect(failed.errorMessage, contains('Your change did not match, so the saved details were kept'));
 
       sync.testActionExecutor = null;
       sync.queueNotifier.value = [];

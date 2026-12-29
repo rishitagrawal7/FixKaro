@@ -116,7 +116,7 @@ void main() {
 
     expect(find.text('Sunil Kumar'), findsOneWidget);
     expect(find.text('Booking BK-TEST-CHAT-01'), findsOneWidget);
-    expect(find.text('Type your message to technician...'), findsOneWidget);
+    expect(find.text('Type your message to professional...'), findsOneWidget);
     expect(find.byIcon(Icons.send_rounded), findsOneWidget);
   });
 
