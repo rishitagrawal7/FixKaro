@@ -151,7 +151,7 @@ void main() {
     expect(WorkerOfflineSyncService.instance.queueNotifier.value, isEmpty);
   });
 
-  test('a legacy queued availability choice is discarded without replay', () async {
+  test('legacy availability and verification codes are discarded without replay', () async {
     final sync = WorkerOfflineSyncService.instance;
     final network = WorkerConnectivityService.instance.isOnlineNotifier;
     final wasOnline = network.value;
@@ -162,6 +162,20 @@ void main() {
         actionType: 'UPDATE_AVAILABILITY',
         targetId: 'availability',
         payload: {'isOnline': false},
+        createdAt: DateTime.now(),
+      ),
+      WorkerQueuedAction(
+        id: 'old-start-code',
+        actionType: 'UPDATE_JOB_STATUS',
+        targetId: 'job-with-start-code',
+        payload: {'status': 'WORK_IN_PROGRESS', 'startJobOtp': '9999'},
+        createdAt: DateTime.now(),
+      ),
+      WorkerQueuedAction(
+        id: 'old-completion-code',
+        actionType: 'UPDATE_JOB_STATUS',
+        targetId: 'job-with-completion-code',
+        payload: {'status': 'COMPLETED', 'completionPin': '9999'},
         createdAt: DateTime.now(),
       ),
     ];

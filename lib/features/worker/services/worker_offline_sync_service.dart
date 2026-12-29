@@ -290,9 +290,12 @@ class WorkerOfflineSyncService {
 
     try {
       for (final action in pending) {
-        if (action.actionType == 'UPDATE_AVAILABILITY') {
-          // Availability now requires an online confirmation. Discard choices
-          // saved by older builds, including ones in this processing snapshot.
+        final oldVerification = action.actionType == 'UPDATE_JOB_STATUS' &&
+            (action.payload.containsKey('startJobOtp') ||
+                action.payload.containsKey('completionPin'));
+        if (action.actionType == 'UPDATE_AVAILABILITY' || oldVerification) {
+          // Current availability and job codes need an active request. Never
+          // replay a choice or code previously queued by an older app.
           action.syncStatus = WorkerSyncState.synced;
           continue;
         }
