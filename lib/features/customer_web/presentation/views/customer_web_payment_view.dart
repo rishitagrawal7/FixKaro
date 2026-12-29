@@ -135,8 +135,9 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
     // "I paid in cash" was sent: show where it stands, and no way to pay a second time
     final cashClaimed = !_isPaid && CashPaymentRecorder.blocksOnlinePayment(widget.booking.id);
 
-    // Online payments are off: say how to pay instead of offering a gateway
-    if (!FeatureFlagService.instance.offerOnlinePayment && !_isPaid) {
+    // Online payments are off: say how to pay instead of offering a gateway. A claim already sent is shown
+    // below instead, so the same cash is never asked for twice
+    if (!FeatureFlagService.instance.offerOnlinePayment && !_isPaid && !cashClaimed) {
       return CustomerWebCashDueView(booking: widget.booking, onBack: widget.onBack ?? () => Navigator.of(context).maybePop());
     }
 

@@ -107,6 +107,9 @@ void main() {
     expect(backend.calls.where((c) => c.contains('/payments/')), isEmpty);
   }
 
+  Future<void> claim(String bookingId) =>
+      CashPaymentRecorder(record: (id, amount, key) async => true, onRecorded: (_) {}).submit(bookingId, 100);
+
   String waiting(BookingModel b) => tr('active_booking_tracking.cash_waiting_confirm', {'totalPrice': b.totalPrice.toStringAsFixed(2)});
 
   scenario('web: once the cash claim is sent, no screen offers online payment, also after a reload', (tester, job, booking) async {
@@ -138,6 +141,18 @@ void main() {
     await sayPaidOnWeb(tester);
     expect(find.byKey(const Key('web_tracking_cash_waiting')), findsOneWidget);
     expect(payOnline(booking), findsNothing);
+  });
+
+  scenario('web with online payments off: a sent claim is shown, the cash is not asked for again', (tester, job, booking) async {
+    FeatureFlagService.instance.setForTesting({'online_payments_enabled': false});
+    await show(tester, CustomerWebPaymentView(booking: booking));
+    expect(find.byKey(const Key('web_cash_due')), findsOneWidget);
+
+    await claim(booking.id);
+    await show(tester, CustomerWebPaymentView(booking: booking));
+    expect(find.byKey(const Key('web_cash_due')), findsNothing);
+    expect(find.byKey(const Key('web_payment_cash_claimed')), findsOneWidget);
+    expect(find.text(waiting(booking)), findsOneWidget);
   });
 
   scenario('the extra-work balance and the payment retry offer no online payment either', (tester, job, booking) async {
@@ -173,9 +188,6 @@ void main() {
     await show(tester, ActiveBookingTrackingScreen(bookingId: booking.id));
     expect(retry, findsNothing);
   });
-
-  Future<void> claim(String bookingId) =>
-      CashPaymentRecorder(record: (id, amount, key) async => true, onRecorded: (_) {}).submit(bookingId, 100);
 
   Future<PaymentResult> pay(String bookingId) =>
       PaymentRepository.instance.processPayment(bookingId: bookingId, method: PaymentMethodType.upi, amount: 100);
