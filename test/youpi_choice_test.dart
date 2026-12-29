@@ -43,25 +43,25 @@ void main() {
   }
 
   testWidgets('hidden when the flag is off or missing', (tester) async {
-    FeatureFlagService.instance.setForTesting({});
+    FeatureFlagService.instance.setForTesting({'online_payments_enabled': true});
     await reachReview(tester);
     expect(find.text('UPI'), findsOneWidget);
     expect(find.byKey(const Key('pay_youpi_sandbox')), findsNothing);
 
-    FeatureFlagService.instance.setForTesting({YoupiPaymentRepository.flagKey: false});
+    FeatureFlagService.instance.setForTesting({'online_payments_enabled': true, YoupiPaymentRepository.flagKey: false});
     await reachReview(tester);
     expect(find.byKey(const Key('pay_youpi_sandbox')), findsNothing);
   });
 
   testWidgets('shown when the flag is on', (tester) async {
-    FeatureFlagService.instance.setForTesting({YoupiPaymentRepository.flagKey: true});
+    FeatureFlagService.instance.setForTesting({'online_payments_enabled': true, YoupiPaymentRepository.flagKey: true});
     await reachReview(tester);
     expect(find.text(tr('web.booking.pay_via')), findsOneWidget);
     expect(find.byKey(const Key('pay_youpi_sandbox')), findsOneWidget);
   });
 
   testWidgets('hidden when the server says it is not available, or the bill is above the cap', (tester) async {
-    FeatureFlagService.instance.setForTesting({YoupiPaymentRepository.flagKey: true});
+    FeatureFlagService.instance.setForTesting({'online_payments_enabled': true, YoupiPaymentRepository.flagKey: true});
     YoupiPaymentRepository.instance.statusForTesting = YoupiStatus.unavailable;
     await reachReview(tester);
     expect(find.byKey(const Key('pay_youpi_sandbox')), findsNothing);
@@ -72,7 +72,7 @@ void main() {
   });
 
   testWidgets('cash stays selected; choosing UPI shows the disclosure in English and Hindi', (tester) async {
-    FeatureFlagService.instance.setForTesting({YoupiPaymentRepository.flagKey: true});
+    FeatureFlagService.instance.setForTesting({'online_payments_enabled': true, YoupiPaymentRepository.flagKey: true});
     await reachReview(tester);
     ChoiceChip chip(String label) => tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label));
     expect(chip(tr('web.booking.pay_on_completion')).selected, isTrue);
