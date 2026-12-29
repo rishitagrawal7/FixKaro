@@ -106,7 +106,7 @@ void main() {
         );
         await tapOn(tester, find.text('Confirm Booking'));
         expect(backend.calls, isNot(contains('POST /bookings')), reason: 'no price, no booking');
-        expect(find.text('Booking Confirmed!'), findsNothing);
+        expect(find.text('Booking received!'), findsNothing);
 
         backend.down.clear();
         backend.servicePricePaise = 39900; // dearer than the estimate on screen
