@@ -1861,7 +1861,8 @@ export async function getWorkerJobDetailsHandler(request: FastifyRequest, reply:
       paymentStatus,
       cashDuePaise,
       cancellationReason: booking.cancellationReason || null,
-      timeline: auditLogs.map((log: any) => ({
+      // A dispute's audit rows carry the complaint itself
+      timeline: auditLogs.filter((log: any) => !String(log.action).includes('DISPUTE')).map((log: any) => ({
         action: log.action,
         createdAt: log.createdAt,
         newState: log.newState
@@ -3061,7 +3062,7 @@ export async function getWorkerPayoutByIdHandler(request: FastifyRequest, reply:
 // CENTRALIZED WORKER PAYOUT ELIGIBILITY & SAFETY
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: string): Promise<{ eligible: boolean; code?: string; message?: string; holdTicket?: { id: string; subject: string } }> {
+export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: string): Promise<{ eligible: boolean; code?: string; message?: string; holdTicket?: { id?: string; subject: string } }> {
   // 1. Worker profile & KYC verification check
   if (prisma && prisma.workerProfile && typeof prisma.workerProfile.findUnique === 'function') {
     const workerProfile = await prisma.workerProfile.findUnique({ where: { userId: workerUserId } }).catch(() => null);
@@ -3104,6 +3105,16 @@ export async function checkWorkerPayoutEligibility(prisma: any, workerUserId: st
         orderBy: { createdAt: 'asc' }
       });
       if (activeDispute) {
+        // The hold stays for a customer's complaint; its words and id are not the worker's to see
+        if (await isCustomerComplaint(prisma, activeDispute.id)) {
+          return {
+            eligible: false,
+            code: 'PAYOUT_ON_HOLD',
+            message: 'Withdrawals are paused while a complaint is under review. They resume by themselves once FixKaro support resolves it.',
+            // the app's banner names a subject: a fixed one, never the customer's
+            holdTicket: { subject: 'a complaint' }
+          };
+        }
         return {
           eligible: false,
           code: 'PAYOUT_ON_HOLD',

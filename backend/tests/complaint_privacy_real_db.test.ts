@@ -32,6 +32,7 @@ describe('complaint privacy (real DB)', () => {
       include: { workerProfile: true }
     });
     userIds.push(c.id, w.id);
+    await prisma.workerPaymentMethod.create({ data: { workerId: w.id, type: 'UPI', details: 'privacy@upi', maskedDetails: 'pr***@upi', isDefault: true } });
     customer = token(c.id, 'CUSTOMER');
     worker = token(w.id, 'WORKER');
     const address = await prisma.address.create({
@@ -63,6 +64,7 @@ describe('complaint privacy (real DB)', () => {
     await prisma.workerSupportTicket.deleteMany({ where: { id: { in: [complaintId, ownId].filter(Boolean) } } });
     await prisma.auditLog.deleteMany({ where: { OR: [{ entityId: bookingId }, { actorId: { in: userIds } }] } });
     await prisma.booking.deleteMany({ where: { id: bookingId } });
+    await prisma.workerPaymentMethod.deleteMany({ where: { workerId: { in: userIds } } });
     await cleanupCreatedPhones(prisma);
     await app.close();
     await prisma.$disconnect();
@@ -86,6 +88,21 @@ describe('complaint privacy (real DB)', () => {
     const reply = await call('POST', `/api/v1/bookings/${bookingId}/disputes/${complaintId}/messages`, worker, { messageText: 'He is lying' });
     expect([read.statusCode, reply.statusCode]).toEqual([403, 403]);
     expect(await prisma.workerSupportMessage.count({ where: { ticketId: complaintId, senderRole: { not: 'CUSTOMER' } } })).toBe(0);
+  });
+
+  it('keeps the complaint out of the job timeline and the payout hold, which still applies', async () => {
+    const job = await call('GET', `/api/v1/worker/jobs/${bookingId}`, worker);
+    expect(job.statusCode, job.body).toBe(200);
+    expect(job.json().data.timeline.map((t: any) => t.action)).toContain('WORKER_ACCEPTED_JOB');
+
+    const hold = await call('GET', '/api/v1/worker/payouts/eligibility', worker);
+    expect(hold.json().data.code, hold.body).toBe('PAYOUT_ON_HOLD');
+
+    for (const body of [job.body, hold.body]) {
+      expect(body).not.toContain(complaintId);
+      expect(body).not.toContain('Complaint"');
+      expect(body).not.toContain(secret);
+    }
   });
 
   it('leaves the customer their complaint and the worker their own ticket', async () => {
