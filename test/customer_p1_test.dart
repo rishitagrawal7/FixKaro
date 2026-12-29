@@ -250,10 +250,27 @@ void main() {
       await otherTab('b', 'r3');
       expect(await storage.reloadAuthTokens(), false);
       expect(storage.getRefreshToken(), 'r2', reason: 'never adopts another account');
+      await storage.clearAuthSession();
+      expect(prefs.getString(FixKaroStorageService.keyRefreshToken), 'r3', reason: 'the other person stays signed in');
+      await storage.saveAuthTokens(accessToken: jwt('a', 3), refreshToken: 'r4');
       await prefs.remove(FixKaroStorageService.keyAccessToken);
       await prefs.remove(FixKaroStorageService.keyRefreshToken);
       expect(await storage.reloadAuthTokens(), true);
       expect(storage.getRefreshToken(), isNull);
+    });
+
+    test('signed out in another tab: this one is told its session ended', () async {
+      FixKaroStorageService.debugSharedTabs = true;
+      addTearDown(() => FixKaroStorageService.debugSharedTabs = null);
+      await FixKaroStorageService.instance.saveAuthTokens(accessToken: 'a1', refreshToken: 'r1');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(FixKaroStorageService.keyAccessToken);
+      await prefs.remove(FixKaroStorageService.keyRefreshToken);
+      final before = ApiClient.sessionExpired.value;
+      await http.runWithClient(() async {
+        await expectLater(ApiClient().get('http://x/api/v1/bookings'), throwsA(anything));
+      }, () => MockClient((r) async => http.Response('{"success":false,"error":{"code":"TOKEN_EXPIRED"}}', 401)));
+      expect(ApiClient.sessionExpired.value, before + 1);
     });
   });
 }

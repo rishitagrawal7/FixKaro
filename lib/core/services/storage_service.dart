@@ -193,7 +193,10 @@ class FixKaroStorageService {
     await _prefs!.reload();
     final mine = _memoryCache[keyAccessToken];
     final stored = _prefs!.getString(keyAccessToken);
-    if (stored != null && mine != null && _subject(stored) != _subject(mine)) return false;
+    if (stored != null && mine != null && _subject(stored) != _subject(mine)) {
+      _storedIsSomeoneElses = true;
+      return false;
+    }
     for (final key in [keyAccessToken, keyRefreshToken]) {
       final value = _prefs!.getString(key);
       value == null ? _memoryCache.remove(key) : _memoryCache[key] = value;
@@ -244,10 +247,18 @@ class FixKaroStorageService {
     await remove(key);
   }
 
+  /// Set while what is stored belongs to someone who signed in from another tab.
+  bool _storedIsSomeoneElses = false;
+
   Future<void> clearAuthSession() async {
     _memoryCache.remove(keyAccessToken);
     _memoryCache.remove(keyRefreshToken);
     _memoryCache.remove(keyUserData);
+    // Ending this tab's session must not sign the other person out
+    if (_storedIsSomeoneElses) {
+      _storedIsSomeoneElses = false;
+      return;
+    }
 
     if (!kIsWeb && _secureStorage != null) {
       try {

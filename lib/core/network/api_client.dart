@@ -247,6 +247,8 @@ class ApiClient {
     final refreshToken = _storage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) {
       await _storage.clearAuthSession();
+      // Signed out from another tab: this screen must not stay signed in
+      sessionExpired.value++;
       return false;
     }
 
