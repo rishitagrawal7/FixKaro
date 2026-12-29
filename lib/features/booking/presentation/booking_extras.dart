@@ -53,7 +53,7 @@ class ShareBookingButton extends StatelessWidget {
 
 /// One plain sentence under the status word. Null when the word says it all.
 String? statusHint(BookingStatus status) => switch (status) {
-      BookingStatus.pending ||
+      // Not "pending": an unpaid online booking is not offered to anyone yet
       BookingStatus.confirmed ||
       BookingStatus.searchingForProfessional ||
       BookingStatus.reassigning =>
@@ -82,7 +82,13 @@ class _RebookLastCardState extends State<RebookLastCard> {
   /// Without it (or offline) the customer picks an address first.
   Future<void> _bookAgain(PopularService service, String addressId) async {
     setState(() => _busy = true);
-    final saved = await BookingRepository.instance.fetchAddressesFromBackend();
+    var saved = const <UserAddress>[];
+    try {
+      // Short: a spinner for half a minute on a bad network reads as a broken button
+      saved = await BookingRepository.instance.fetchAddressesFromBackend(throwOnError: true).timeout(const Duration(seconds: 8));
+    } catch (_) {
+      // Unknown whether it still exists, so the next screen asks
+    }
     if (!mounted) return;
     setState(() => _busy = false);
     final address = saved.where((a) => a.id == addressId).firstOrNull;

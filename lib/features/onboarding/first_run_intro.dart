@@ -2,6 +2,7 @@
 /// English, so it can be read whichever language the phone starts in. Skipping is always possible.
 library;
 
+import '../../core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/l10n/strings_customer.dart';
@@ -51,7 +52,10 @@ class _FirstRunIntroState extends State<FirstRunIntro> {
     final theme = Theme.of(context).textTheme;
     final last = _page == _icons.length - 1;
     final title = 'intro.title${_page + 1}';
-    final body = 'intro.body${_page + 1}';
+    // The cash-only promise holds only while online payment is off
+    final cashOnly = !FeatureFlagService.instance.offerOnlinePayment;
+    final title2 = _page == 1 && !cashOnly ? '${title}_any' : title;
+    final body = _page == 1 && !cashOnly ? 'intro.body2_any' : 'intro.body${_page + 1}';
     Widget both(String key, TextStyle? hi, TextStyle? en) => Column(children: [
           Text(_hi(key), style: hi, textAlign: TextAlign.center),
           const SizedBox(height: 4),
@@ -78,7 +82,7 @@ class _FirstRunIntroState extends State<FirstRunIntro> {
                       children: [
                         Icon(_icons[_page], size: 72),
                         const SizedBox(height: 24),
-                        both(title, theme.headlineSmall, theme.titleMedium),
+                        both(title2, theme.headlineSmall, theme.titleMedium),
                         const SizedBox(height: 16),
                         both(body, theme.bodyLarge, theme.bodyMedium),
                       ],

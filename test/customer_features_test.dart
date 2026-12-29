@@ -89,6 +89,14 @@ void main() {
       expect(find.byType(FirstRunIntro), findsNothing);
     });
 
+    testWidgets('no cash-only promise while online payment is offered', (tester) async {
+      FeatureFlagService.instance.setForTesting({'online_payments_enabled': true});
+      await show(tester, const FirstRunGate(child: Text('home')));
+      await tap(tester, find.byKey(const Key('intro_next')));
+      expect(find.text(customerStrings['en']!['intro.title2']!), findsNothing);
+      expect(find.text(customerStrings['en']!['intro.body2_any']!), findsOneWidget);
+    });
+
     testWidgets('skip goes straight to the app', (tester) async {
       await show(tester, const FirstRunGate(child: Text('home')));
       await tap(tester, find.byKey(const Key('intro_skip')));
@@ -107,6 +115,12 @@ void main() {
       expect(notes, contains('Landmark: Near Hanuman Mandir'));
       expect(bookingNotes(const BookingRecipient(), const SpecialInstructions(), landmark: '  '), isNot(contains('Landmark')));
     });
+  });
+
+  test('long notes are cut to what the server accepts', () {
+    final notes = bookingNotes(const BookingRecipient(), SpecialInstructions(houseNotes: 'x' * 1200), landmark: 'Temple');
+    expect(notes.length, 1000);
+    expect(notes, startsWith('Landmark: Temple'));
   });
 
   group('before confirming', () {
@@ -159,6 +173,7 @@ void main() {
     test('a finished or cancelled booking needs no extra line', () {
       expect(statusHint(BookingStatus.serviceCompleted), isNull);
       expect(statusHint(BookingStatus.cancelled), isNull);
+      expect(statusHint(BookingStatus.pending), isNull);
     });
 
     testWidgets('rebook: one tap to the time, with the same service and address', (tester) async {

@@ -4,6 +4,8 @@
 
 const customerStrings = <String, Map<String, String>>{
   'en': {
+    'intro.title2_any': 'Pay for your booking',
+    'intro.body2_any': 'You see the price before you book.',
     'intro.title1': 'Home services with FixKaro',
     'intro.body1': 'Book help for repairs and work at home from your phone.',
     'intro.title2': 'Pay cash after the work',
@@ -1131,6 +1133,8 @@ const customerStrings = <String, Map<String, String>>{
     'profile.account_delete_failed': 'Your account was not deleted. Please try again.',
   },
   'hi': {
+    'intro.title2_any': 'बुकिंग का भुगतान',
+    'intro.body2_any': 'बुक करने से पहले कीमत दिखती है।',
     'intro.title1': 'FixKaro से घर की सेवाएँ',
     'intro.body1': 'घर की मरम्मत और काम के लिए फ़ोन से मदद बुक करें।',
     'intro.title2': 'काम के बाद कैश दें',

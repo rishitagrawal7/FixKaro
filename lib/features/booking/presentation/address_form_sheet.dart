@@ -399,11 +399,10 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
               children: [
                 Row(
                   children: [
-                    Text(
+                    Expanded(child: Text(
                       isEditing ? tr('address_form.edit_address') : tr('address_form.add_new_address'),
                       style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const Spacer(),
+                    )),
                     IconButton(
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () => Navigator.of(context).pop(),
@@ -470,19 +469,17 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                 // Address Category / Label Selection Chips
                 Text(tr('address_form.address_type'), style: Theme.of(context).textTheme.labelLarge),
                 const SizedBox(height: 8),
-                Row(
+                Wrap(
+                  spacing: 8,
                   children: _labelOptions.map((opt) {
                     final isSelected = _selectedLabel == opt;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
+                    return ChoiceChip(
                         label: Text(opt),
                         selected: isSelected,
                         selectedColor: FixKaroDesignSystem.heroSurface,
                         onSelected: (sel) {
                           if (sel) setState(() => _selectedLabel = opt);
                         },
-                      ),
                     );
                   }).toList(),
                 ),

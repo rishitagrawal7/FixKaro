@@ -922,14 +922,14 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                       mainAxisAlignment:
                                           MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Row(
+                                        Expanded(child: Row(
                                           children: [
                                             const Icon(
                                               Icons.payment_rounded,
                                               color: FixKaroTheme.softFawn,
                                             ),
                                             const SizedBox(width: 8),
-                                            Text(
+                                            Flexible(child: Text(
                                               tr('booking_summary.payment_method'),
                                               style: Theme.of(context)
                                                   .textTheme
@@ -937,9 +937,9 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                                   ?.copyWith(
                                                     fontWeight: FontWeight.bold,
                                                   ),
-                                            ),
+                                            )),
                                           ],
-                                        ),
+                                        )),
                                       ],
                                     ),
                                     const SizedBox(height: 8),
