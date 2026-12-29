@@ -168,3 +168,21 @@ class BookingHelpCard extends StatelessWidget {
     );
   }
 }
+
+/// App bar "help" button for screens with no room for the contacts themselves.
+class HelpAction extends StatelessWidget {
+  const HelpAction({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        key: const Key('help_action'),
+        tooltip: tr('help.need_help'),
+        icon: const Icon(Icons.support_agent_rounded),
+        onPressed: () => showModalBottomSheet<void>(
+          context: context,
+          builder: (_) => const SafeArea(
+            child: Padding(padding: EdgeInsets.all(16), child: HelpContacts()),
+          ),
+        ),
+      );
+}

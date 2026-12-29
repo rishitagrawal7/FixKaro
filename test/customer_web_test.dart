@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/customer_web_main.dart';
@@ -25,6 +26,9 @@ Future<void> _signInForBooking() async {
 }
 
 void main() {
+  // The gateway page exists only while online payments are on
+  setUp(() => FeatureFlagService.instance.setForTesting({'online_payments_enabled': true}));
+  tearDown(() => FeatureFlagService.instance.setForTesting({}));
   final backend = FakeBackend();
 
   setUp(() {
@@ -316,11 +320,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'Testing chat message flow');
-    await tester.tap(find.byIcon(Icons.send_rounded));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Testing chat message flow'), findsOneWidget);
+    // With no booking there is nobody to send to: it used to show a message as sent that never was
+    expect(find.byKey(const Key('web_chat_no_booking')), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();

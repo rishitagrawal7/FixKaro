@@ -1,3 +1,4 @@
+import '../../../profile/presentation/legal_pages.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/auth_repository.dart';
@@ -421,6 +422,21 @@ class _CustomerWebAuthModalState extends State<CustomerWebAuthModal> {
                   color: FixKaroTheme.mutedText.withValues(alpha: 0.7),
                 ),
               ),
+            ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton(
+                  key: const Key('web_terms_link'),
+                  onPressed: () => showTerms(context),
+                  child: Text(tr('customer_login.terms_of_service')),
+                ),
+                TextButton(
+                  key: const Key('web_privacy_link'),
+                  onPressed: () => showPrivacyPolicy(context),
+                  child: Text(tr('customer_login.privacy_policy')),
+                ),
+              ],
             ),
           ],
         ),

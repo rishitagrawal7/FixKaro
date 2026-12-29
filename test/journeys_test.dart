@@ -122,7 +122,7 @@ void main() {
     await show(tester, BookingSummaryScreen(service: testServices.first, address: bookings.getAddresses().first, date: DateTime(when.year, when.month, when.day), timeSlot: '09:00 AM - 11:00 AM'));
     expect(find.textContaining('352.82'), findsWidgets);
     await tapOn(tester, find.text('Confirm Booking'));
-    expect(find.text('Booking Confirmed!'), findsOneWidget);
+    expect(find.text('Booking received!'), findsOneWidget);
     final job = backend.bookings.values.single;
     expect(job.start.hour, 9);
     expect(find.textContaining('09:00 AM'), findsWidgets);

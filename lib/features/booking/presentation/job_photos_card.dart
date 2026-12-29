@@ -53,10 +53,17 @@ class JobPhotosCard extends StatelessWidget {
                         // The web may show, but not read, another site's image
                         webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                         semanticLabel: tr('job_photos.photo', {'title': title}),
-                        errorBuilder: (_, _, _) => const SizedBox(
+                        // Photo links expire: say so, and how to get a fresh one
+                        errorBuilder: (_, _, _) => SizedBox(
                           width: 96,
                           height: 96,
-                          child: Icon(Icons.broken_image_outlined),
+                          child: Center(
+                            child: Text(
+                              tr('job_photos.unavailable'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
                         ),
                       ),
                     ),

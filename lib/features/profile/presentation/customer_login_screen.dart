@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/booking/presentation/help_cards.dart';
 import 'dart:async';
 import '../../../core/network/user_message.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -298,6 +299,8 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                   textAlign: TextAlign.center,
                 ),
               ],
+              const SizedBox(height: 16),
+              const Center(child: HelpContacts()),
               // ─── DEV-ONLY: Instant login bypass for local inspection ───────
               // This block is stripped from release builds (kDebugMode = false).
               // Remove this entire block before shipping to production.

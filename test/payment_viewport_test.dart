@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
@@ -5,6 +6,9 @@ import 'package:fixkaro_app/features/customer_web/presentation/views/customer_we
 import 'package:fixkaro_app/features/home/data/home_repository.dart';
 
 void main() {
+  // The gateway page exists only while online payments are on
+  setUp(() => FeatureFlagService.instance.setForTesting({'online_payments_enabled': true}));
+  tearDown(() => FeatureFlagService.instance.setForTesting({}));
   final unpaidBooking = BookingModel(
     id: 'BK-TEST-PAY-001',
     service: const PopularService(

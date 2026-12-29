@@ -182,6 +182,38 @@ class FixKaroStorageService {
   String? getAccessToken() => _memoryCache[keyAccessToken] ?? (kIsWeb ? getString(keyAccessToken) : null);
   String? getRefreshToken() => _memoryCache[keyRefreshToken] ?? (kIsWeb ? getString(keyRefreshToken) : null);
 
+  /// Lets a test on the VM stand in for a browser.
+  @visibleForTesting
+  static bool? debugSharedTabs;
+
+  /// Browser tabs share one stored session: pick up what another tab saved, or that it
+  /// signed out. False when another person has signed in there.
+  Future<bool> reloadAuthTokens() async {
+    if (!(debugSharedTabs ?? (kIsWeb || _secureStorage == null)) || _prefs == null) return true;
+    await _prefs!.reload();
+    final mine = _memoryCache[keyAccessToken];
+    final stored = _prefs!.getString(keyAccessToken);
+    if (stored != null && mine != null && _subject(stored) != _subject(mine)) {
+      _storedIsSomeoneElses = true;
+      return false;
+    }
+    for (final key in [keyAccessToken, keyRefreshToken]) {
+      final value = _prefs!.getString(key);
+      value == null ? _memoryCache.remove(key) : _memoryCache[key] = value;
+    }
+    return true;
+  }
+
+  /// Whose token this is (the JWT `sub`), or null when it cannot be read.
+  static Object? _subject(String token) {
+    try {
+      final body = token.split('.')[1];
+      return (jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(body)))) as Map)['sub'];
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> setSecureValue(String key, String value) async {
     _memoryCache[key] = value;
     if (!kIsWeb && _secureStorage != null) {
@@ -215,10 +247,18 @@ class FixKaroStorageService {
     await remove(key);
   }
 
+  /// Set while what is stored belongs to someone who signed in from another tab.
+  bool _storedIsSomeoneElses = false;
+
   Future<void> clearAuthSession() async {
     _memoryCache.remove(keyAccessToken);
     _memoryCache.remove(keyRefreshToken);
     _memoryCache.remove(keyUserData);
+    // Ending this tab's session must not sign the other person out
+    if (_storedIsSomeoneElses) {
+      _storedIsSomeoneElses = false;
+      return;
+    }
 
     if (!kIsWeb && _secureStorage != null) {
       try {

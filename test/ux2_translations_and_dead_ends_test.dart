@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -150,6 +151,10 @@ void main() {
   });
 
   group('3. payment buttons cannot be double-tapped', () {
+    // Retry Payment exists only while online payments are on
+    setUp(() => FeatureFlagService.instance.setForTesting({'online_payments_enabled': true}));
+    tearDown(() => FeatureFlagService.instance.setForTesting({}));
+
     BookingModel failedBooking() => BookingModel(
           id: 'bk-pay-1',
           service: const PopularService(
