@@ -1,6 +1,6 @@
 # Truecaller fallback for Customer and Worker login
 
-**Status** Â· The shared Flutter UI is behind `login_truecaller_fallback_enabled`, default OFF. Production always reports this option unavailable and keeps the existing Normal OTP path. There is no native manual-verification call, manifest change, server request, or session creation from this feature.
+The shared Flutter UI is behind `login_truecaller_fallback_enabled`, default OFF. Production always reports this option unavailable and keeps the existing Normal OTP path. There is no native manual-verification call, manifest change, server request, or session creation from this feature.
 
 ## What the installed plugin supports
 
