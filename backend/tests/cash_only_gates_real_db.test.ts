@@ -42,7 +42,7 @@ describe('cash-only gates (real DB)', () => {
     const booking = await prisma.booking.create({
       data: {
         bookingReference: uniqueCode('COB'), customerId: c.customerProfile!.id, addressId: address.id, workerId: w.workerProfile!.id,
-        status: 'CONFIRMED', scheduledStartTime: start, scheduledEndTime: new Date(start.getTime() + 3_600_000), subtotalPaise: 50000n, totalPaise: 50000n
+        status: 'COMPLETED', scheduledStartTime: start, scheduledEndTime: new Date(start.getTime() + 3_600_000), subtotalPaise: 50000n, totalPaise: 50000n
       }
     });
     bookingId = booking.id;
@@ -53,6 +53,7 @@ describe('cash-only gates (real DB)', () => {
     else await prisma.featureFlag.deleteMany({ where: { key: FLAG } });
     await prisma.cashCollection.deleteMany({ where: { bookingId } });
     await prisma.payment.deleteMany({ where: { bookingId } });
+    await prisma.auditLog.deleteMany({ where: { entityId: bookingId } });
     await prisma.booking.deleteMany({ where: { id: bookingId } });
     await cleanupCreatedPhones(prisma);
     await app.close();
@@ -74,20 +75,39 @@ describe('cash-only gates (real DB)', () => {
     expect(cash.json().error?.code, cash.body).not.toBe('PAYMENTS_SUSPENDED');
   });
 
-  it('opens no online order while a cash claim waits for confirmation', async () => {
+  const ORDER_ROUTES = ['/api/v1/payments/create-order', '/api/v1/payments/razorpay/order', '/api/v1/payments/retry'];
+  const withKey = (url: string, key: string) => app.inject({
+    method: 'POST', url, headers: { authorization: `Bearer ${token}`, 'idempotency-key': key }, payload: { bookingId }
+  });
+
+  it('still takes online payment for a finished cash job the customer has not claimed to have paid', async () => {
     await setOnline(true);
     const worker = (await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } })).workerId!;
+    // what completing a pay-after-service job leaves behind
     await prisma.cashCollection.create({ data: { bookingId, workerId: worker, amountPaise: 50000, status: 'PENDING_CONFIRMATION' } });
 
-    for (const url of ['/api/v1/payments/create-order', '/api/v1/payments/razorpay/order']) {
+    const open = await withKey('/api/v1/payments/create-order', `co-${bookingId}`);
+    expect([200, 201], open.body).toContain(open.statusCode);
+  });
+
+  it('opens or replays no online order once the customer says they paid in cash', async () => {
+    await prisma.auditLog.create({ data: { action: 'CUSTOMER_CASH_HANDOVER_REQUESTED', entityType: 'Booking', entityId: bookingId } });
+
+    for (const url of ORDER_ROUTES) {
       const res = await post(url, { bookingId });
       expect(res.statusCode, `${url} ${res.body}`).toBe(409);
       expect(res.json().error.code).toBe('CASH_CLAIM_PENDING');
     }
-    expect(await prisma.payment.count({ where: { bookingId } })).toBe(0);
+    const replay = await withKey('/api/v1/payments/create-order', `co-${bookingId}`);
+    expect(replay.json().error?.code, replay.body).toBe('CASH_CLAIM_PENDING');
+    expect(await prisma.payment.count({ where: { bookingId } })).toBe(1);
+  });
 
-    await prisma.cashCollection.delete({ where: { bookingId } });
-    const open = await post('/api/v1/payments/create-order', { bookingId });
-    expect([200, 201], open.body).toContain(open.statusCode);
+  it('gives no order from any route while online payments are off, not even a replayed one', async () => {
+    await setOnline(false);
+    for (const url of ORDER_ROUTES) {
+      expect((await post(url, { bookingId })).statusCode, url).toBe(503);
+    }
+    expect((await withKey('/api/v1/payments/create-order', `co-${bookingId}`)).statusCode).toBe(503);
   });
 });

@@ -133,15 +133,17 @@ export async function isPaidInCash(prisma: PrismaClient, bookingId: string): Pro
 }
 
 /** Cash the customer says they handed over, not yet confirmed: paying online now would pay twice. */
-async function isCashClaimPending(prisma: PrismaClient, bookingId: string): Promise<boolean> {
-  if (typeof (prisma as any).cashCollection?.findUnique !== 'function') return false;
-  const cash = await prisma.cashCollection.findUnique({ where: { bookingId } });
-  return cash?.status === 'PENDING_CONFIRMATION';
+async function isCashClaimPending(db: any, bookingId: string): Promise<boolean> {
+  if (typeof db.cashCollection?.findUnique !== 'function' || typeof db.auditLog?.findFirst !== 'function') return false;
+  const cash = await db.cashCollection.findUnique({ where: { bookingId } });
+  if (cash?.status !== 'PENDING_CONFIRMATION') return false;
+  // Finishing a pay-after-service job leaves the same pending row without the customer saying anything
+  return !!(await db.auditLog.findFirst({ where: { entityId: bookingId, action: 'CUSTOMER_CASH_HANDOVER_REQUESTED' } }));
 }
 
 const CASH_CLAIM_PENDING = {
   code: 'CASH_CLAIM_PENDING',
-  message: 'You told us you paid this booking in cash. Online payment opens again only if that is not confirmed.'
+  message: 'You told us you paid this booking in cash. Online payment is closed while that is being confirmed.'
 };
 
 /**
@@ -156,6 +158,7 @@ async function createSinglePayment(
 ) {
   return prisma.$transaction(async (tx) => {
     await lockBooking(tx, bookingId);
+    if (await isCashClaimPending(tx, bookingId)) return { payment: null, isNew: false };
     const existing = typeof (tx.payment as any).findFirst === 'function'
       ? await tx.payment.findFirst({
           where: { bookingId, amountPaise, status: { in: [PaymentStatus.CREATED, PaymentStatus.AUTHORIZED] } }
@@ -199,14 +202,6 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
   const prisma = getPrisma(request);
   const env = getEnv();
 
-  const idempotencyKey = extractIdempotencyKey(request);
-  if (idempotencyKey) {
-    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
-    if (cached) {
-      return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
-    }
-  }
-
   // Enforce server-authoritative operational gates (Emergency killswitches & Feature flags)
   const paymentMethod = parseResult.data.paymentMethod || (request.body as any)?.method;
   if (paymentMethod && ['COD', 'CASH_ON_DELIVERY'].includes(String(paymentMethod).toUpperCase())) {
@@ -233,6 +228,17 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
         requestId: request.id
       }
     });
+  }
+
+  const idempotencyKey = extractIdempotencyKey(request);
+  if (idempotencyKey) {
+    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+    if (cached) {
+      if (await isCashClaimPending(prisma, bookingId)) {
+        return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
+      }
+      return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
+    }
   }
 
   // 1. Fetch Booking and verify Customer Ownership
@@ -322,6 +328,9 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
 
   // 5. Persist Payment Record & Transition Booking Status
   const { payment: newPayment, isNew } = await createSinglePayment(prisma, booking.id, duePaise, gatewayOrderId);
+  if (!newPayment) {
+    return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
+  }
   if (!isNew) {
     return reply.status(200).send({
       success: true,
@@ -579,10 +588,25 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
   const prisma = getPrisma(request);
   const env = getEnv();
 
+  const gateCheck = await checkOperationalGate(prisma, 'PAYMENTS');
+  if (!gateCheck.allowed) {
+    return reply.status(503).send({
+      success: false,
+      error: {
+        code: gateCheck.code || 'SERVICE_UNAVAILABLE',
+        message: gateCheck.reason || 'Online payments temporarily suspended',
+        requestId: request.id
+      }
+    });
+  }
+
   const idempotencyKey = extractIdempotencyKey(request);
   if (idempotencyKey) {
     const cached = await getIdempotencyRecord(prisma, idempotencyKey);
     if (cached) {
+      if (await isCashClaimPending(prisma, bookingId)) {
+        return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
+      }
       return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
     }
   }
@@ -649,6 +673,9 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
   const { gatewayOrderId } = await gateway.createOrder(booking.id, duePaise, 'INR');
 
   const { payment: newPayment, isNew } = await createSinglePayment(prisma, booking.id, duePaise, gatewayOrderId);
+  if (!newPayment) {
+    return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
+  }
   if (!isNew) {
     return reply.status(200).send({
       success: true,
