@@ -415,6 +415,9 @@ class _BookingsListViewState extends State<BookingsListView> {
                       tr('bookings_list.choose_a_new_date_and', {'service': booking.service.name}),
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
+                    const SizedBox(height: 4),
+                    // The server's own rule (booking.controller.ts, reschedule)
+                    Text(tr('bookings_list.reschedule_rule'), style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 16),
                     Text(tr('bookings_list.choose_new_date'), style: Theme.of(context).textTheme.labelLarge),
                     const SizedBox(height: 8),

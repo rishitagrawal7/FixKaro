@@ -230,15 +230,6 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
               );
             },
           ),
-          IconButton(
-            tooltip: tr('service_details.share'),
-            icon: const Icon(Icons.share_outlined),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(tr('service_details.service_link_copied'))),
-              );
-            },
-          ),
         ],
       ),
       body: SafeArea(

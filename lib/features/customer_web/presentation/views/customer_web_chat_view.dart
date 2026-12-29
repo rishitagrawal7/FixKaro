@@ -188,6 +188,16 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
     final isMobile = CustomerWebResponsiveContainer.isMobile(context);
     final workerName = widget.booking?.assignedProfessional?.name ?? tr('fixkaro_specialist');
 
+    // Messages belong to a booking: without one there is nobody to send them to
+    if (widget.booking == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(tr('web.chat.open_from_booking'), key: const Key('web_chat_no_booking'), textAlign: TextAlign.center),
+        ),
+      );
+    }
+
     return CustomerWebResponsiveContainer(
       padding: EdgeInsets.symmetric(
         vertical: isMobile ? 16 : 28,

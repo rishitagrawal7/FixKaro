@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -110,7 +111,7 @@ class _CustomerPaymentStatusViewState extends State<CustomerPaymentStatusView> {
                       textAlign: TextAlign.center,
                     ),
                   ],
-                  if (isFailed) ...[
+                  if (isFailed && FeatureFlagService.instance.offerOnlinePayment) ...[
                     const SizedBox(height: 24),
                     ElevatedButton.icon(
                       key: const Key('payment_status_retry'),

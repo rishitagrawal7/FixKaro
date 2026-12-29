@@ -35,6 +35,9 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  /// Hidden for the pilot: the banner promises 60 minutes and nothing backs it. [[DECIDE]]
+  static final bool _showExpressPromo = false;
+
   final HomeRepository _repository = const HomeRepository();
   final FixKaroLocationService _locationService =
       const FixKaroLocationService();
@@ -679,7 +682,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 const SizedBox(
                                   height: FixKaroDesignSystem.spacingMd,
                                 ),
-                                LayoutBuilder(
+                                if (_showExpressPromo) LayoutBuilder(
                                   builder: (context, constraints) {
                                     final isNarrow = constraints.maxWidth < 360;
                                     return Container(
@@ -1356,6 +1359,7 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
   }
 
   bool _checkingArea = false;
+  String? _unservedPin;
 
   Future<void> _detectGpsLocation() async {
     setState(() {
@@ -1404,9 +1408,8 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
       // The sheet may have been closed, or another PIN typed, while we waited
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true) || _pinResult.pincode != asked) return;
       if (outside) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('area.pin_not_served', {'pincode': _pinResult.pincode}))),
-        );
+        // Said inside the sheet: a SnackBar would sit hidden behind it
+        setState(() => _unservedPin = asked);
         return;
       }
       final state = FixKaroLocationState(
@@ -1597,6 +1600,14 @@ class _LocationSelectionSheetState extends State<_LocationSelectionSheet> {
                               setState(() => _selectedLocalityName = val);
                             }
                           },
+                        ),
+                      ],
+                      if (_unservedPin == _pinResult.pincode) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          tr('area.pin_not_served', {'pincode': _unservedPin}),
+                          key: const Key('pin_not_served'),
+                          style: const TextStyle(color: FixKaroDesignSystem.errorRose),
                         ),
                       ],
                       const SizedBox(height: 14),
