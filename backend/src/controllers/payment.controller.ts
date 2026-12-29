@@ -132,6 +132,18 @@ export async function isPaidInCash(prisma: PrismaClient, bookingId: string): Pro
   return cash?.status === 'CONFIRMED';
 }
 
+/** Cash the customer says they handed over, not yet confirmed: paying online now would pay twice. */
+async function isCashClaimPending(prisma: PrismaClient, bookingId: string): Promise<boolean> {
+  if (typeof (prisma as any).cashCollection?.findUnique !== 'function') return false;
+  const cash = await prisma.cashCollection.findUnique({ where: { bookingId } });
+  return cash?.status === 'PENDING_CONFIRMATION';
+}
+
+const CASH_CLAIM_PENDING = {
+  code: 'CASH_CLAIM_PENDING',
+  message: 'You told us you paid this booking in cash. Online payment opens again only if that is not confirmed.'
+};
+
 /**
  * Saves a new order unless a parallel request already saved one, so a double tap can never
  * leave the customer with two payable orders. The spare gateway order simply expires unpaid.
@@ -282,6 +294,10 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
       success: false,
       error: { code: 'ALREADY_PAID', message: 'This booking has already been paid.', requestId: request.id }
     });
+  }
+
+  if (await isCashClaimPending(prisma, booking.id)) {
+    return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
   }
 
   // 3. Idempotency Check: Return existing active gateway order if already created
@@ -607,6 +623,10 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
       success: false,
       error: { code: 'ALREADY_PAID', message: 'This booking has already been paid.', requestId: request.id }
     });
+  }
+
+  if (await isCashClaimPending(prisma, booking.id)) {
+    return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
   }
 
   const activePayment = booking.payments.find(p => (p.status === PaymentStatus.CREATED || p.status === PaymentStatus.AUTHORIZED) && BigInt(p.amountPaise) === duePaise);

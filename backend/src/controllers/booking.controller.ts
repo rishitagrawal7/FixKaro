@@ -425,6 +425,17 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       }
     }
 
+    // With online payments off, a booking that expects one could never be paid
+    if (!isPayAfterService) {
+      const paymentGate = await checkOperationalGate(prisma, 'PAYMENTS');
+      if (!paymentGate.allowed) {
+        return reply.status(503).send({
+          success: false,
+          error: { code: paymentGate.code || 'PAYMENTS_SUSPENDED', message: paymentGate.reason || 'Online payments are temporarily paused.', requestId: request.id }
+        });
+      }
+    }
+
     // Per-Service-Area Pause Verification
     const addressRecord = await prisma.address.findUnique({ where: { id: addressId } });
     if (addressRecord?.pincode && (prisma as any).serviceArea) {

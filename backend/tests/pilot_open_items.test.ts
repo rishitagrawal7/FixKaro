@@ -264,5 +264,5 @@ describe('Pilot open items', () => {
     expect(await prisma.workerProfile.findUnique({ where: { id: w.profileId } })).toMatchObject({ accountStatus: 'SUSPENDED', isOnline: true });
     expect(await offered()).toBe(false);
     await prisma.workerConductStrike.deleteMany({ where: { workerId: w.profileId } });
-  });
+  }, 120000); // dispatch looks at every online worker the shared test database has piled up
 });
