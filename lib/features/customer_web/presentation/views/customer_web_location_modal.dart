@@ -4,7 +4,6 @@ import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../home/data/home_repository.dart';
-import '../../../home/data/location_service.dart';
 import '../../../home/data/location_state.dart';
 import '../../../home/data/pin_code_service.dart';
 import '../../../../core/services/localization_service.dart';
@@ -91,9 +90,7 @@ class CustomerWebLocationModal extends StatefulWidget {
 class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
   final TextEditingController _pincodeController = TextEditingController();
   final PinCodeLookupService _pinCodeService = const PinCodeLookupService();
-  final FixKaroLocationService _locationService = const FixKaroLocationService();
 
-  bool _isDetecting = false;
   bool _isLookingUp = false;
   String? _lookupMessage;
   bool? _isServiceable;
@@ -115,40 +112,6 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
     super.dispose();
   }
 
-  Future<void> _detectLocation() async {
-    setState(() {
-      _isDetecting = true;
-      _lookupMessage = null;
-      _isServiceable = null;
-    });
-
-    try {
-      final detected = await _locationService.detectCurrentLocation();
-      if (!mounted) return;
-
-      if (detected.pincode == null) throw StateError(tr('web.location.no_pin_code_for_this'));
-      final newState = FixKaroLocationState(
-        cityName: detected.cityName,
-        localityName: detected.localityName,
-        pincode: detected.pincode,
-        latitude: detected.latitude,
-        longitude: detected.longitude,
-        status: FixKaroLocationStatus.ready,
-        source: FixKaroLocationSource.gps,
-      );
-
-      CustomerWebLocationNotifier.instance.setLocation(newState);
-      widget.onLocationSelected?.call(newState);
-      Navigator.of(context).pop(newState);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isDetecting = false;
-        _lookupMessage = tr('web.location.could_not_detect_gps_location');
-        _isServiceable = false;
-      });
-    }
-  }
 
   Future<void> _checkPincode() async {
     final pin = _pincodeController.text.trim();
@@ -272,7 +235,9 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
                         style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                       ),
                       Text(
-                        tr('web.location.name_with_pincode', {'name': activeLocation.displayName, 'pincode': activeLocation.pincode ?? "110070"}),
+                        (activeLocation.pincode ?? '').isEmpty
+                            ? activeLocation.displayName
+                            : tr('web.location.name_with_pincode', {'name': activeLocation.displayName, 'pincode': activeLocation.pincode}),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -286,31 +251,6 @@ class _CustomerWebLocationModalState extends State<CustomerWebLocationModal> {
             ),
           ),
           const SizedBox(height: 16),
-
-          // Detect GPS Button
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _isDetecting ? null : _detectLocation,
-              icon: _isDetecting
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: FixKaroDesignSystem.brandNavy),
-                    )
-                  : const Icon(Icons.my_location_rounded, size: 18, color: FixKaroDesignSystem.brandNavy),
-              label: Text(
-                _isDetecting ? tr('web.location.detecting_via_gps_browser') : tr('web.location.use_my_current_location'),
-                style: TextStyle(fontWeight: FontWeight.bold, color: FixKaroDesignSystem.brandNavy),
-              ),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
 
           // PIN Code Lookup
           Text(

@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import '../../../../core/services/app_config_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../booking/data/youpi_payment_repository.dart';
@@ -115,7 +116,9 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
   }
 
   bool _youpiOffered(double amount) =>
-      YoupiPaymentRepository.instance.isAvailable && _youpiStatus.available && (amount * 100).round() + 99 <= _youpiStatus.perBookingCapPaise;
+      YoupiPaymentRepository.instance.isAvailable &&
+      !FeatureFlagService.instance.emergencyPaymentsDisabled &&
+      _youpiStatus.available && (amount * 100).round() + 99 <= _youpiStatus.perBookingCapPaise;
 
   String get _youpiDisclosure => tr('web.booking.youpi_disclosure', {
         'vpa': _youpiStatus.merchantVpa ?? '',
@@ -311,7 +314,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       _serviceabilityMessage = null;
     });
     try {
-      final result = await _bookingRepository.checkServiceEligibility(
+      final result = await _bookingRepository.checkAreaBookable(
         serviceId: _currentService.id,
         categorySlug: _currentService.categoryId,
         pincode: address.pincode,
@@ -330,10 +333,12 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
         final message = result['message'] as String? ?? result['reason'] as String?;
         setState(() {
           _isServiceable = isAvailable;
-          _serviceabilityMessage = message ??
-              (isAvailable
-                  ? tr('web.booking.fixkaro_verified_specialists_operate_in')
-                  : tr('web.booking.sorry_this_pincode_is_currently'));
+          _serviceabilityMessage = result['noProOnline'] == true
+              ? tr('area.no_pro_online')
+              : message ??
+                  (isAvailable
+                      ? tr('web.booking.fixkaro_verified_specialists_operate_in')
+                      : tr('web.booking.sorry_this_pincode_is_currently'));
           _isCheckingServiceability = false;
         });
       } else {
@@ -2384,7 +2389,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                       }),
                       selectedColor: FixKaroDesignSystem.brandGoldLight,
                     ),
-                    ChoiceChip(
+                    if (FeatureFlagService.instance.offerOnlinePayment) ChoiceChip(
                       label: const Text('UPI', style: TextStyle(fontSize: 11)),
                       selected: _selectedPaymentMethod == PaymentMethodType.upi && !_useYoupi,
                       onSelected: (val) => setState(() {
@@ -2404,7 +2409,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
                         }),
                         selectedColor: FixKaroDesignSystem.brandGoldLight,
                       ),
-                    ChoiceChip(
+                    if (FeatureFlagService.instance.offerOnlinePayment) ChoiceChip(
                       label: Text(tr('web.booking.card'), style: TextStyle(fontSize: 11)),
                       selected: _selectedPaymentMethod == PaymentMethodType.creditDebitCard,
                       onSelected: (val) => setState(() {

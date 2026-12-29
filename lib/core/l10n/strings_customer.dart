@@ -4,6 +4,9 @@
 
 const customerStrings = <String, Map<String, String>>{
   'en': {
+    'bookings_list.reschedule_rule': 'You can change the time only until the professional sets out.',
+    'job_photos.unavailable': 'Photo not loaded. Reopen this booking.',
+    'pay_msg_pay_cash_only': 'Online payment is not available. Pay your professional in cash.',
     'bookings_list.payment_status': 'Payment status: {status}',
     'help.need_help': 'Need help?',
     'help.call': 'Call us',
@@ -13,7 +16,7 @@ const customerStrings = <String, Map<String, String>>{
     'help.slow_search': 'This is taking longer than usual. Call us, or reschedule or cancel below.',
     'area.no_pro_online': 'No professional is online right now. You can still book, and we will assign one.',
     'area.pin_not_served': 'We do not serve PIN {pincode} yet.',
-    'extra_work_quotes.balance_due_cash': 'Balance due: ₹{_amountDuePaise}. Pay your professional in cash.',
+    'extra_work_quotes.balance_due_cash': 'Balance due: {_amountDuePaise}. Pay your professional in cash.',
     'report_issue.professional': 'Professional',
     'customer_support.report_a_problem': 'Report a problem',
     'customer_support.warranty_claim': 'Warranty claim',
@@ -1099,6 +1102,9 @@ const customerStrings = <String, Map<String, String>>{
     'profile.account_delete_failed': 'Your account was not deleted. Please try again.',
   },
   'hi': {
+    'bookings_list.reschedule_rule': 'आप समय तभी तक बदल सकते हैं जब तक प्रोफ़ेशनल निकले नहीं हैं।',
+    'job_photos.unavailable': 'फ़ोटो नहीं खुली। बुकिंग दोबारा खोलें।',
+    'pay_msg_pay_cash_only': 'ऑनलाइन भुगतान उपलब्ध नहीं है। अपने प्रोफ़ेशनल को कैश दें।',
     'bookings_list.payment_status': 'भुगतान स्थिति: {status}',
     'help.need_help': 'मदद चाहिए?',
     'help.call': 'कॉल करें',
@@ -1108,7 +1114,7 @@ const customerStrings = <String, Map<String, String>>{
     'help.slow_search': 'इसमें ज़्यादा समय लग रहा है। हमें कॉल करें, या नीचे से समय बदलें या रद्द करें।',
     'area.no_pro_online': 'अभी कोई प्रोफ़ेशनल ऑनलाइन नहीं है। आप फिर भी बुक कर सकते हैं, हम किसी को तय करेंगे।',
     'area.pin_not_served': 'हम अभी PIN {pincode} पर सेवा नहीं देते।',
-    'extra_work_quotes.balance_due_cash': 'बकाया: ₹{_amountDuePaise}। अपने प्रोफ़ेशनल को कैश दें।',
+    'extra_work_quotes.balance_due_cash': 'बकाया: {_amountDuePaise}। अपने प्रोफ़ेशनल को कैश दें।',
     'report_issue.professional': 'प्रोफ़ेशनल',
     'customer_support.report_a_problem': 'समस्या बताएं',
     'customer_support.warranty_claim': 'वारंटी दावा',

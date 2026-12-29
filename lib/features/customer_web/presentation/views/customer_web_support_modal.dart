@@ -1,6 +1,6 @@
+import 'package:fixkaro_app/features/booking/presentation/help_cards.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/network/user_message.dart';
-import '../../../../core/config/support_config.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../data/support_repository.dart';
@@ -278,10 +278,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        [SupportConfig.supportPhone, SupportConfig.supportEmail].where((c) => c.isNotEmpty).join(' • '),
-                        style: const TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
-                      ),
+                      const HelpContacts(),
                     ],
                   ),
                 ),

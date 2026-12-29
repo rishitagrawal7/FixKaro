@@ -182,6 +182,20 @@ class FixKaroStorageService {
   String? getAccessToken() => _memoryCache[keyAccessToken] ?? (kIsWeb ? getString(keyAccessToken) : null);
   String? getRefreshToken() => _memoryCache[keyRefreshToken] ?? (kIsWeb ? getString(keyRefreshToken) : null);
 
+  /// Lets a test on the VM stand in for a browser.
+  @visibleForTesting
+  static bool? debugSharedTabs;
+
+  /// Browser tabs share one stored session: pick up what another tab saved.
+  Future<void> reloadAuthTokens() async {
+    if (!(debugSharedTabs ?? (kIsWeb || _secureStorage == null))) return;
+    await _prefs?.reload();
+    for (final key in [keyAccessToken, keyRefreshToken]) {
+      final stored = _prefs?.getString(key);
+      if (stored != null) _memoryCache[key] = stored;
+    }
+  }
+
   Future<void> setSecureValue(String key, String value) async {
     _memoryCache[key] = value;
     if (!kIsWeb && _secureStorage != null) {
