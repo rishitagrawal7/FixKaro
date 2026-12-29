@@ -580,7 +580,11 @@ class _AdminDisputesIncidentsViewState extends State<AdminDisputesIncidentsView>
                                                 OutlinedButton.icon(
                                                   icon: const Icon(Icons.reply_rounded, size: 14),
                                                   label: const Text('Reply to Customer'),
-                                                  onPressed: () => _handleAddInternalNote(id),
+                                                  // It used to save a staff-only note, so the customer never got the "reply"
+                                                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                                    content: Text('Not sent: the server cannot send a reply to the customer yet. Call them, or use Note for staff only.'),
+                                                    backgroundColor: Colors.orange,
+                                                  )),
                                                 ),
                                                 if (bookingId != null && bookingId.isNotEmpty)
                                                   OutlinedButton.icon(

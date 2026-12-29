@@ -1,6 +1,7 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
+import 'package:fixkaro_app/features/booking/presentation/help_cards.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/network/user_message.dart';
-import '../../../../core/config/support_config.dart';
 import '../../../../core/design_system/fixkaro_design_system.dart';
 import '../../../../features/booking/data/booking_repository.dart';
 import '../../data/support_repository.dart';
@@ -230,7 +231,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
               tr('web.support.money_debited_but_booking_status'),
               tr('web.support.how_to_download_official_gst'),
               tr('web.support.refund_timeframe_for_cancelled_bookings'),
-              tr('web.support.accepted_payment_modes_upi_cards'),
+              tr(FeatureFlagService.instance.offerOnlinePayment ? 'web.support.accepted_payment_modes_upi_cards' : 'web.support.payment_cash_only'),
             ],
           ),
           const SizedBox(height: 10),
@@ -278,10 +279,7 @@ class _CustomerWebSupportModalState extends State<CustomerWebSupportModal>
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        [SupportConfig.supportPhone, SupportConfig.supportEmail].where((c) => c.isNotEmpty).join(' • '),
-                        style: const TextStyle(color: FixKaroDesignSystem.mutedBrown, fontSize: 11),
-                      ),
+                      const HelpContacts(),
                     ],
                   ),
                 ),

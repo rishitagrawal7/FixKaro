@@ -200,12 +200,14 @@ class _AdminIncidentResponseViewState extends State<AdminIncidentResponseView> {
             ElevatedButton(
               onPressed: () async {
                 if (titleCtrl.text.isEmpty) return;
-                final _ = await _repo.createIncidentRecord(
+                final ok = await _repo.createIncidentRecord(
                   title: titleCtrl.text.trim(),
                   description: descCtrl.text.trim().isNotEmpty ? descCtrl.text.trim() : null,
                   severity: severity,
                   customerImpact: custImpactCtrl.text.trim().isNotEmpty ? custImpactCtrl.text.trim() : null,
                 );
+                if (!mounted) return;
+                if (!ok) { _showSnack('Incident not registered'); return; }
                 if (ctx.mounted) Navigator.pop(ctx);
                 _showSnack('Incident registered'); _loadData();
               },

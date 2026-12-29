@@ -1,3 +1,7 @@
+import { adminCancelDenial, wasReopened } from '../services/booking-admin-guard.service.js';
+import { adjustedTodayPaise, lockWorker } from '../services/daily-money-limit.service.js';
+import { changePayoutStatus } from '../services/payout-status.service.js';
+import { canEditPrice, priceNeedsFounder, requestServicePriceApproval, priceForbidden, priceFounderOnly, priceWaiting } from '../services/price-guard.service.js';
 import { bulkPriceDiffPaise } from '../services/bulk-price.service.js';
 import { isOutcomeUnknown, markRefundUnknown, PENDING_RECONCILE, PENDING_RECONCILE_MESSAGE } from '../services/refund-outcome.js';
 import { isFeatureEnabled } from '../services/feature-flag.service.js';
@@ -1362,6 +1366,12 @@ export async function adminUpdateServiceHandler(
   const updateData: Prisma.ServiceUpdateInput = {};
   if (title !== undefined) updateData.title = title;
   if (description !== undefined) updateData.description = description;
+  if (basePricePaise !== undefined && BigInt(basePricePaise) !== service.basePricePaise) {
+    if (!(await canEditPrice(prisma, request.user))) return reply.status(403).send(priceForbidden);
+    if (await priceNeedsFounder(prisma, request.user, Number(service.basePricePaise), Number(basePricePaise))) {
+      return reply.status(202).send(priceWaiting(await requestServicePriceApproval(prisma, service, Number(basePricePaise), request.user.userId, reason || 'Price change from the service screen')));
+    }
+  }
   if (basePricePaise !== undefined) updateData.basePricePaise = BigInt(basePricePaise);
   if (durationMinutes !== undefined) updateData.durationMinutes = durationMinutes;
   if (isActive !== undefined) updateData.isActive = isActive;
@@ -1589,6 +1599,11 @@ export async function upsertServiceAreaPriceHandler(
   const { id: serviceId, pincode } = request.params;
   const { customPricePaise, isAvailable } = request.body;
   const prisma = getPrisma();
+  if (customPricePaise != null) {
+    const base = await prisma.service?.findUnique?.({ where: { id: serviceId }, select: { basePricePaise: true } });
+    if (!(await canEditPrice(prisma, actor))) return reply.status(403).send(priceForbidden);
+    if (base && await priceNeedsFounder(prisma, actor, Number(base.basePricePaise), Number(customPricePaise))) return reply.status(403).send(priceFounderOnly);
+  }
   try {
     const record = await prisma.$transaction(async (tx) => {
       const upserted = await tx.areaServicePrice.upsert({
@@ -2586,7 +2601,8 @@ export async function adminUpdatePayoutStatusHandler(request: FastifyRequest, re
   }
 
   const { id: payoutId } = request.params as { id: string };
-  const { status, reason } = (request.body as any) || {};
+  const { status, reason, utrNumber, providerReference } = (request.body as any) || {};
+  const utr = String(utrNumber || providerReference || '').trim();
 
   if (!status || !['PROCESSING', 'PAID', 'FAILED', 'CANCELLED'].includes(status)) {
     return reply.status(400).send({
@@ -2637,13 +2653,20 @@ export async function adminUpdatePayoutStatusHandler(request: FastifyRequest, re
     }
 
     if (isWorkerPayoutModel) {
-      const updated = await prisma.workerPayout.update({
-        where: { id: payoutId },
-        data: {
-          status,
-          failureReason: reason || null,
-        }
+      if (['PAID', 'FAILED', 'CANCELLED'].includes(payoutRecord.status)) {
+        return reply.status(409).send({ success: false, error: { code: 'INVALID_STATUS_TRANSITION', message: `Cannot change status of a ${payoutRecord.status} payout.`, requestId: request.id } });
+      }
+      if (status === 'PAID' && utr.length < 6) {
+        return reply.status(400).send({ success: false, error: { code: 'UTR_REQUIRED', message: 'Enter the bank UTR to mark a payout paid.', requestId: request.id } });
+      }
+      const outcome = await changePayoutStatus(prisma, payoutRecord, status, request.user.userId, {
+        failureReason: reason || null,
+        ...(status === 'PAID' ? { providerReference: utr } : {}),
       });
+      if (outcome !== 'OK') {
+        return reply.status(outcome.status).send({ success: false, error: { code: outcome.code, message: outcome.message, requestId: request.id } });
+      }
+      const updated = await prisma.workerPayout.findUniqueOrThrow({ where: { id: payoutId } });
 
       if (typeof (prisma as any).auditLog?.create === 'function') {
         await prisma.auditLog.create({
@@ -3548,7 +3571,7 @@ export async function adminUpdateFeatureFlagHandler(
   const body = parseResult.data;
 
   // Emergency flags require SUPER_ADMIN role (role === 'ADMIN') — STAFF cannot flip them
-  if (known.category === 'EMERGENCY' && request.user!.role !== 'ADMIN') {
+  if (known.category === 'EMERGENCY' && !(await checkIsSuperAdmin(request.user!, prisma))) {
     return reply.status(403).send({
       success: false,
       error: { code: 'INSUFFICIENT_PERMISSIONS', message: 'Only SUPER_ADMIN can change emergency kill-switch flags.' }
@@ -4995,6 +5018,13 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     }
   }
 
+  // A worker's bonus limit counts everything they were given today
+  if (type === 'WORKER_EARNING_ADJUSTMENT' && !userIsSuperAdmin) {
+    const booked = await prisma.booking.findUnique({ where: { id: bookingId }, select: { workerId: true } });
+    const onJob = booked?.workerId || workerId;
+    if (onJob) reservedOnTarget = await adjustedTodayPaise(prisma, await lockWorker(prisma, onJob), 'BONUS');
+  }
+
   if (BigInt(amountPaiseNum) + reservedOnTarget > BigInt(limitToCheck) && !userIsSuperAdmin) {
     // A refund request must name the payment it will refund, or approving it could never send anything
     let approvalPaymentId = paymentId;
@@ -5249,6 +5279,14 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
   }
 
   const adjustment = await prisma.$transaction(async (tx) => {
+    // Checked again under the worker's lock, so two requests cannot both fit under the daily limit
+    if (type === 'WORKER_EARNING_ADJUSTMENT' && !userIsSuperAdmin) {
+      const booked = await tx.booking.findUnique({ where: { id: bookingId }, select: { workerId: true } });
+      const onJob = booked?.workerId || workerId;
+      if (onJob && await adjustedTodayPaise(tx, await lockWorker(tx, onJob), 'BONUS') + BigInt(amountPaiseNum) > BigInt(controls.payoutAdjustmentLimitPaise)) {
+        throw new Error('DAILY_LIMIT');
+      }
+    }
     let ledgerAccount: 'CUSTOMER_PAYMENT' | 'WORKER_EARNING';
     let ledgerEntry: 'CREDIT' | 'DEBIT' = 'CREDIT';
     let adjustmentId: string;
@@ -5336,7 +5374,13 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       id: adjustmentId,
       createdAt: new Date().toISOString()
     };
+  }).catch((error: unknown) => {
+    if (error instanceof Error && error.message === 'DAILY_LIMIT') return null;
+    throw error;
   });
+  if (!adjustment) {
+    return reply.status(409).send({ success: false, error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'Today\'s earlier bonuses now put this over the founder limit. Send it again to ask the founder.', requestId: request.id } });
+  }
 
   return reply.status(201).send({
     success: true,
@@ -5485,8 +5529,14 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
     });
   }
 
+  const denial = await adminCancelDenial(prisma, booking, request.user, { refund: Boolean(refund) });
+  if (denial) {
+    return reply.status(denial.status).send({ success: false, error: { code: denial.code, message: denial.message, requestId: request.id } });
+  }
+  const mayRefund = Boolean(refund) && !(await wasReopened(prisma, booking.id));
+
   // A YouPI sandbox payment has no gateway to refund through; reserveRefunds flags it for a bank transfer
-  const capturedPayment = refund
+  const capturedPayment = mayRefund
     ? booking.payments.find((payment) => payment.status === 'CAPTURED' && !isYoupiPayment(payment))
     : undefined;
   // Extra work can add further payments, which are refunded too
@@ -5542,7 +5592,7 @@ export async function adminCancelBookingHandler(request: FastifyRequest, reply: 
               }
             });
           }
-        } else if (refund) {
+        } else if (mayRefund) {
           // Only sandbox UPI was paid: flag it for a bank transfer (reserveRefunds does)
           otherRefunds = await reserveRefunds(tx, refundContext);
         }

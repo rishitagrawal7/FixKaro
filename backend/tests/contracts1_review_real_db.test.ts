@@ -1,3 +1,5 @@
+// Payout batches are off in the pilot; these tests cover them switched on
+process.env.PAYOUT_BATCHES_ENABLED = 'true';
 import crypto from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaClient } from '@prisma/client';
@@ -91,6 +93,8 @@ describe('contracts 1 review fixes', () => {
     for (const table of [prisma.financialLedger, prisma.paymentRefund, prisma.cashRefund, prisma.payment] as any[]) {
       await table.deleteMany({ where: { bookingId: { in: bookingIds } } });
     }
+    // Leftover bookings would be picked up by the scheduled jobs of later test runs
+    await prisma.booking.deleteMany({ where: { id: { in: bookingIds } } }).catch(() => undefined);
     await prisma.platformRuleDefinition.deleteMany({ where: { ruleId: { in: approvalIds } } });
     await prisma.servicePriceHistory.deleteMany({ where: { serviceId: { in: serviceIds } } });
     await prisma.service.deleteMany({ where: { id: { in: serviceIds } } });
@@ -189,6 +193,18 @@ describe('contracts 1 review fixes', () => {
     await makePayment(captured, 'CAPTURED');
     const unpaid = await call('POST', `/api/v1/admin/bookings/${captured}/override`, founder, { action: 'MARK_UNPAID', reason: 'cr unpaid' });
     expect(unpaid.json().error?.code, unpaid.body).toBe('GATEWAY_PAYMENT_CAPTURED');
+  });
+
+  it('Bookings Center cannot mark an online payment paid, nor Money Hub fail a received one', async () => {
+    const bookingId = await makeBooking('PENDING_PAYMENT');
+    const payment = await makePayment(bookingId, 'CREATED');
+    const paid = await call('POST', `/api/v1/admin/bookings-center/${bookingId}/mark-paid`, founder, { reason: 'cr mark paid' });
+    expect(paid.json().error?.code, paid.body).toBe('USE_VERIFY_GATEWAY');
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('CREATED');
+
+    const captured = await makePayment(await makeBooking(), 'CAPTURED');
+    const failed = await call('POST', `/api/v1/admin/money-hub/payments/${captured.id}/mark-failed`, founder, { reason: 'cr mark failed' });
+    expect(failed.json().error?.code, failed.body).toBe('GATEWAY_PAYMENT_CAPTURED');
   });
 
   it('a second admin cannot approve a price change that is over the limit in total', async () => {

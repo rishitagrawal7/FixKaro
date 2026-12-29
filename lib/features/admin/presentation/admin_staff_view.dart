@@ -399,11 +399,13 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
+      final why = await askAdminReason(context, title: 'Reason for disabling');
+      if (why == null) return;
       try {
         int disabledCount = 0;
         for (final id in _selectedStaffIds) {
-          await _repository.updateStaffStatus(id, false, reason: 'Bulk disable administrative action');
+          await _repository.updateStaffStatus(id, false, reason: why);
           disabledCount++;
         }
         if (!mounted) return;
@@ -439,9 +441,11 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
+      final why = await askAdminReason(context, title: 'Reason for force logout');
+      if (why == null) return;
       try {
-        await _repository.forceLogoutStaff(staffId, reason: 'Quick administrative session revocation');
+        await _repository.forceLogoutStaff(staffId, reason: why);
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Sessions revoked for $staffName.')),
@@ -1176,6 +1180,10 @@ class _RoleFormDialogState extends State<_RoleFormDialog> {
         );
       }
       if (!mounted) return;
+      // Creating a role keeps its name and description only; editing keeps the permissions too
+      if (!_isEdit && _selectedPerms.isNotEmpty) {
+        showAdminSaved(ScaffoldMessenger.of(context), notKept: ['the permissions']);
+      }
       widget.onSaved();
       Navigator.of(context).pop();
     } catch (e) {
@@ -1587,9 +1595,8 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
 
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Staff role and granular permissions updated and audited successfully.')),
-      );
+      // The permissions route does not read the reason
+      showAdminSaved(ScaffoldMessenger.of(context), notKept: ['the reason']);
       widget.onChanged();
       _loadDetail();
     } catch (e) {

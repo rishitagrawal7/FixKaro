@@ -96,14 +96,19 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
         final rows = data['alerts'];
         // A row that cannot be read must not vanish into an empty, "Normal" list
         if (rows is! List || rows.any((r) => r is! Map)) throw const FormatException('alerts unreadable');
-        alerts.addAll(rows.whereType<Map>().map((a) => _safe(Map<String, dynamic>.from(a))));
         // The route answers 200 even when one of its queries failed, so only an empty list clears it
         final failed = data['failedSources'];
+        final named = failed is List && failed.isNotEmpty;
         if (failed is! List) {
           unchecked.add('Server alerts: not fully checked. This server does not say whether every check ran.');
-        } else if (failed.isNotEmpty) {
-          unchecked.add('Server alerts not checked: ${failed.join(', ')}.');
+        } else if (named) {
+          unchecked.add('Some checks failed to load: ${failed.join(', ')}.');
         }
+        alerts.addAll(rows
+            .whereType<Map>()
+            // Its own row says the same thing as the line above
+            .where((a) => !(named && a['type'] == 'ALERT_SOURCE_FAILED'))
+            .map((a) => _safe(Map<String, dynamic>.from(a))));
       }),
       read('Pilot health', () async {
         final health = await _get(ApiConfig.adminPilotHealth);
@@ -179,7 +184,7 @@ class _AdminOperationsAlertsPanelState extends State<AdminOperationsAlertsPanel>
         'PAYMENT_FAILED' || 'REFUND_FAILED' || 'PAYMENT_STUCK' => AdminNavSection.payments,
         'KYC_OVERDUE' => AdminNavSection.kyc,
         'WORKER_SOS' || 'OPEN_SOS' => AdminNavSection.customerSafetySos,
-        'PILOT_HEALTH' => null,
+        'PILOT_HEALTH' || 'ALERT_SOURCE_FAILED' => null,
         _ => AdminNavSection.bookings,
       };
 

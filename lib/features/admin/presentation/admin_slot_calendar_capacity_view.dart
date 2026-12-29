@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminSlotCalendarCapacityView extends StatefulWidget {
   const AdminSlotCalendarCapacityView({super.key});
@@ -80,13 +81,20 @@ class _AdminSlotCalendarCapacityViewState extends State<AdminSlotCalendarCapacit
             ElevatedButton(
               onPressed: () async {
                 if (cityCtrl.text.trim().isEmpty || dateCtrl.text.trim().isEmpty) return;
+                if (slotHours(timeCtrl.text) == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Slot Time Range: write it like 09:00 AM - 11:00 AM')));
+                  return;
+                }
+                if (!adminNumbersOk(context, whole: {'Max Capacity': capCtrl})) return;
                 final ok = await _repository.createSlotCapacity(
                   city: cityCtrl.text.trim(),
                   date: dateCtrl.text.trim(),
                   slotTime: timeCtrl.text.trim(),
-                  maxCapacity: int.tryParse(capCtrl.text.trim()) ?? 10,
+                  maxCapacity: int.parse(capCtrl.text.trim()),
                 );
                 if (ok && mounted) {
+                  // A capacity row has no date
+                  showAdminSaved(ScaffoldMessenger.of(this.context), notKept: ['the date']);
                   Navigator.pop(ctx);
                   _loadData();
                 }

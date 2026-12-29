@@ -272,7 +272,7 @@ export function buildApp(client?: PrismaClient): FastifyInstance {
     if ((request as any).is404) {
       return;
     }
-    const url = request.url;
+    const url = (request as any).routeOptions?.url || request.url;
     if (!url.startsWith('/api/v1/admin')) {
       return;
     }

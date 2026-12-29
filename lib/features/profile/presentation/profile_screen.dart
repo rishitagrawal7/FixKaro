@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/profile/presentation/faq_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import '../../../core/services/feature_flag_service.dart';
@@ -352,7 +353,7 @@ class ProfileScreen extends StatelessWidget {
           icon: Icons.question_answer_outlined,
           title: tr('profile.faqs'),
           subtitle: tr('profile.frequently_asked_questions'),
-          onTap: () => _showFaqsModal(context),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FaqScreen())),
         ),
         _ProfileTile(
           icon: Icons.support_agent_rounded,
@@ -1266,81 +1267,6 @@ class ProfileScreen extends StatelessWidget {
   }
 
 
-
-  void _showFaqsModal(BuildContext context) {
-    final faqs = [
-      {
-        'q': tr('profile.faq1_q'),
-        'a': tr('profile.faq1_a')
-      },
-      {
-        'q': tr('profile.faq2_q'),
-        'a': tr('profile.faq2_a')
-      },
-      {
-        'q': tr('profile.faq3_q'),
-        'a': tr('profile.faq3_a')
-      },
-      {
-        'q': tr('profile.faq4_q'),
-        'a': tr('profile.faq4_a')
-      },
-    ];
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(FixKaroDesignSystem.spacingLg),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('profile.frequently_asked_questions_2'),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
-                  ...faqs.map(
-                    (faq) => ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
-                      title: Text(
-                        faq['q']!,
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            faq['a']!,
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: FixKaroDesignSystem.spacingLg),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(tr('profile.close')),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
 
   void _showContactUsModal(BuildContext context) {
     showModalBottomSheet(

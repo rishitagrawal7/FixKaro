@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminFraudCaseManagementView extends StatefulWidget {
   const AdminFraudCaseManagementView({super.key});
@@ -121,6 +122,8 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
                     if (ok) {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fraud case created.')));
                       _loadData();
+                    } else if (mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Fraud case not created'), backgroundColor: Colors.red));
                     }
                   },
                   child: const Text('Open Case'),
@@ -190,16 +193,18 @@ class _AdminFraudCaseManagementViewState extends State<AdminFraudCaseManagementV
                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF3B82F6)),
                   onPressed: () async {
                     final ok = await _repository.updateFraudCase(
-                      item['id'],
+                      (item['caseId'] ?? item['id']).toString(),
                       status: currentStatus,
                       assignedInvestigator: investigatorCtrl.text.trim().isEmpty ? null : investigatorCtrl.text.trim(),
                       internalNotes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
                     );
                     if (ctx.mounted) Navigator.pop(ctx);
-                    if (ok) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fraud case updated.')));
-                      _loadData();
-                    }
+                    if (!mounted) return;
+                    showAdminSaved(ScaffoldMessenger.of(this.context),
+                        success: ok ? 'Fraud case updated.' : 'Fraud case was not updated. Please try again.',
+                        // PATCH /fraud/cases/:id reads the status and investigator only
+                        notKept: [if (ok && notesCtrl.text.trim().isNotEmpty) 'the internal notes']);
+                    if (ok) _loadData();
                   },
                   child: const Text('Save Updates'),
                 ),

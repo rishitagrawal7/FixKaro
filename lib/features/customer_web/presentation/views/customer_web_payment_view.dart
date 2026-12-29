@@ -1,3 +1,5 @@
+import 'package:fixkaro_app/features/customer_web/presentation/views/customer_web_cash_due_view.dart';
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../booking/data/cash_payment_recorder.dart';
@@ -76,6 +78,11 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
   }
 
   Future<void> _handlePay() async {
+    // The flag can be switched off while this page is open
+    if (!FeatureFlagService.instance.offerOnlinePayment) {
+      setState(() {});
+      return;
+    }
     if (_isProcessing) return;
 
     setState(() {
@@ -127,6 +134,11 @@ class _CustomerWebPaymentViewState extends State<CustomerWebPaymentView> {
     final isMobile = CustomerWebResponsiveContainer.isMobile(context);
     // "I paid in cash" was sent: show where it stands, and no way to pay a second time
     final cashClaimed = !_isPaid && CashPaymentRecorder.blocksOnlinePayment(widget.booking.id);
+
+    // Online payments are off: say how to pay instead of offering a gateway
+    if (!FeatureFlagService.instance.offerOnlinePayment && !_isPaid) {
+      return CustomerWebCashDueView(booking: widget.booking, onBack: widget.onBack ?? () => Navigator.of(context).maybePop());
+    }
 
     return CustomerWebResponsiveContainer(
       padding: EdgeInsets.symmetric(

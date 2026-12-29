@@ -27,6 +27,8 @@ class FakeBooking {
   String? workerId;
   bool arrived = false;
   bool cashConfirmed = false;
+  bool cashHandedIn = false;
+  int earnedPaise = 0;
 
   /// Set for the statuses cash never produces (Refunded, Partially Paid).
   String? paymentStatus;
@@ -40,7 +42,9 @@ class FakeBackend {
   final Map<String, FakeBooking> bookings = {};
   final List<Map<String, dynamic>> addresses = [];
   final List<Map<String, dynamic>> tickets = [];
+  final List<Map<String, dynamic>> workerPayouts = [];
   bool workerOnline = true;
+  String workerDeletionStatus = 'NONE';
   bool workerArrivedSlotStarted = true;
   static const startOtp = '4321';
   static const completionPin = '8765';
@@ -61,11 +65,18 @@ class FakeBackend {
     bookings.clear();
     addresses.clear();
     tickets.clear();
+    workerPayouts.clear();
     down.clear();
     calls.clear();
     unknown.clear();
     holds.clear();
+    workerCreditPaise = 0;
+    refundFails = false;
+    approvals.clear();
+    failedAlertSources = [];
+    configWritesRefused = false;
     workerOnline = true;
+    workerDeletionStatus = 'NONE';
     servicePricePaise = 29900;
   }
 
@@ -349,9 +360,50 @@ class FakeBackend {
 
   http.Response? _worker(String method, String path, List<String> s, Map<String, dynamic> body) {
     if (s.isEmpty || s[0] != 'worker') return null;
+    // worker.controller.ts:2551-2574
+    if (method == 'GET' && path == '/worker/kyc/status') {
+      return _ok({'overallStatus': 'NOT_SUBMITTED', 'documents': <Object>[]});
+    }
+    // worker.controller.ts:5108-5162
+    if (method == 'GET' && path == '/worker/account/deletion-request') {
+      return _ok({'status': workerDeletionStatus});
+    }
+    if (method == 'POST' && path == '/worker/account/deletion-request/cancel') {
+      if (workerDeletionStatus != 'PENDING') return _no(404, 'NOT_FOUND');
+      workerDeletionStatus = 'CANCELLED';
+      return _ok(null);
+    }
     if (path == '/worker/availability') {
       workerOnline = body['isOnline'] == true;
       return _ok({'id': workerProfileId, 'isOnline': workerOnline});
+    }
+    // GET account and payouts use the worker views in worker.controller.ts.
+    if (path == '/worker/payments/account' && method == 'GET') {
+      return _ok({
+        ..._workerBalance(),
+        'workerId': workerUserId,
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+    if (path == '/worker/payouts' && method == 'GET') return _ok(workerPayouts);
+    if (path == '/worker/payouts/request' && method == 'POST') {
+      final amount = body['amountPaise'];
+      if (amount is! int || amount <= 0) return _no(400, 'INVALID_AMOUNT');
+      if (amount > _workerBalance()['availableBalancePaise']!) {
+        return _no(400, 'INSUFFICIENT_BALANCE');
+      }
+      final request = <String, dynamic>{
+        'id': 'test-payout-${workerPayouts.length + 1}',
+        'workerId': workerUserId,
+        'amountPaise': amount,
+        'payoutMethodId': null,
+        'status': 'REQUESTED',
+        'providerReference': null,
+        'failureReason': null,
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      };
+      workerPayouts.add(request);
+      return _ok(request, 201);
     }
     if (s.length >= 2 && s[1] == 'ratings') {
       // worker.controller.ts:4078-4141
@@ -453,6 +505,7 @@ class FakeBackend {
         if (target == 'WORK_IN_PROGRESS' && body['startJobOtp'] != startOtp) return _no(400, 'INVALID_START_JOB_OTP', 'Invalid customer job start OTP. Attempts remaining: 4');
         if (target == 'COMPLETED' && body['completionPin'] != completionPin) return _no(400, 'INVALID_COMPLETION_PIN', 'Invalid customer completion PIN. Attempts remaining: 4');
         b.status = target;
+        if (target == 'COMPLETED') b.earnedPaise = b.subtotalPaise * 85 ~/ 100;
         return _ok({'booking': {'id': b.id, 'status': b.status, 'totalAmountPaise': b.totalPaise}});
       case 'collect-cash':
         // worker.controller.ts:8886-8903, cash-collection.controller.ts:560-690
@@ -467,6 +520,116 @@ class FakeBackend {
       case 'material-requests':
       case 'extra-work-quotes':
         return _ok(<Object>[]);
+    }
+    return null;
+  }
+
+  // Mirrors getWorkerBalance's ledger credit, unsettled cash, and payout deductions.
+  Map<String, int> _workerBalance() {
+    final closed = bookings.values.where((b) =>
+        b.workerId == workerProfileId && b.status == 'COMPLETED');
+    final earned = closed.fold<int>(0, (sum, b) => sum + b.earnedPaise);
+    final cash = closed.where((b) => !b.cashHandedIn)
+        .fold<int>(0, (sum, b) => sum + b.totalPaise);
+    int sumPayouts(Set<String> statuses) => workerPayouts
+        .where((p) => statuses.contains(p['status']))
+        .fold<int>(0, (sum, p) => sum + (p['amountPaise'] as int));
+    final pending = sumPayouts({'REQUESTED', 'PROCESSING'});
+    final paid = sumPayouts({'PAID'});
+    final available = earned - cash - pending - paid;
+    return {
+      'totalEarnedPaise': earned,
+      'cashHeldPaise': cash,
+      'pendingPayoutPaise': pending,
+      'totalWithdrawnPaise': paid,
+      'availableBalancePaise': available < 0 ? 0 : available,
+    };
+  }
+
+  // ---- Admin money and ops -------------------------------------------------
+
+  /// What admins have credited to workers, in paise.
+  int workerCreditPaise = 0;
+  int founderLimitPaise = 100000;
+
+  /// The gateway sends nothing back when an admin cancels.
+  bool refundFails = false;
+  final List<Map<String, dynamic>> approvals = [];
+  List<String> failedAlertSources = [];
+  bool configWritesRefused = false;
+
+  Map<String, dynamic> _adminBooking(FakeBooking b) => {
+        'id': b.id,
+        'bookingReference': b.reference,
+        'status': b.status,
+        'workerId': b.workerId,
+        'totalRupees': b.totalPaise / 100,
+        'scheduledStartTime': b.start.toUtc().toIso8601String(),
+        'customer': {'fullName': 'Rishi'},
+        'payments': [
+          if (b.paymentStatus == 'Paid') {'status': 'CAPTURED', 'amountPaise': b.totalPaise},
+        ],
+      };
+
+  http.Response? _adminOps(String method, String path, List<String> s, Map<String, dynamic> body) {
+    if (path == '/admin/bookings-center') return _ok([for (final b in bookings.values) _adminBooking(b)]);
+    if (s.length >= 3 && s[1] == 'bookings-center') {
+      final b = bookings[s[2]];
+      if (s.length == 3) return b == null ? null : _ok(_adminBooking(b));
+      if (s.length == 4 && s[3] == 'cancel' && b != null) {
+        // bookings-command-center.controller.ts:766-890: the compensation is only logged
+        if (const {'COMPLETED', 'CANCELLED'}.contains(b.status)) return _no(400, 'TERMINAL_STATE', 'Cannot cancel a ${b.status} booking');
+        final refunded = b.paymentStatus == 'Paid' && body['refundChoice'] != 'NONE' && !refundFails ? b.totalPaise : 0;
+        b.status = 'CANCELLED';
+        return _ok({..._adminBooking(b), 'refundAmountPaise': refunded, 'workerCompensationPaise': body['workerCompensationPaise']});
+      }
+      return null;
+    }
+    if (path == '/admin/financial-adjustments' && method == 'POST') {
+      // admin.controller.ts:4925-5390
+      final b = bookings[body['bookingId']];
+      if (b == null) return _no(404, 'BOOKING_NOT_FOUND', 'Booking not found.');
+      if (b.workerId != body['workerId']) return _no(409, 'WORKER_NOT_ON_BOOKING', 'This worker is not assigned to the booking.');
+      final paise = body['amountPaise'] as int;
+      if (paise > founderLimitPaise) {
+        approvals.add({'id': 'APR-ADJ-${approvals.length + 1}', 'entityType': 'PAYOUT_ADJUSTMENT', 'actionType': body['type'], 'amountPaise': paise, 'amountRupees': 0, 'status': 'PENDING_APPROVAL', 'reason': body['reason']});
+        return _json(202, {'success': true, 'pendingApproval': true, 'approvalId': approvals.last['id'], 'message': 'Routed to Tasks & Approvals for authorization.'});
+      }
+      workerCreditPaise += paise;
+      return _ok({'id': 'adj-1', ...body}, 201);
+    }
+    // admin.routes.ts:1404-1580
+    if (path == '/admin/approvals/requests') return _ok(approvals);
+    if (s.length == 5 && s[1] == 'approvals' && s[4] == 'process') {
+      if (body['decision'] == 'APPROVED') return _no(403, 'FOUNDER_APPROVAL_REQUIRED', 'This price change is over the founder approval limit. Only the founder can approve it.');
+      approvals.firstWhere((a) => a['id'] == s[3])['status'] = 'REJECTED';
+      return _ok({'status': 'REJECTED'});
+    }
+    if (path == '/admin/kyc/review-queue') {
+      return _ok([
+        {'id': 'doc-1', 'workerId': workerProfileId, 'workerName': 'Vikram Singh', 'documentType': 'AADHAAR', 'status': 'PENDING'},
+      ]);
+    }
+    if (s.length == 3 && s[1] == 'kyc') return _no(409, 'KYC_ALREADY_DECIDED', 'This document was already decided.');
+    if (path == '/admin/cash-collection/summary') return _ok({'totalCashInHandPaise': 34900});
+    if (path == '/admin/cash-collection/workers') {
+      return _ok([
+        {'workerId': workerProfileId, 'workerName': 'Vikram Singh'},
+      ]);
+    }
+    if (path == '/admin/audit-logs') return _ok([]);
+    if (path == '/admin/alerts') return _ok({'alerts': <Object>[], 'failedSources': failedAlertSources});
+    if (path == '/admin/diagnostics/pilot-health') return _ok({'info': {'support': {'openSos': 0}}, 'triggers': <Object>[]});
+    if (path == '/admin/money-hub/overview') return _ok({'alerts': {'stuckPayments': 0}});
+    if (path == '/admin/config-lifecycle') {
+      return _ok([
+        {'config_key': 'checkout_rules', 'version': 2, 'status': 'DRAFT', 'draft_values': {'codMaxAmount': 5000}},
+      ]);
+    }
+    if (s.length == 4 && s[1] == 'config-lifecycle') {
+      if (s[3] == 'history') return configWritesRefused ? _no(500, 'INTERNAL_SERVER_ERROR', 'History is unavailable.') : _ok([]);
+      if (configWritesRefused) return _no(403, 'FORBIDDEN', 'Only the founder can change this.');
+      return _ok({});
     }
     return null;
   }
@@ -514,6 +677,8 @@ class FakeBackend {
       return _ok(found.first);
     }
     if (path == '/admin/incidents') return _ok(<Object>[]);
+    final ops = _adminOps(method, path, s, body);
+    if (ops != null) return ops;
     return null;
   }
 }

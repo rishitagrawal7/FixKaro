@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../booking/data/cash_payment_recorder.dart';
@@ -809,7 +810,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
           OutlinedButton.icon(
             onPressed: () => widget.onPayBooking?.call(booking),
             icon: const Icon(Icons.payment_rounded, size: 14),
-            label: Text(tr('web.my_bookings.pay_now')),
+            label: Text(tr(FeatureFlagService.instance.offerOnlinePayment ? 'web.my_bookings.pay_now' : 'web.my_bookings.how_to_pay')),
             style: OutlinedButton.styleFrom(
               foregroundColor: FixKaroDesignSystem.successGreen,
               side: const BorderSide(color: FixKaroDesignSystem.cardBorder),
@@ -847,7 +848,7 @@ class _CustomerWebMyBookingsViewState extends State<CustomerWebMyBookingsView>
           icon: const Icon(Icons.receipt_outlined, size: 14),
           label: Text(booking.isPaymentSettled || CashPaymentRecorder.blocksOnlinePayment(booking.id)
               ? tr('web.my_bookings.receipt')
-              : tr('web.my_bookings.pay_now')),
+              : tr(FeatureFlagService.instance.offerOnlinePayment ? 'web.my_bookings.pay_now' : 'web.my_bookings.how_to_pay')),
           style: OutlinedButton.styleFrom(
             foregroundColor: booking.isPaymentSettled || CashPaymentRecorder.blocksOnlinePayment(booking.id)
                 ? FixKaroDesignSystem.brandNavy

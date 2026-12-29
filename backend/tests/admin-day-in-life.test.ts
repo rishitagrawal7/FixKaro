@@ -454,6 +454,7 @@ describe('Real-DB admin day-in-the-life', () => {
       const payoutResponse = await request('PATCH', `/api/v1/admin/payouts/${payoutId}/status`, {
         status,
         reason: `Day-in-life ${status.toLowerCase()}`,
+        utrNumber: `UTRDAY${suffix}`,
       });
       expect(payoutResponse.statusCode).toBe(200);
     }
@@ -671,10 +672,11 @@ describe('Real-DB admin day-in-the-life', () => {
       where: { transactionGroupId: `manual_${financePaymentRetryId}` },
     })).toBe(0);
 
-    const retryAfterFailure = await markPaid(financePaymentId, failedPaymentKey);
+    // The key the refused attempt used is still free
+    const retryAfterFailure = await markPaid(financePaymentRetryId, failedPaymentKey);
     expect(retryAfterFailure.statusCode).toBe(200);
     expect((await prisma.moneyIdempotencyKey.findUnique({
       where: { idempotencyKey: failedPaymentKey },
-    }))?.entityId).toBe(financePaymentId);
+    }))?.entityId).toBe(financePaymentRetryId);
   });
 });

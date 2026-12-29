@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminRecoveryView extends StatefulWidget {
   const AdminRecoveryView({super.key});
@@ -379,11 +380,12 @@ class _AdminRecoveryViewState extends State<AdminRecoveryView>
             ElevatedButton(
               onPressed: () async {
                 if (titleCtrl.text.isEmpty) return;
+                if (!adminNumbersOk(context, decimal: {'Max Authorized Credit': creditCtrl})) return;
                 final res = await _repo.createRecoveryPlaybook(
                   title: titleCtrl.text.trim(),
                   trigger: trigger,
                   severity: severity,
-                  maxCreditRupees: num.tryParse(creditCtrl.text) ?? 300,
+                  maxCreditRupees: num.parse(creditCtrl.text.trim()),
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (res != null) { _showSnack('Playbook saved'); _loadData(); }
@@ -670,11 +672,12 @@ class _CaseDetailSheet extends StatelessWidget {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
               onPressed: () async {
+                if (!adminNumbersOk(context, decimal: {if (creditCtrl.text.trim().isNotEmpty) 'Credit': creditCtrl})) return; // blank means no credit
                 final ok = await repo.executeRecoveryAction(
                   _id,
                   actionType: actionType,
                   note: noteCtrl.text.trim().isNotEmpty ? noteCtrl.text.trim() : null,
-                  creditRupees: num.tryParse(creditCtrl.text) ?? 0,
+                  creditRupees: num.tryParse(creditCtrl.text.trim()) ?? 0,
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (ok) { onSnack('Recovery action executed'); onRefresh(); }

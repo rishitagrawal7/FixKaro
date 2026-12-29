@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminServiceRecoveryView extends StatefulWidget {
   const AdminServiceRecoveryView({super.key});
@@ -70,11 +71,12 @@ class _AdminServiceRecoveryViewState extends State<AdminServiceRecoveryView> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
               onPressed: () async {
+                if (!adminNumbersOk(context, decimal: {if (actionType == 'SERVICE_CREDIT' && creditCtrl.text.trim().isNotEmpty) 'Credit Amount': creditCtrl})) return; // blank means no credit
                 final success = await _repository.executeRecoveryAction(
                   caseId,
                   actionType: actionType,
                   note: noteCtrl.text.trim(),
-                  creditRupees: num.tryParse(creditCtrl.text) ?? 0,
+                  creditRupees: num.tryParse(creditCtrl.text.trim()) ?? 0,
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (success) _loadData();

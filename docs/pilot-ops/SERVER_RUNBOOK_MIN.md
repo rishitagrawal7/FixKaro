@@ -13,13 +13,27 @@ Never `cat staging.env` / `backup.env` on a shared screen; never paste their lin
 | Roll back | `bash rollback.sh` (`--list`, `--to <commit>`) | `ROLLED BACK ... healthy` |
 | Restore DB (data loss) | stop bookings, then `bash rollback.sh --restore-db backups/<file>.dump` | ROLLBACK_AND_RESTORE.md |
 | Server env check (go/no-go; staging.env never leaves the box) | `bash server_env_check.sh` | `SERVER ENV OK` |
+| First admin | `$C exec -it backend npm run admin:first` | `Admin created with two-step login...` |
+| Lost 2-step phone | `$C exec -it backend npm run admin:reset-2fa -- <phone>` · **[after #129]** `$C exec -it backend node ops/scripts/reset-admin-2fa.js <phone>` | `2FA is now off...` |
+| Docker smoke | LIGHTSAIL_FIRST_RUN_GUIDE.md step 10 (stops the SMS stand-in meanwhile) | `LOCAL CHECK DONE` |
+| Go / no-go | LIGHTSAIL_FIRST_RUN_GUIDE.md step 11 (server checks first, then `go_nogo.ps1` on the laptop) | staging: `GO for STAGING tests only` |
 | Backup now | `bash backup.sh && bash restore-test.sh` | `backup ok`, `RESTORE TEST PASSED` |
 | Stop / resume bookings (laptop) | `scripts\ops\kill_switch.ps1 -ApiBaseUrl https://staging-api.<domain> -Action stop` / `resume` | before/after table, `DONE` |
 | Daily check (laptop) | `scripts\ops\pilot_daily.ps1 -ApiBaseUrl https://staging-api.<domain> -Login` | `ALL GOOD` |
 
+**[after #129]** (the file `db_roles.sh` exists): the app uses the database role `fixkaro_app`, migrations use
+`fixkaro_owner`, and `fixkaro` is kept for backups and restores. After restoring a database by hand run `bash db_roles.sh`.
+
+## Where each optional key lives
+- `staging.env`: `SMS_STUB_API_KEY` (set by bootstrap; staging mode = same as `SMS_API_KEY`), `FIREBASE_*`.
+- `backup.env`: `BACKUP_AGE_RECIPIENT` (public `age1...` key; required for real users).
+- After editing `staging.env`: `$C up -d backend sms-stub`. After `backup.env`: `bash backup.sh`.
+
 ## Rotate a secret
 - `JWT_SECRET` (everyone signs in again): `nano staging.env` (new value: `openssl rand -hex 32`), `$C up -d backend`.
 - `SMS_API_KEY` / MSG91 authkey, Razorpay test keys: new value in the provider console, then `staging.env`, `$C up -d backend sms-stub`.
+- **[after #129]** `DB_APP_PASSWORD` / `DB_OWNER_PASSWORD`: delete that line in `staging.env`, `bash db_roles.sh` (makes a new
+  one), `$C up -d backend`.
 - `POSTGRES_PASSWORD`: `$C exec postgres psql -U fixkaro -d postgres -c "ALTER USER fixkaro PASSWORD '<new>'"` (type it, do not
   paste into chat), same value into `staging.env`, `$C up -d backend`. Hex only (it sits in a URL).
 - Bucket / alert keys: new key in the console, update `backup.env` or `sudo nano /etc/fixkaro/alert.env`, delete the old key.

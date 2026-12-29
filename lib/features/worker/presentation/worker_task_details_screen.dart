@@ -1534,8 +1534,9 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         debugPrint('Arrival: could not read GPS: $e');
                       }
                       pos ??= WorkerLocationService.instance.recentFix();
+                      bool arrived;
                       try {
-                        await _repository.arriveAtLocation(
+                        arrived = await _repository.arriveAtLocation(
                           task.id,
                           latitude: pos?.latitude,
                           longitude: pos?.longitude,
@@ -1546,16 +1547,32 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                         if (!context.mounted) return;
                         // Too far or no GPS: say why; an override is recorded and flagged for admin review
                         if (!await _confirmArrivalOverride(context, e)) return;
-                        await _repository.arriveAtLocation(
-                          task.id,
-                          latitude: pos?.latitude,
-                          longitude: pos?.longitude,
-                          manualOverride: true,
-                          isMockLocation: pos?.isMocked,
-                          accuracyMeters: pos?.accuracy,
-                        );
+                        try {
+                          arrived = await _repository.arriveAtLocation(
+                            task.id,
+                            latitude: pos?.latitude,
+                            longitude: pos?.longitude,
+                            manualOverride: true,
+                            isMockLocation: pos?.isMocked,
+                            accuracyMeters: pos?.accuracy,
+                          );
+                        } on ApiException {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(tr('worker.task_details.step_refused'))),
+                            );
+                          }
+                          return;
+                        }
                       }
                       if (!context.mounted) return;
+                      if (!arrived) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(_repository.lastActionError ??
+                              tr('worker.task_details.could_not_reach_server'))),
+                        );
+                        return;
+                      }
                       NotificationRepository.instance.emitEvent(
                         WorkerArrivedEvent(task.id, task.title),
                       );
@@ -1641,7 +1658,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
       duePaise = await _repository.fetchCashDuePaise(task.id);
     } catch (e) {
       debugPrint('WorkerTaskDetailsScreen: cash due check failed: $e');
-      if (announceNoneDue) notify(tr('worker.task_details.could_not_check_payment'), isError: true);
+      notify(tr('worker.task_details.could_not_check_payment'), isError: true);
       return;
     }
     if (!mounted) return;
@@ -1651,26 +1668,52 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     }
 
     final amount = '₹${(duePaise / 100).toStringAsFixed(2)}';
-    final received = await showDialog<bool>(
+    var entered = '';
+    final receivedPaise = await showDialog<int>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('worker.task_details.collect_amount_in_cash', {'amount': amount})),
-        content: Text(tr('worker.task_details.this_booking_is_not', {'amount': amount})),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(tr('worker.task_details.not_yet')),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(tr('worker.task_details.cash_received')),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          final parsed = _cashPaise(entered);
+          final matches = parsed == duePaise;
+          return AlertDialog(
+            scrollable: true,
+            title: Text(tr('worker.task_details.collect_amount_in_cash', {'amount': amount})),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(tr('worker.task_details.this_booking_is_not', {'amount': amount})),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('worker_cash_amount'),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (value) => update(() => entered = value),
+                  decoration: InputDecoration(
+                    labelText: tr('worker.task_details.cash_amount_label'),
+                    errorText: entered.trim().isNotEmpty && !matches
+                        ? tr('worker.task_details.cash_amount_mismatch')
+                        : null,
+                    errorMaxLines: 3,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(tr('worker.task_details.not_yet')),
+              ),
+              ElevatedButton(
+                onPressed: matches ? () => Navigator.of(ctx).pop(parsed) : null,
+                child: Text(tr('worker.task_details.cash_received')),
+              ),
+            ],
+          );
+        },
       ),
     );
-    if (received != true) return;
-    final ok = await _repository.confirmCashCollection(task.id, duePaise);
+    if (receivedPaise == null || !mounted) return;
+    final ok = await _repository.confirmCashCollection(task.id, receivedPaise);
     notify(
       ok
           ? tr('worker.task_details.amount_cash_recorded', {'amount': amount})
@@ -1679,6 +1722,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     );
   }
 
+
+  int? _cashPaise(String amount) {
+    final normalized = String.fromCharCodes(amount.trim().runes.map(
+      (c) => c >= 0x0966 && c <= 0x096f ? c - 0x0966 + 0x30 : c,
+    ));
+    final match = RegExp(r'^([0-9]{1,9})(?:\.([0-9]{0,2}))?$').firstMatch(normalized);
+    if (match == null) return null;
+    return int.parse(match.group(1)!) * 100 +
+        int.parse((match.group(2) ?? '').padRight(2, '0'));
+  }
 
   void _showMaterialExpenseSheet(BuildContext context, WorkerTask task) {
     final nameController = TextEditingController();
@@ -1839,7 +1892,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                   border: Border.all(color: Colors.red.shade200),
                 ),
                 child: Text(
-                  tr('worker.task_details.penalty_policy_cancelling_or', {'cancellationFeePaise': ((task.cancellationFeePaise ?? 9900) / 100).toStringAsFixed(0)}),
+                  tr('worker.task_details.decline_reassignment'),
                   style: TextStyle(fontSize: 12, color: Colors.red.shade900),
                 ),
               ),
@@ -1989,7 +2042,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                       } else {
                         setDialogState(() {
                           isSubmitting = false;
-                          errorMessage = tr('worker.task_details.invalid_otp_please_verify');
+                          errorMessage = _repository.lastActionError ?? tr('worker.task_details.invalid_otp_please_verify');
                         });
                       }
                     },
@@ -2320,7 +2373,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                           if (!success) {
                             setSheetState(() {
                               isSubmitting = false;
-                              pinError = tr('worker.task_details.not_accepted_check_the');
+                              pinError = _repository.lastActionError ?? tr('worker.task_details.not_accepted_check_the');
                             });
                             return;
                           }

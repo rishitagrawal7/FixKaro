@@ -2,6 +2,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminPricingUnitEconomicsView extends StatefulWidget {
   const AdminPricingUnitEconomicsView({super.key});
@@ -145,9 +146,10 @@ class _AdminPricingUnitEconomicsViewState extends State<AdminPricingUnitEconomic
                       icon: const Icon(Icons.calculate_rounded, size: 16),
                       label: const Text('Calculate Simulation'),
                       onPressed: () async {
-                        final p = int.tryParse(priceCtrl.text) ?? 1000;
-                        final c = int.tryParse(commCtrl.text) ?? 15;
-                        final coupon = int.tryParse(couponCtrl.text) ?? 0;
+                        if (!adminNumbersOk(context, whole: {'Base Service Price': priceCtrl, 'Platform Commission': commCtrl, 'Coupon Discount': couponCtrl})) return;
+                        final p = int.parse(priceCtrl.text.trim());
+                        final c = int.parse(commCtrl.text.trim());
+                        final coupon = int.parse(couponCtrl.text.trim());
                         final res = await _repository.simulatePricingScenario(
                           basePriceRupees: p,
                           commissionPercent: c,

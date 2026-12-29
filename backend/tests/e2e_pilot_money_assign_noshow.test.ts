@@ -145,11 +145,12 @@ describe('Pilot e2e: refunds, admin assignment and worker no-show', () => {
   });
 
   it('the dispatch board lists jobs at every stage, with a short list of workers for each', async () => {
-    const past = new Date(Date.now() - 86400000);
+    // The board lists a limited number, oldest slot first: an old slot keeps these on it whatever else the database holds
+    const past = new Date('2000-01-01T00:00:00.000Z');
     const waiting = await makeBooking();
     const made = [waiting];
     for (const status of ['ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS', 'COMPLETED']) {
-      made.push(await makeBooking({ status, workerId: workers[0].id, scheduledStartTime: status === 'ASSIGNED' ? past : new Date() }));
+      made.push(await makeBooking({ status, workerId: workers[0].id, scheduledStartTime: past }));
     }
     const res = await app.inject({ method: 'GET', url: '/api/v1/admin/dispatch/board', headers: { authorization: `Bearer ${maker}` } });
     expect(res.statusCode).toBe(200);
@@ -158,6 +159,8 @@ describe('Pilot e2e: refunds, admin assignment and worker no-show', () => {
     queues.forEach((q, i) => expect(board[q].map((b: any) => b.id), q).toContain(made[i].id));
     expect(board.issuesQueue.map((b: any) => b.id)).toEqual(expect.arrayContaining([made[0].id, made[1].id]));
     for (const b of board.unassignedQueue) expect(b.suggestedWorkers.length).toBeLessThanOrEqual(20);
+    // Do not leave open jobs behind for the next run
+    await prisma.booking.updateMany({ where: { id: { in: made.map((b) => b.id) } }, data: { status: 'CANCELLED' } });
   });
 
   it('a worker who signed up with the app trade names is offered that trade, and no other', async () => {

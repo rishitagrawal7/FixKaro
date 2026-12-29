@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 import '../../booking/data/cash_payment_recorder.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -111,7 +112,9 @@ class _CustomerPaymentStatusViewState extends State<CustomerPaymentStatusView> {
                       textAlign: TextAlign.center,
                     ),
                   ],
-                  if (isFailed && !CashPaymentRecorder.blocksOnlinePayment(booking.id)) ...[
+                  if (isFailed &&
+                      FeatureFlagService.instance.offerOnlinePayment &&
+                      !CashPaymentRecorder.blocksOnlinePayment(booking.id)) ...[
                     const SizedBox(height: 24),
                     ElevatedButton.icon(
                       key: const Key('payment_status_retry'),

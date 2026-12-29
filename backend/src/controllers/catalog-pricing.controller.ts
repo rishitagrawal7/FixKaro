@@ -1,3 +1,4 @@
+import { canEditPrice, priceNeedsFounder, requestServicePriceApproval, priceForbidden, priceFounderOnly, priceWaiting } from '../services/price-guard.service.js';
 import { gstBasisPoints } from '../config/pilot-settings.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
@@ -209,6 +210,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     const prisma = getPrisma(req);
     const data = parse.data;
     const actorName = getActorName(req);
+    if (!(await canEditPrice(prisma, (req as any).user))) return reply.status(403).send(priceForbidden);
     try {
       const created = await prisma.service.create({
         data: {
@@ -289,6 +291,12 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
 
       // Check if price changed
       const priceChanged = data.basePricePaise !== undefined && BigInt(data.basePricePaise) !== existing.basePricePaise;
+      if (priceChanged) {
+        if (!(await canEditPrice(prisma, (req as any).user))) return reply.status(403).send(priceForbidden);
+        if (await priceNeedsFounder(prisma, (req as any).user, Number(existing.basePricePaise), Number(data.basePricePaise))) {
+          return reply.status(202).send(priceWaiting(await requestServicePriceApproval(prisma, existing, Number(data.basePricePaise), (req as any).user.userId, data.reason || 'Price change from the catalog screen')));
+        }
+      }
       if (priceChanged) {
         try {
           await (prisma as any).servicePriceHistory.create({
@@ -444,6 +452,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     }
     const prisma = getPrisma(req);
     const data = parse.data;
+    if (!(await canEditPrice(prisma, (req as any).user))) return reply.status(403).send(priceForbidden);
     try {
       const created = await (prisma as any).serviceAddon.create({
         data: {
@@ -480,6 +489,13 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     }
     const prisma = getPrisma(req);
     try {
+      if (parse.data.pricePaise !== undefined) {
+        const before = await (prisma as any).serviceAddon.findUnique?.({ where: { id } });
+        if (before && BigInt(parse.data.pricePaise) !== BigInt(before.pricePaise)) {
+          if (!(await canEditPrice(prisma, (req as any).user))) return reply.status(403).send(priceForbidden);
+          if (await priceNeedsFounder(prisma, (req as any).user, Number(before.pricePaise), Number(parse.data.pricePaise))) return reply.status(403).send(priceFounderOnly);
+        }
+      }
       const updated = await (prisma as any).serviceAddon.update({
         where: { id },
         data: parse.data,
@@ -547,6 +563,11 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     }
     const prisma = getPrisma(req);
     const data = parse.data;
+    if (!(await canEditPrice(prisma, (req as any).user))) return reply.status(403).send(priceForbidden);
+    const base = await prisma.service?.findUnique?.({ where: { id: data.serviceId }, select: { basePricePaise: true } });
+    if (base && data.customPricePaise != null && await priceNeedsFounder(prisma, (req as any).user, Number(base.basePricePaise), Number(data.customPricePaise))) {
+      return reply.status(403).send(priceFounderOnly);
+    }
     try {
       const upserted = await (prisma as any).areaServicePrice.upsert({
         where: {
@@ -989,6 +1010,7 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
         error: { code: 'INVALID_INPUT', message: 'rows array is required for bulk import' },
       });
     }
+    if (!dryRun && !(await canEditPrice(getPrisma(req), (req as any).user))) return reply.status(403).send(priceForbidden);
     if (dryRun) {
       const validRows = rows.filter((r) => r.title && r.categoryId && Number(r.basePricePaise) > 0);
       return reply.send({
@@ -1069,6 +1091,9 @@ export function registerCatalogPricingRoutes(fastify: FastifyInstance) {
     }
     const prisma = getPrisma(req);
     const actorName = getActorName(req);
+    if (!(await canEditPrice(prisma, (req as any).user))) return reply.status(403).send(priceForbidden);
+    const base = await prisma.service?.findUnique?.({ where: { id: serviceId }, select: { basePricePaise: true } });
+    if (base && await priceNeedsFounder(prisma, (req as any).user, Number(base.basePricePaise), Number(newPricePaise))) return reply.status(403).send(priceFounderOnly);
     const created = await (prisma as any).scheduledPriceChange.create({
       data: {
         serviceId,

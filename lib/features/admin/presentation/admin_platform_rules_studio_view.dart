@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminPlatformRulesStudioView extends StatefulWidget {
   const AdminPlatformRulesStudioView({super.key});
@@ -104,17 +105,20 @@ class _AdminPlatformRulesStudioViewState extends State<AdminPlatformRulesStudioV
                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF3B82F6)),
                   onPressed: () async {
                     if (nameCtrl.text.trim().isEmpty) return;
+                    if (!adminNumbersOk(context, whole: {'Priority': priorityCtrl})) return;
                     final ok = await _repository.createPlatformRule(
                       ruleName: nameCtrl.text.trim(),
                       category: category,
                       conditionJson: conditionCtrl.text.trim(),
                       valueJson: valueCtrl.text.trim(),
-                      priority: int.tryParse(priorityCtrl.text) ?? 5,
+                      priority: int.parse(priorityCtrl.text.trim()),
                     );
                     if (ctx.mounted) Navigator.pop(ctx);
                     if (ok) {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Platform rule created (pending approval).')));
                       _loadData();
+                    } else if (mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Platform rule not created'), backgroundColor: Colors.red));
                     }
                   },
                   child: const Text('Create Rule'),

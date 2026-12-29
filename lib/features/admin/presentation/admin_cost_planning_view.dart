@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminCostPlanningView extends StatefulWidget {
   const AdminCostPlanningView({super.key});
@@ -411,11 +412,12 @@ class _AdminCostPlanningViewState extends State<AdminCostPlanningView>
             ElevatedButton(
               onPressed: () async {
                 if (branchIdCtrl.text.isEmpty || amountCtrl.text.isEmpty) return;
+                if (!adminNumbersOk(context, decimal: {'Allocated Amount': amountCtrl})) return;
                 final _ = await _repo.createOperatingBudget(
                   branchId: branchIdCtrl.text.trim(),
                   city: cityCtrl.text.trim(),
                   category: category,
-                  allocatedRupees: num.tryParse(amountCtrl.text) ?? 100000,
+                  allocatedRupees: num.parse(amountCtrl.text.trim()),
                   notes: notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : null,
                 );
                 if (ctx.mounted) Navigator.pop(ctx);

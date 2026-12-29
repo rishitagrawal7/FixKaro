@@ -122,7 +122,7 @@ void main() {
     await show(tester, BookingSummaryScreen(service: testServices.first, address: bookings.getAddresses().first, date: DateTime(when.year, when.month, when.day), timeSlot: '09:00 AM - 11:00 AM'));
     expect(find.textContaining('352.82'), findsWidgets);
     await tapOn(tester, find.text('Confirm Booking'));
-    expect(find.text('Booking Confirmed!'), findsOneWidget);
+    expect(find.text('Booking received!'), findsOneWidget);
     final job = backend.bookings.values.single;
     expect(job.start.hour, 9);
     expect(find.textContaining('09:00 AM'), findsWidgets);
@@ -172,7 +172,17 @@ void main() {
     await workerOpens(tester, job);
     await tapOn(tester, find.byKey(const Key('confirm_cash_button')));
     expect(find.textContaining('₹352.82'), findsWidgets);
-    await tapOn(tester, find.text(tr('worker.task_details.cash_received')));
+    final cashAmount = find.byKey(const Key('worker_cash_amount'));
+    final cashReceived = find.widgetWithText(
+      ElevatedButton, tr('worker.task_details.cash_received'),
+    );
+    await tester.enterText(cashAmount, '351.00');
+    await settle(tester);
+    expect(tester.widget<ElevatedButton>(cashReceived).onPressed, isNull);
+    expect(job.cashConfirmed, isFalse);
+    await tester.enterText(cashAmount, '३५२.८२');
+    await settle(tester);
+    await tapOn(tester, cashReceived);
     expect(inSnack(tr('worker.task_details.amount_cash_recorded', {'amount': '₹352.82'})), findsOneWidget);
 
     await customerTracks(tester, job);
@@ -393,15 +403,17 @@ void main() {
     backend.down.add('/worker/availability');
     await show(tester, Scaffold(body: WorkerDashboardView(onNavigateToTab: (_) {})));
     await tapOn(tester, find.byType(Switch));
-    expect(inSnack(tr('worker.dashboard.availability_not_sent')), findsOneWidget);
+    expect(inSnack(tr('err_result_unknown')), findsOneWidget);
     expect(inSnack(tr('worker.dashboard.you_are_now_offline')), findsNothing);
-    expect(WorkerOfflineSyncService.instance.pendingCount, 1);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(backend.workerOnline, isTrue);
+    expect(WorkerOfflineSyncService.instance.pendingCount, 0);
 
-    // Back online before it was sent: the old "offline" must not be replayed over it
+    // The worker retries their offline choice after reconnecting.
     backend.down.clear();
-    await show(tester, Scaffold(body: WorkerDashboardView(onNavigateToTab: (_) {})));
     await tapOn(tester, find.byType(Switch));
-    expect(inSnack(tr('worker.dashboard.you_are_now_online')), findsOneWidget);
+    expect(inSnack(tr('worker.dashboard.you_are_now_offline')), findsOneWidget);
+    expect(backend.workerOnline, isFalse);
     expect(WorkerOfflineSyncService.instance.pendingCount, 0);
   });
 
@@ -428,10 +440,10 @@ void main() {
     await poll(tester);
     await show(tester, const WorkerSupportScreen());
     await tapOn(tester, find.text(tr('worker.support.new_ticket')));
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), job.reference);
-    await tester.enterText(fields.at(1), 'Payment missing');
-    await tester.enterText(fields.at(2), 'Cash job not in my earnings');
+    await tapOn(tester, find.byKey(const Key('related_worker_job')));
+    await tapOn(tester, find.text(job.reference));
+    await tester.enterText(find.byKey(const Key('worker_ticket_subject')), 'Payment missing');
+    await tester.enterText(find.byKey(const Key('worker_ticket_description')), 'Cash job not in my earnings');
     await tapOn(tester, find.text(tr('worker.support.submit_ticket')));
     expect(backend.tickets.single['bookingId'], job.id);
     expect(find.text('Payment missing'), findsWidgets);

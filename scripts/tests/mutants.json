@@ -137,5 +137,8 @@
   ["hard: no body cap at the edge", "deploy/staging/Caddyfile", "max_size 6MB", "max_size 600MB", "hardening", "caps the request body"],
   ["hard: nginx logs full request", "backend/deployment/nginx.conf", "$request_method $uri $server_protocol", "$request", "hardening", "logs no query string"],
   ["hard: reboot flag ignored", "deploy/staging/monitoring/monitor.sh", "[ -f \"${REBOOT_FILE:-/var/run/reboot-required}\" ]", "false", "monitor", "pending reboot"],
-  ["hard: go_nogo confirms only production", "scripts/release/go_nogo.ps1", "needs the confirmation\n  if ($kind -ne 'local') {", "needs the confirmation\n  if ($kind -eq 'production') {", "gonogo", "host confirmed"]
+  ["hard: go_nogo confirms only production", "scripts/release/go_nogo.ps1", "needs the confirmation\n  if ($kind -ne 'local') {", "needs the confirmation\n  if ($kind -eq 'production') {", "gonogo", "host confirmed"],
+  ["blockers: nothing is printed", "scripts/release/go_nogo.ps1", "foreach ($b in $blockers) { Write-Host", "foreach ($b in @()) { Write-Host", "gonogo", "listed blockers are printed"],
+  ["blockers: lines starting with a PR number are hidden", "scripts/release/go_nogo.ps1", "$_ -notmatch '^#(\\s|$)'", "-not $_.StartsWith('#')", "gonogo", "listed blockers are printed"],
+  ["blockers: missing file is silent", "scripts/release/go_nogo.ps1", "Write-Host 'docs/pilot-ops/KNOWN_BLOCKERS.txt is missing: open blockers are unknown.' -ForegroundColor Red", "$null = 1", "gonogo", "a missing blockers file is said"]
 ]

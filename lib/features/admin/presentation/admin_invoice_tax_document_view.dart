@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminInvoiceTaxDocumentView extends StatefulWidget {
   const AdminInvoiceTaxDocumentView({super.key});
@@ -87,12 +88,13 @@ class _AdminInvoiceTaxDocumentViewState extends State<AdminInvoiceTaxDocumentVie
                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF3B82F6)),
                   onPressed: () async {
                     if (reasonCtrl.text.trim().isEmpty) return;
-                    final amtPaise = (double.tryParse(amountCtrl.text) ?? 500) * 100;
+                    if (!adminNumbersOk(context, decimal: {'Adjusted Amount': amountCtrl})) return;
+                    final amtPaise = (double.parse(amountCtrl.text.trim()) * 100).round();
                     final ok = await _repository.createInvoiceCorrection(
                       invoice['id'],
                       reason: reasonCtrl.text.trim(),
                       correctionType: correctionType,
-                      adjustedTotalPaise: amtPaise.toInt(),
+                      adjustedTotalPaise: amtPaise,
                     );
                     if (ctx.mounted) Navigator.pop(ctx);
                     if (ok) {

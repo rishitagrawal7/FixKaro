@@ -69,10 +69,10 @@ describe('security 1', () => {
     bookingIds.push(booking.id);
     return booking.id;
   };
-  const makePayment = (bookingId: string, amountPaise: bigint, opts: { status?: any; gatewayPaymentId?: string | null } = {}) =>
+  const makePayment = (bookingId: string, amountPaise: bigint, opts: { status?: any; gatewayPaymentId?: string | null; gateway?: string } = {}) =>
     prisma.payment.create({
       data: {
-        bookingId, amountPaise, status: opts.status ?? 'CAPTURED', gateway: 'RAZORPAY', gatewayOrderId: `s1o_${tag}_${seq++}`,
+        bookingId, amountPaise, status: opts.status ?? 'CAPTURED', gateway: (opts.gateway ?? 'RAZORPAY') as any, gatewayOrderId: `s1o_${tag}_${seq++}`,
         gatewayPaymentId: opts.gatewayPaymentId === undefined ? `s1p_${tag}_${seq++}` : opts.gatewayPaymentId,
       },
     });
@@ -277,7 +277,7 @@ describe('security 1', () => {
   it('SR-04: operations staff cannot mark a booking paid; an admin can, and only a waiting payment', async () => {
     const c = await makeCustomer();
     const bookingId = await makeBooking(c, 100000n);
-    const waiting = await makePayment(bookingId, 100000n, { status: 'CREATED', gatewayPaymentId: null });
+    const waiting = await makePayment(bookingId, 100000n, { status: 'CREATED', gatewayPaymentId: null, gateway: 'PAY_ON_DELIVERY' });
     const failedBooking = await makeBooking(c, 100000n);
     const failed = await makePayment(failedBooking, 100000n, { status: 'FAILED', gatewayPaymentId: null });
     const ops = await makeStaff('OPS');
@@ -407,7 +407,7 @@ describe('security 1', () => {
     const key = `mp-${crypto.randomUUID()}`;
     const first = await call('POST', `/api/v1/admin/bookings-center/${bookingId}/mark-paid`, admin.token, { reason: 'bank credit seen', idempotencyKey: key });
     expect(first.statusCode).toBe(409);
-    await makePayment(bookingId, 100000n, { status: 'CREATED', gatewayPaymentId: null });
+    await makePayment(bookingId, 100000n, { status: 'CREATED', gatewayPaymentId: null, gateway: 'PAY_ON_DELIVERY' });
     const second = await call('POST', `/api/v1/admin/bookings-center/${bookingId}/mark-paid`, admin.token, { reason: 'bank credit seen', idempotencyKey: key });
     expect(second.statusCode, second.body).toBe(200);
     expect(second.json().note).toBeUndefined();

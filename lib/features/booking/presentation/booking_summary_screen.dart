@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/booking/presentation/help_cards.dart';
 import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:async';
 import '../../../core/network/user_message.dart';
@@ -317,7 +318,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         couponCode: _appliedCoupon?.code,
         paymentMethod: _selectedPaymentMethod.displayName,
         isExpress: _isExpress,
-        notes: bookingNotes(widget.recipient, widget.instructions),
+        notes: bookingNotes(widget.recipient, widget.instructions, landmark: widget.address.landmark),
         idempotencyKey: idempotencyKey,
       ).timeout(
         const Duration(seconds: 20),
@@ -536,6 +537,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(tr('booking_summary.booking_summary')),
+          actions: const [HelpAction()],
         ),
       body: SafeArea(
         child: _isSubmitting
@@ -589,6 +591,12 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                           .textTheme
                                           .bodyMedium,
                                     ),
+                                    // Only what the catalog lists for this service
+                                    if (widget.service.inclusions.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Text(tr('booking_summary.whats_included'), key: const Key('summary_included'), style: Theme.of(context).textTheme.labelLarge),
+                                      for (final item in widget.service.inclusions) Text('• $item'),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -914,14 +922,14 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                       mainAxisAlignment:
                                           MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Row(
+                                        Expanded(child: Row(
                                           children: [
                                             const Icon(
                                               Icons.payment_rounded,
                                               color: FixKaroTheme.softFawn,
                                             ),
                                             const SizedBox(width: 8),
-                                            Text(
+                                            Flexible(child: Text(
                                               tr('booking_summary.payment_method'),
                                               style: Theme.of(context)
                                                   .textTheme
@@ -929,9 +937,9 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                                   ?.copyWith(
                                                     fontWeight: FontWeight.bold,
                                                   ),
-                                            ),
+                                            )),
                                           ],
-                                        ),
+                                        )),
                                       ],
                                     ),
                                     const SizedBox(height: 8),
@@ -969,7 +977,9 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                           method ==
                                                   PaymentMethodType
                                                       .payOnCompletion
-                                              ? tr('booking_summary.pay_after_desc')
+                                              ? tr(FeatureFlagService.instance.offerOnlinePayment
+                                                  ? 'booking_summary.pay_after_desc'
+                                                  : 'booking_summary.pay_cash_after')
                                               : tr('booking_summary.pay_online_desc'),
                                           style: const TextStyle(fontSize: 12),
                                         ),

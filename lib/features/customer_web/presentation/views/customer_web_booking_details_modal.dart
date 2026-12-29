@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:async';
 import '../../../booking/data/cash_payment_recorder.dart';
 import '../../../../core/network/user_message.dart';
@@ -52,7 +53,7 @@ class CustomerWebBookingDetailsModal extends StatefulWidget {
             booking: booking,
             onTrack: onTrack,
             onChat: onChat,
-            onPay: onPay,
+            onPay: FeatureFlagService.instance.offerOnlinePayment ? onPay : null,
             onRate: onRate,
             onRebook: onRebook,
           ),

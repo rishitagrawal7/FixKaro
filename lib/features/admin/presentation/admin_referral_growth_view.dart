@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminReferralGrowthView extends StatefulWidget {
   const AdminReferralGrowthView({super.key});
@@ -44,9 +45,9 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
   }
 
   void _showConfigDialog() {
-    final referrerRewardCtrl = TextEditingController(text: (((_config?['referrerRewardPaise'] ?? 25000) as num) / 100).toStringAsFixed(0));
-    final inviteeRewardCtrl = TextEditingController(text: (((_config?['inviteeRewardPaise'] ?? 25000) as num) / 100).toStringAsFixed(0));
-    final minQualifyingCtrl = TextEditingController(text: (((_config?['minQualifyingAmountPaise'] ?? 50000) as num) / 100).toStringAsFixed(0));
+    final referrerRewardCtrl = TextEditingController(text: rupeesText((_config?['referrerRewardPaise'] ?? 25000) as num));
+    final inviteeRewardCtrl = TextEditingController(text: rupeesText((_config?['refereeRewardPaise'] ?? 15000) as num));
+    final minQualifyingCtrl = TextEditingController(text: rupeesText((_config?['minQualifyingAmountPaise'] ?? 50000) as num));
     final maxReferralsCtrl = TextEditingController(text: (_config?['maxReferralsPerUser'] ?? 10).toString());
     bool fraudCheck = _config?['abuseFraudCheckEnabled'] == true;
     bool isActive = _config?['isActive'] == true;
@@ -112,16 +113,21 @@ class _AdminReferralGrowthViewState extends State<AdminReferralGrowthView> {
                 ),
                 ElevatedButton(
                   onPressed: () async {
+                    if (!adminNumbersOk(context, whole: {'Max referrals': maxReferralsCtrl}, decimal: {'Referrer reward': referrerRewardCtrl, 'Invitee reward': inviteeRewardCtrl, 'Minimum qualifying amount': minQualifyingCtrl})) return;
                     Navigator.pop(ctx);
-                    await _repository.updateReferralConfig({
-                      'referrerRewardPaise': (int.tryParse(referrerRewardCtrl.text) ?? 250) * 100,
-                      'inviteeRewardPaise': (int.tryParse(inviteeRewardCtrl.text) ?? 250) * 100,
-                      'minQualifyingAmountPaise': (int.tryParse(minQualifyingCtrl.text) ?? 500) * 100,
-                      'maxReferralsPerUser': int.tryParse(maxReferralsCtrl.text) ?? 10,
+                    final messenger = ScaffoldMessenger.of(this.context);
+                    final saved = await _repository.updateReferralConfig({
+                      'referrerRewardPaise': (double.parse(referrerRewardCtrl.text.trim()) * 100).round(),
+                      'refereeRewardPaise': (double.parse(inviteeRewardCtrl.text.trim()) * 100).round(),
+                      'minQualifyingAmountPaise': (double.parse(minQualifyingCtrl.text.trim()) * 100).round(),
+                      'maxReferralsPerUser': int.parse(maxReferralsCtrl.text.trim()),
                       'abuseFraudCheckEnabled': fraudCheck,
                       'isActive': isActive,
                     });
-                    _loadAllData();
+                    if (!saved) {
+                      messenger.showSnackBar(const SnackBar(content: Text('Referral settings were not saved. Please try again.')));
+                    }
+                    if (mounted) _loadAllData();
                   },
                   child: const Text('Save Program Settings'),
                 ),

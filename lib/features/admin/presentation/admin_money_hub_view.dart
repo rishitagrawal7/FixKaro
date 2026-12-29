@@ -882,16 +882,22 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                     onPressed: _showSamplePayslip,
                   ),
                   const SizedBox(width: 8),
+                  // Off once the server has said so; its words are shown below
                   ElevatedButton.icon(
                     icon: const Icon(Icons.flash_on, size: 16),
                     label: const Text('Create Batch'),
-                    onPressed: _showCreateBatchDialog,
+                    onPressed: _batchesOff == null ? _showCreateBatchDialog : null,
                   ),
                 ],
               ),
             ],
           ),
         ),
+        if (_batchesOff != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(_batchesOff!, style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+          ),
         Expanded(
           child: _payoutBatches.isEmpty
               ? const Center(child: Text('No payout batches generated'))
@@ -1563,10 +1569,11 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                   icon: const Icon(Icons.save),
                   label: const Text('Save Financial Controls'),
                   onPressed: () async {
+                    if (!adminNumbersOk(context, decimal: {'Refund Approval Limit': refundCtrl, 'Payout Batch Limit': batchCtrl, 'Cash-In-Hand Limit': cashCtrl})) return;
                     try {
-                      final rVal = (double.tryParse(refundCtrl.text) ?? 2000) * 100;
-                      final bVal = (double.tryParse(batchCtrl.text) ?? 50000) * 100;
-                      final cVal = (double.tryParse(cashCtrl.text) ?? 5000) * 100;
+                      final rVal = double.parse(refundCtrl.text.trim()) * 100;
+                      final bVal = double.parse(batchCtrl.text.trim()) * 100;
+                      final cVal = double.parse(cashCtrl.text.trim()) * 100;
                       await _hubRepo.updateSettings({
                         'refundApprovalLimitPaise': rVal.round(),
                         'payoutBatchApprovalLimitPaise': bVal.round(),
@@ -1754,8 +1761,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     );
 
     if (ok == true && mounted) {
+      if (!adminNumbersOk(context, decimal: {'Commission Rate': rateCtrl})) return;
       try {
-        final rate = double.tryParse(rateCtrl.text.trim()) ?? 15.0;
+        final rate = double.parse(rateCtrl.text.trim());
         await _hubRepo.createCommission({
           'scope': scope,
           'ratePercent': rate,
@@ -1776,6 +1784,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
+
+  /// The server's explanation when payout batches are switched off.
+  String? _batchesOff;
 
   void _showCreateBatchDialog() async {
     final reasonCtrl = TextEditingController(text: 'Weekly partner payout cycle');
@@ -1813,6 +1824,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         }
         _loadAll();
       } catch (e) {
+        if (mounted && e is ApiException && e.code == 'PAYOUT_BATCHES_DISABLED') {
+          setState(() => _batchesOff = e.message);
+        }
         _showError('Batch not created', e);
       }
     }

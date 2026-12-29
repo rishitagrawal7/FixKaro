@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminReleaseGovernanceView extends StatefulWidget {
   const AdminReleaseGovernanceView({super.key});
@@ -147,7 +148,12 @@ class _AdminReleaseGovernanceViewState extends State<AdminReleaseGovernanceView>
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
               onPressed: () async {
                 Navigator.pop(ctx);
-                await _repository.processReleaseApproval(release['id'], approvalStatus: 'APPROVED');
+                // The screen's context: this dialog's is gone once popped
+                await runAdminAction(
+                  this.context,
+                  () => _repository.processReleaseApproval(release['id'], approvalStatus: 'APPROVED'),
+                  failure: 'Release not approved',
+                );
                 _loadReleases();
               },
               child: const Text('Approve Release'),
@@ -187,7 +193,11 @@ class _AdminReleaseGovernanceViewState extends State<AdminReleaseGovernanceView>
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
               onPressed: () async {
                 Navigator.pop(ctx);
-                await _repository.updateReleaseStatus(release['id'], status: 'ROLLED_BACK', rollbackReference: rollbackTagCtrl.text.trim());
+                await runAdminAction(
+                  this.context,
+                  () => _repository.updateReleaseStatus(release['id'], status: 'ROLLED_BACK', rollbackReference: rollbackTagCtrl.text.trim()),
+                  failure: 'Rollback not recorded',
+                );
                 _loadReleases();
               },
               child: const Text('Mark Rolled Back'),
@@ -327,7 +337,11 @@ class _AdminReleaseGovernanceViewState extends State<AdminReleaseGovernanceView>
                                   const SizedBox(width: 8),
                                   ElevatedButton(
                                     onPressed: () async {
-                                      await _repository.updateReleaseStatus(rel['id'], status: 'DEPLOYED');
+                                      await runAdminAction(
+                                        context,
+                                        () => _repository.updateReleaseStatus(rel['id'], status: 'DEPLOYED'),
+                                        failure: 'Deployment not recorded',
+                                      );
                                       _loadReleases();
                                     },
                                     style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF3B82F6)),

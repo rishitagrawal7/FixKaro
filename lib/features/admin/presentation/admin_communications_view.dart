@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/admin_communications_repository.dart';
 import 'unsaved_tool_gate.dart';
+import 'admin_action_dialog.dart';
 
 class AdminCommunicationsView extends StatefulWidget {
   final AdminCommunicationsRepository? repository;
@@ -132,6 +133,8 @@ class _AdminCommunicationsViewState extends State<AdminCommunicationsView>
                   ? null
                   : () async {
                       if (recipientController.text.trim().isEmpty) return;
+                      final why = await askAdminReason(ctx, title: 'Send test message', minLength: 5);
+                      if (why == null || !ctx.mounted) return;
                       final messenger = ScaffoldMessenger.of(context);
                       final nav = Navigator.of(ctx);
                       setDialogState(() => isSending = true);
@@ -140,7 +143,7 @@ class _AdminCommunicationsViewState extends State<AdminCommunicationsView>
                           channel: channelController.text,
                           recipient: recipientController.text.trim(),
                           messageBody: messageController.text.trim(),
-                          reason: 'Manual admin test probe',
+                          reason: why,
                         );
                         nav.pop();
                         messenger.showSnackBar(
@@ -360,8 +363,10 @@ class _AdminCommunicationsViewState extends State<AdminCommunicationsView>
                     key: Key('btn_send_campaign_$id'),
                     onPressed: () async {
                       final messenger = ScaffoldMessenger.of(context);
+                      final why = await askAdminReason(context, title: 'Send campaign', minLength: 5);
+                      if (why == null) return;
                       try {
-                        await _repository.sendCampaign(id, 'Admin manually dispatched broadcast');
+                        await _repository.sendCampaign(id, why);
                         messenger.showSnackBar(
                           const SnackBar(content: Text('Campaign dispatched')),
                         );

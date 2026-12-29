@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminMultiCityBranchView extends StatefulWidget {
   const AdminMultiCityBranchView({super.key});
@@ -132,11 +133,12 @@ class _AdminMultiCityBranchViewState extends State<AdminMultiCityBranchView>
           ElevatedButton(
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
+              if (!adminNumbersOk(context, whole: {'Worker Capacity Target': capCtrl, 'Booking Capacity Target': bkCapCtrl})) return;
               final result = await _repo.createBranchOperatingUnit(
                 city: cityCtrl.text.trim(),
                 branchName: nameCtrl.text.trim(),
-                capacityTarget: num.tryParse(capCtrl.text) ?? 100,
-                bookingCapacityTarget: num.tryParse(bkCapCtrl.text) ?? 300,
+                capacityTarget: int.parse(capCtrl.text.trim()),
+                bookingCapacityTarget: int.parse(bkCapCtrl.text.trim()),
                 contactEmail: emailCtrl.text.trim().isNotEmpty ? emailCtrl.text.trim() : null,
                 contactPhone: phoneCtrl.text.trim().isNotEmpty ? phoneCtrl.text.trim() : null,
               );

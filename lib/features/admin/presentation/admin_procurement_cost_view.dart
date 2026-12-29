@@ -2,6 +2,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminProcurementCostView extends StatefulWidget {
   const AdminProcurementCostView({super.key});
@@ -88,10 +89,11 @@ class _AdminProcurementCostViewState extends State<AdminProcurementCostView> {
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
             onPressed: () async {
               if (itemCtrl.text.isEmpty || costCtrl.text.isEmpty) return;
+              if (!adminNumbersOk(context, decimal: {'Quantity': qtyCtrl, 'Est. Cost': costCtrl})) return;
               final ok = await _repository.createProcurementRequest(
                 itemName: itemCtrl.text.trim(),
-                quantity: num.tryParse(qtyCtrl.text) ?? 1,
-                estimatedCostRupees: num.tryParse(costCtrl.text) ?? 0,
+                quantity: num.parse(qtyCtrl.text.trim()),
+                estimatedCostRupees: num.parse(costCtrl.text.trim()),
                 reason: reasonCtrl.text.trim(),
               );
               if (ctx.mounted && ok) {

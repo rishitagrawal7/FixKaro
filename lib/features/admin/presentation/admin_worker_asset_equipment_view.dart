@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminWorkerAssetEquipmentView extends StatefulWidget {
   const AdminWorkerAssetEquipmentView({super.key});
@@ -82,11 +83,12 @@ class _AdminWorkerAssetEquipmentViewState extends State<AdminWorkerAssetEquipmen
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0EA5E9)),
             onPressed: () async {
               if (nameCtrl.text.isEmpty || typeCtrl.text.isEmpty) return;
+              if (!adminNumbersOk(context, decimal: {'Estimated Value': valueCtrl})) return;
               final success = await _repository.createWorkerAsset(
                 assetName: nameCtrl.text.trim(),
                 assetType: typeCtrl.text.trim(),
                 serialNumber: serialCtrl.text.trim().isNotEmpty ? serialCtrl.text.trim() : null,
-                estimatedValueRupees: double.tryParse(valueCtrl.text.trim()) ?? 0.0,
+                estimatedValueRupees: double.parse(valueCtrl.text.trim()),
               );
               if (ctx.mounted) Navigator.pop(ctx);
               if (success) _loadData();

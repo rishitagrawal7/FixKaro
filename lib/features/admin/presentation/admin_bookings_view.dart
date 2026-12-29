@@ -478,10 +478,12 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
     );
 
     if (confirmed != true || !mounted) return;
+    final why = await askAdminReason(context, title: 'Reason for unassigning');
+    if (why == null || !mounted) return;
 
     await runAdminAction(
       context,
-      () => _repository.unassignWorkerFromBooking(bookingId, reason: 'Admin Re-dispatch'),
+      () => _repository.unassignWorkerFromBooking(bookingId, reason: why),
       failure: 'Unassign failed',
       success: 'Worker unassigned. Booking returned to dispatch queue.',
     );

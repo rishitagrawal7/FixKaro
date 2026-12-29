@@ -3,7 +3,38 @@ import { CLEARED_JOB_CODES } from './service-otp.service.js';
 import { Prisma, PrismaClient, BookingStatus, VerificationStatus } from '@prisma/client';
 import { applyBookingTransition, notifyBookingStatus, transitionBookingStatus } from './booking-state.service.js';
 import { checkWorkerLocationEligibility, WorkerAreaContext } from './location-distance.service.js';
-import { claimedJobIds, sendFcmNotificationToWorker } from '../controllers/worker.controller.js';
+import { claimedJobIds, sendFcmNotificationToWorker, workerCashLimitPaise } from '../controllers/worker.controller.js';
+import { getCashInHandPaise, getPendingCashPaise } from './worker-balance.service.js';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * Which of a professional's active jobs make them busy for this one: a job at an overlapping time
+ * (with `bufferMs` for travel), and for a job starting soon, one they are still travelling to or doing.
+ */
+export function busyForBooking(
+  booking: { scheduledStartTime?: Date | null; scheduledEndTime?: Date | null },
+  bufferMs = 0
+): Prisma.BookingWhereInput {
+  const { scheduledStartTime: start, scheduledEndTime: end } = booking;
+  if (!start || !end) return {};
+  const from = new Date(start.getTime() - bufferMs);
+  const to = new Date(end.getTime() + bufferMs);
+  // With travel time, a gap of exactly the buffer clashes (as accept treats it); without, back to back is free
+  const overlap = bufferMs > 0
+    ? { scheduledStartTime: { lte: to }, scheduledEndTime: { gte: from } }
+    : { scheduledStartTime: { lt: to }, scheduledEndTime: { gt: from } };
+  if (start.getTime() > Date.now() + 3 * HOUR_MS) return overlap;
+  return {
+    OR: [
+      overlap,
+      {
+        status: { in: [BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] },
+        scheduledStartTime: { gt: new Date(Date.now() - 24 * HOUR_MS), lt: end }
+      }
+    ]
+  };
+}
 
 export interface MatchedWorkerCandidate {
   id: string;
@@ -135,9 +166,11 @@ export async function findEligibleWorkersForBooking(
     return [];
   }
 
-  // 2. Identify busy workers who have an active job
+  // 2. Identify busy workers who have an active job at this time (the same overlap rule as admin assign)
   const activeBookings = await prisma.booking.findMany({
     where: {
+      id: { not: bookingId },
+      AND: [busyForBooking(booking, HOUR_MS)],
       status: {
         in: [
           BookingStatus.ASSIGNED,
@@ -267,15 +300,24 @@ export async function dispatchBookingToCandidate(
   }
 
   // Task 2 & 3: Select top candidate & persist assignment atomically
-  const topCandidate = eligibleWorkers[0];
+  // A job still to be paid in cash is not offered to someone at their cash-hold limit (accept refuses it too):
+  // checked best first, so only the professionals actually considered are looked up
+  const topCandidate = await firstUnderCashLimit(prisma, bookingId, eligibleWorkers);
+  if (!topCandidate) {
+    return { success: true, matched: false, reason: 'NO_ELIGIBLE_WORKERS_AVAILABLE' };
+  }
 
   const result = await prisma.$transaction(async (tx) => {
+    // Lock first, so a claim made at the same moment is seen and never overwritten
+    if (typeof (tx as any).$executeRaw === 'function') {
+      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    }
     // Re-check current booking status inside transaction
     const currentBooking = await tx.booking.findUnique({
       where: { id: bookingId }
     });
 
-    if (!currentBooking || (currentBooking.status !== BookingStatus.CONFIRMED && currentBooking.status !== BookingStatus.ASSIGNING_WORKER)) {
+    if (!currentBooking || currentBooking.workerId || (currentBooking.status !== BookingStatus.CONFIRMED && currentBooking.status !== BookingStatus.ASSIGNING_WORKER)) {
       return {
         success: false,
         matched: false,
@@ -336,6 +378,18 @@ export async function dispatchBookingToCandidate(
   }
 
   return result;
+}
+
+async function firstUnderCashLimit(prisma: PrismaClient, bookingId: string, candidates: MatchedWorkerCandidate[]) {
+  if (!prisma.cashCollection || !prisma.cashSettlement
+    || (await prisma.payment.findFirst({ where: { bookingId, status: 'CAPTURED' }, select: { id: true } }))) {
+    return candidates[0];
+  }
+  const limitPaise = await workerCashLimitPaise(prisma);
+  for (const candidate of candidates) {
+    if ((await getCashInHandPaise(prisma, candidate)) + (await getPendingCashPaise(prisma, candidate)) < limitPaise) return candidate;
+  }
+  return undefined;
 }
 
 /** True when the booking's latest assignment is an automatic offer the worker has not accepted. */
@@ -439,7 +493,10 @@ export async function reassignBookingToNextCandidate(
     return true;
   };
 
-  if (nextCandidates.length === 0) {
+  // The same cash-hold rule as a first offer
+  const nextCandidate = nextCandidates.length ? await firstUnderCashLimit(prisma as PrismaClient, bookingId, nextCandidates) : undefined;
+
+  if (!nextCandidate) {
     // If no more candidates, release the booking back to the queue
     try {
       const released = await runInTx(async (tx) => {
@@ -476,8 +533,6 @@ export async function reassignBookingToNextCandidate(
       reason: 'NO_ELIGIBLE_WORKERS_REMAINING'
     };
   }
-
-  const nextCandidate = nextCandidates[0];
 
   // Status, worker and audit trail change together, so a job is never ASSIGNED to nobody
   const assignedBooking = await runInTx(async (tx) => {

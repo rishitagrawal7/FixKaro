@@ -197,7 +197,7 @@ describe('P1: End-to-End Worker Journey (Real DB)', () => {
       method: 'PATCH',
       url: `/api/v1/worker/payouts/${payoutId}/status`,
       headers: { authorization: `Bearer ${adminToken}` },
-      payload: { status: 'PAID' },
+      payload: { status: 'PAID', providerReference: 'UTR-JOURNEY-1' },
     });
     expect(markPaidRes.statusCode).toBe(200);
 

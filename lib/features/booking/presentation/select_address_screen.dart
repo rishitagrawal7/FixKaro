@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/booking/presentation/help_cards.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -189,6 +190,7 @@ class _SelectAddressScreenState extends State<SelectAddressScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('select_address.select_service_address')),
+        actions: const [HelpAction()],
       ),
       body: SafeArea(
         child: Column(

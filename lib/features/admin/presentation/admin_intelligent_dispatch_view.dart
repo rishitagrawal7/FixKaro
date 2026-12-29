@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminIntelligentDispatchView extends StatefulWidget {
   const AdminIntelligentDispatchView({super.key});
@@ -139,9 +140,10 @@ class _AdminIntelligentDispatchViewState extends State<AdminIntelligentDispatchV
             ElevatedButton(
               onPressed: saving ? null : () async {
                 if (nameCtrl.text.trim().isEmpty) { setS(() => dialogError = 'Rule name is required'); return; }
+                if (!adminNumbersOk(ctx, whole: {'Radius': radiusCtrl, 'Max concurrent jobs': concurrentCtrl}, decimal: {'Minimum rating': ratingCtrl})) return;
                 setS(() { saving = true; dialogError = null; });
                 try {
-                  await _repository.createDispatchAutoAssignRule(name: nameCtrl.text.trim(), radiusKm: int.tryParse(radiusCtrl.text) ?? 10, minRating: double.tryParse(ratingCtrl.text) ?? 3.5, maxConcurrentJobs: int.tryParse(concurrentCtrl.text) ?? 2, skillMatchRequired: skillMatch, priorityCustomersFirst: priorityFirst);
+                  await _repository.createDispatchAutoAssignRule(name: nameCtrl.text.trim(), radiusKm: int.parse(radiusCtrl.text.trim()), minRating: double.parse(ratingCtrl.text.trim()), maxConcurrentJobs: int.parse(concurrentCtrl.text.trim()), skillMatchRequired: skillMatch, priorityCustomersFirst: priorityFirst);
                   if (ctx.mounted) { Navigator.pop(ctx); _loadRules(); }
                 } catch (e) { setS(() { saving = false; dialogError = e.toString(); }); }
               },

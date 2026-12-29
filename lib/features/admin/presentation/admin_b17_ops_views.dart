@@ -221,12 +221,13 @@ class _AdminCheckoutBookingFlagsViewState extends State<AdminCheckoutBookingFlag
             ElevatedButton(
               onPressed: () async {
                 if (reasonCtrl.text.trim().isEmpty) { setD(() => err = 'Reason is required'); return; }
+                if (!adminNumbersOk(ctx, whole: {'COD minimum': codMinCtrl, 'COD maximum': codMaxCtrl})) return;
                 try {
                   await widget.repository.upsertB17PaymentRule({
                     'appId': appCtrl.text.trim(),
                     'enabledMethods': methodsCtrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
-                    'codMinAmount': int.tryParse(codMinCtrl.text) ?? 0,
-                    'codMaxAmount': int.tryParse(codMaxCtrl.text) ?? 5000,
+                    'codMinAmount': int.parse(codMinCtrl.text.trim()),
+                    'codMaxAmount': int.parse(codMaxCtrl.text.trim()),
                     'feeLabel': feeCtrl.text.trim(),
                     'reason': reasonCtrl.text.trim(),
                   });
@@ -269,12 +270,13 @@ class _AdminCheckoutBookingFlagsViewState extends State<AdminCheckoutBookingFlag
             ElevatedButton(
               onPressed: () async {
                 if (reasonCtrl.text.trim().isEmpty) { setD(() => err = 'Reason is required'); return; }
+                if (!adminNumbersOk(ctx, whole: {'Lead Time': leadCtrl, 'Min Order Value': minOrderCtrl, 'Max Advance Days': maxAdvCtrl})) return;
                 try {
                   await widget.repository.upsertB17BookingRule({
                     'appId': appCtrl.text.trim(),
-                    'leadTimeMinutes': int.tryParse(leadCtrl.text) ?? 60,
-                    'minOrderValue': int.tryParse(minOrderCtrl.text) ?? 0,
-                    'maxAdvanceDays': int.tryParse(maxAdvCtrl.text) ?? 30,
+                    'leadTimeMinutes': int.parse(leadCtrl.text.trim()),
+                    'minOrderValue': int.parse(minOrderCtrl.text.trim()),
+                    'maxAdvanceDays': int.parse(maxAdvCtrl.text.trim()),
                     'reason': reasonCtrl.text.trim(),
                   });
                   if (ctx.mounted) Navigator.pop(ctx);
@@ -318,10 +320,11 @@ class _AdminCheckoutBookingFlagsViewState extends State<AdminCheckoutBookingFlag
             ElevatedButton(
               onPressed: () async {
                 if (keyCtrl.text.trim().isEmpty || reasonCtrl.text.trim().isEmpty) { setD(() => err = 'Key & reason required'); return; }
+                if (!adminNumbersOk(ctx, whole: {'Rollout %': pctCtrl})) return;
                 try {
                   await widget.repository.upsertB17FeatureFlagRollout(keyCtrl.text.trim(), {
                     'appId': appCtrl.text.trim(),
-                    'rolloutPct': int.tryParse(pctCtrl.text) ?? 0,
+                    'rolloutPct': int.parse(pctCtrl.text.trim()),
                     'killSwitchVersions': killCtrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
                     'isEnabled': enabled,
                     'reason': reasonCtrl.text.trim(),
@@ -390,6 +393,7 @@ class _AdminTrustDisplayRulesViewState extends State<AdminTrustDisplayRulesView>
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reason required')));
       return;
     }
+    if (!adminNumbersOk(context, decimal: {'Min rating': _minRatingCtrl}, whole: {'Min jobs': _minJobsCtrl})) return;
     try {
       await widget.repository.upsertB17TrustDisplayRules({
         'showPhoto': _showPhoto,
@@ -397,8 +401,8 @@ class _AdminTrustDisplayRulesViewState extends State<AdminTrustDisplayRulesView>
         'showJobCount': _showJobCount,
         'showBadges': _showBadges,
         'showKycVerified': _showKyc,
-        'minRatingToDisplay': double.tryParse(_minRatingCtrl.text) ?? 3.0,
-        'minJobsToShowCount': int.tryParse(_minJobsCtrl.text) ?? 5,
+        'minRatingToDisplay': double.parse(_minRatingCtrl.text.trim()),
+        'minJobsToShowCount': int.parse(_minJobsCtrl.text.trim()),
         'reason': _reasonCtrl.text.trim(),
       });
       if (!mounted) return;
@@ -489,12 +493,13 @@ class _AdminJobOfferEngineViewState extends State<AdminJobOfferEngineView> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reason required')));
       return;
     }
+    if (!adminNumbersOk(context, whole: {'Offer expiry': _expiryCtrl, 'Max concurrent jobs': _maxConcCtrl, 'Rejection penalty': _penaltyCtrl})) return;
     try {
       await widget.repository.upsertB17JobOfferConfig({
-        'offerExpirySeconds': int.tryParse(_expiryCtrl.text) ?? 90,
+        'offerExpirySeconds': int.parse(_expiryCtrl.text.trim()),
         'offerMode': _mode,
-        'maxConcurrentJobs': int.tryParse(_maxConcCtrl.text) ?? 2,
-        'rejectionPenaltyPoints': int.tryParse(_penaltyCtrl.text) ?? 1,
+        'maxConcurrentJobs': int.parse(_maxConcCtrl.text.trim()),
+        'rejectionPenaltyPoints': int.parse(_penaltyCtrl.text.trim()),
         'reasonCatalog': _reasonsCtrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
         'reason': _reasonCtrl.text.trim(),
       });
@@ -718,12 +723,13 @@ class _AdminEarningsWithdrawalsViewState extends State<AdminEarningsWithdrawalsV
       ElevatedButton(
         onPressed: () async {
           if (reasonCtrl.text.trim().isEmpty) return;
+          if (!adminNumbersOk(context, whole: {'Min Payout': _minPayoutCtrl, 'Bank Change Cooling': _coolingCtrl})) return;
           await runAdminAction(
             context,
             () => widget.repository.upsertB17PayoutScheduleConfig({
               'schedule': _schedule,
-              'minPayout': int.tryParse(_minPayoutCtrl.text) ?? 100,
-              'bankChangeCoolingDays': int.tryParse(_coolingCtrl.text) ?? 7,
+              'minPayout': int.parse(_minPayoutCtrl.text.trim()),
+              'bankChangeCoolingDays': int.parse(_coolingCtrl.text.trim()),
               'reason': reasonCtrl.text.trim(),
             }),
             failure: 'Payout schedule not saved',
@@ -803,8 +809,9 @@ class _AdminWorkerSafetyConfigViewState extends State<AdminWorkerSafetyConfigVie
         ElevatedButton.icon(
           onPressed: () async {
             if (_reasonCtrl.text.trim().isEmpty) return;
+            if (!adminNumbersOk(context, whole: {'Check-in radius': _radiusCtrl})) return;
             await widget.repository.upsertB17WorkerSafetyConfig({
-              'geofenceCheckinRadiusMeters': int.tryParse(_radiusCtrl.text) ?? 300,
+              'geofenceCheckinRadiusMeters': int.parse(_radiusCtrl.text.trim()),
               'selfieCheckinRequired': _selfie,
               'mockLocationBlock': _mockBlock,
               'sosNumbers': _sosNumCtrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),

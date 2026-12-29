@@ -60,6 +60,11 @@ describe('Phase 2.5: Founder Control Layer & Security Guards', () => {
       findFirst: async ({ where }: any) => mockBookings.find(b => !where?.id || b.id === where.id) || null,
       findMany: async () => mockBookings,
       count: async () => mockBookings.length,
+      updateMany: async ({ where, data }: any) => {
+        const found = mockBookings.filter(b => b.id === where.id && (!where.status || b.status === where.status));
+        found.forEach(b => Object.assign(b, data));
+        return { count: found.length };
+      },
       update: async ({ where, data }: any) => {
         const b = mockBookings.find(item => item.id === where.id);
         if (b) Object.assign(b, data);

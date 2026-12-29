@@ -1,3 +1,6 @@
+import { paidTodayPaise, lockWorker as lockMoneyWorker } from '../services/daily-money-limit.service.js';
+import { payoutLimitPaise } from '../services/payout-status.service.js';
+import { isSuperAdmin } from '../services/platform-control.service.js';
 import { isOldEnough, maskPhone, underAgeError } from '../services/privacy.service.js';
 import { revokeRefreshTokensById } from './auth.controller.js';
 import { storableDocumentNumber, publicKycDocument } from '../utils/kyc-number.js';
@@ -22,6 +25,7 @@ import { getBusinessConfig } from '../config/businessRules.config.js';
 import { getPlatformControls } from '../services/platform-control.service.js';
 import { estimateWorkerEarningPaise, recordWorkerEarning } from '../services/worker-earnings.service.js';
 import { checkOperationalGate } from '../services/feature-flag.service.js';
+import { busyForBooking } from '../services/worker-dispatch.service.js';
 import { getCashInHandPaise, getAmountDuePaise, getPendingCashPaise, getWorkerBalance, isInPayoutBatch, auditPayoutHold, PAYOUT_HOLD_TICKET, lockWorker, recordCashDueOnCompletion } from '../services/worker-balance.service.js';
 import { extractIdempotencyKey, getIdempotencyRecord, saveIdempotencyRecord } from '../services/idempotency.service.js';
 import { confirmCashCollection } from './cash-collection.controller.js';
@@ -562,6 +566,11 @@ export async function completeWorkerOnboardingHandler(request: FastifyRequest, r
 
   let profile;
   if (existingProfile) {
+    if (['SUSPENDED', 'BANNED'].includes(existingProfile.accountStatus) || existingProfile.verificationStatus === 'SUSPENDED') {
+      return reply.status(403).send({ success: false, error: { code: 'ACCOUNT_BLOCKED', message: 'Your account is blocked. Please contact FixKaro Support.', requestId: request.id } });
+    }
+    const newSkills = selectedServices.length > 0 && JSON.stringify(selectedServices) !== JSON.stringify(existingProfile.selectedServices)
+      && ['VERIFIED', 'APPROVED'].includes(existingProfile.verificationStatus);
     profile = await prisma.workerProfile.update({
       where: { id: existingProfile.id },
       data: {
@@ -572,7 +581,8 @@ export async function completeWorkerOnboardingHandler(request: FastifyRequest, r
         address: address !== undefined ? address : existingProfile.address,
         city: city !== undefined ? city : existingProfile.city,
         pincode: pincode !== undefined ? pincode : existingProfile.pincode,
-        selectedServices: selectedServices.length > 0 ? selectedServices : existingProfile.selectedServices
+        selectedServices: selectedServices.length > 0 ? selectedServices : existingProfile.selectedServices,
+        ...(newSkills ? { verificationStatus: 'PENDING' as const } : {})
       }
     });
   } else {
@@ -824,6 +834,10 @@ export async function updateWorkerProfileHandler(request: FastifyRequest, reply:
   if (parseResult.data.dateOfBirth) {
     dataToUpdate.dateOfBirth = new Date(parseResult.data.dateOfBirth);
   }
+  if (parseResult.data.selectedServices !== undefined
+    && (['SUSPENDED', 'BANNED'].includes(workerProfile.accountStatus) || workerProfile.verificationStatus === 'SUSPENDED')) {
+    return reply.status(403).send({ success: false, error: { code: 'ACCOUNT_BLOCKED', message: 'Your account is blocked. Please contact FixKaro Support.', requestId: request.id } });
+  }
   if (parseResult.data.gender !== undefined) dataToUpdate.gender = parseResult.data.gender;
   if (parseResult.data.address !== undefined) dataToUpdate.address = parseResult.data.address;
   if (parseResult.data.city !== undefined) dataToUpdate.city = parseResult.data.city;
@@ -954,7 +968,7 @@ function firstNameOf(fullName?: string | null): string | null {
 }
 
 /** The cash a worker may hold before new jobs are blocked: the admin-set limit (Rs 5,000 if unset). */
-async function workerCashLimitPaise(prisma: any): Promise<number> {
+export async function workerCashLimitPaise(prisma: any): Promise<number> {
   const controls = await getPlatformControls(prisma);
   const limit = Number(controls.cashInHandRiskLimitPaise ?? 500000);
   return Number.isFinite(limit) && limit > 0 ? limit : 500000;
@@ -1136,7 +1150,7 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
       const assignmentLog = await prisma.auditLog.findFirst({
         where: {
           entityId: bookingId,
-          action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+          action: { in: ASSIGN_ACTIONS }
         },
         orderBy: { createdAt: 'desc' }
       });
@@ -1235,15 +1249,31 @@ export async function acceptJobHandler(request: FastifyRequest, reply: FastifyRe
   const activeBookings = await prisma.booking.findMany({
     where: {
       status: { in: [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS] },
-      OR: [{ workerId: null }, { workerId: workerProfile.id }]
+      OR: [{ workerId: null }, { workerId: workerProfile.id }],
+      id: { not: bookingId },
+      // Only a job at the same time, or one still running, makes the professional busy
+      AND: [busyForBooking(booking)]
     },
     select: { id: true, workerId: true }
   });
 
+  // booking.workerId is authoritative (a reassigned job has no accept or assign log)
+  const holdsActiveJob = activeBookings.some((b: any) => b.workerId === workerProfile.id);
+  if (holdsActiveJob) {
+    return reply.status(409).send({
+      success: false,
+      error: {
+        code: 'WORKER_ALREADY_BUSY',
+        message: 'Worker already has an active ongoing job. Complete your current job before accepting a new one.',
+        requestId: request.id
+      }
+    });
+  }
+
   if (activeBookings.length > 0 && typeof (prisma.auditLog as any)?.findMany === 'function') {
     // Skip jobs since moved to another worker: their old assignment logs must not block this one
     const activeBookingIds = activeBookings
-      .filter((b: any) => !b.workerId || b.workerId === workerProfile.id)
+      .filter((b: any) => !b.workerId)
       .map((b: any) => b.id);
     const existingActiveLogs = await prisma.auditLog.findMany({
       where: {
@@ -1912,11 +1942,17 @@ export async function declineJobHandler(request: FastifyRequest, reply: FastifyR
   }
 
   // Verify that the worker declining is the assigned worker
+  if (booking.workerId && booking.workerId !== workerProfile.id) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Access denied. You cannot decline a job assigned to another worker.', requestId: request.id }
+    });
+  }
   if (typeof (prisma.auditLog as any)?.findFirst === 'function') {
     const assignmentLog = await prisma.auditLog.findFirst({
       where: {
         entityId: bookingId,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
+        action: { in: ASSIGN_ACTIONS }
       },
       orderBy: { createdAt: 'desc' }
     });
@@ -3113,11 +3149,15 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
   }
 
   const { id: payoutId } = request.params as { id: string };
-  const { status, providerReference, failureReason } = request.body as {
+  const body = request.body as {
     status: 'PROCESSING' | 'PAID' | 'FAILED' | 'CANCELLED';
     providerReference?: string;
+    utrNumber?: string;
     failureReason?: string;
   };
+  const { status, failureReason } = body;
+  // The bank UTR may be sent under either name
+  const providerReference = body.providerReference || body.utrNumber;
 
   const validStatuses = ['PROCESSING', 'PAID', 'FAILED', 'CANCELLED'];
   if (!validStatuses.includes(status)) {
@@ -3198,8 +3238,20 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
   if (status === 'PAID') targetPayout.completedAt = now;
   if (status === 'FAILED') targetPayout.failedAt = now;
 
+  if (status === 'PAID') {
+    if (String(providerReference || '').trim().length < 6) {
+      return reply.status(400).send({ success: false, error: { code: 'UTR_REQUIRED', message: 'Enter the bank UTR to mark a payout paid.', requestId: request.id } });
+    }
+  }
+  const limited = status === 'PAID' && !(await isSuperAdmin(request.user!.userId, prisma));
+  let overLimit = false;
+
   // The status and the money it releases are saved together, or not at all
   const claimed = await prisma.$transaction(async (tx: any) => {
+    if (limited && await paidTodayPaise(tx, await lockMoneyWorker(tx, foundWorkerId), payoutId) + BigInt(dbRec!.amountPaise) > await payoutLimitPaise(tx)) {
+      overLimit = true;
+      return false;
+    }
     // Only from the status just read: of two concurrent calls (or a batch taking it) one wins
     const changed = await tx.workerPayout.updateMany({
       where: { id: payoutId, status: currentStatus },
@@ -3213,6 +3265,9 @@ export async function updateWorkerPayoutStatusHandler(request: FastifyRequest, r
     // Nothing else to write: the balance counts only PAID and waiting payouts, so this releases the money
     return true;
   });
+  if (overLimit) {
+    return reply.status(403).send({ success: false, error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'With what was paid today this is over the founder limit. Only the founder can mark it paid.', requestId: request.id } });
+  }
   if (!claimed) {
     return reply.status(409).send({
       success: false,
@@ -5970,6 +6025,24 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
     });
   }
 
+  // Verify worker assignment
+  const access = await verifyWorkerJobAccess(prisma, bookingId, request.user, request.id);
+  if (!access.allowed) {
+    return reply.status(access.statusCode!).send({ success: false, error: access.error });
+  }
+
+  const allowedStatuses = [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE];
+  if (!allowedStatuses.includes(booking.status)) {
+    return reply.status(400).send({
+      success: false,
+      error: {
+        code: 'INVALID_STATUS_FOR_ARRIVAL',
+        message: `Cannot mark arrival for booking in status ${booking.status}.`,
+        requestId: request.id
+      }
+    });
+  }
+
   const businessConfig = await getBusinessConfig().catch(() => null);
   const ARRIVAL_RADIUS_METERS = businessConfig?.arrivalRadiusMeters ?? 300;
   const POOR_ACCURACY_METERS = businessConfig?.poorGpsAccuracyThresholdMeters ?? 150;
@@ -6027,23 +6100,6 @@ export async function workerJobArrivalHandler(request: FastifyRequest, reply: Fa
   }
   const flaggedForReview = flagReasons.length > 0;
 
-  // Verify worker assignment
-  const access = await verifyWorkerJobAccess(prisma, bookingId, request.user, request.id);
-  if (!access.allowed) {
-    return reply.status(access.statusCode!).send({ success: false, error: access.error });
-  }
-
-  const allowedStatuses = [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE];
-  if (!allowedStatuses.includes(booking.status)) {
-    return reply.status(400).send({
-      success: false,
-      error: {
-        code: 'INVALID_STATUS_FOR_ARRIVAL',
-        message: `Cannot mark arrival for booking in status ${booking.status}.`,
-        requestId: request.id
-      }
-    });
-  }
 
   // Check for duplicate arrival
   if ((prisma as any).auditLog) {
@@ -6307,6 +6363,14 @@ export async function resolveWorkerSosHandler(request: FastifyRequest, reply: Fa
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'Access denied. You do not own this incident.', requestId: request.id }
+    });
+  }
+
+  // A customer's dispute also carries the worker's id: only an SOS this worker raised may be closed here
+  if (prisma.auditLog?.findFirst && !(await prisma.auditLog.findFirst({ where: { entityId: incidentId, actorId: workerUserId, action: 'WORKER_TRIGGERED_SOS' } }))) {
+    return reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Only your own SOS can be closed here.', requestId: request.id }
     });
   }
 

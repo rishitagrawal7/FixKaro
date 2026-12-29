@@ -719,7 +719,7 @@ class BookingRepository {
     }
   }
 
-  Future<List<BookingModel>> syncBookingsFromBackend() async {
+  Future<List<BookingModel>> syncBookingsFromBackend({bool throwOnError = false}) async {
     _currentBookingsPage = 1;
     _hasMoreBookings = true;
     try {
@@ -739,6 +739,8 @@ class BookingRepository {
       return bookingsNotifier.value;
     } catch (e) {
       debugPrint('BookingRepository: syncBookingsFromBackend failed: $e');
+      // A screen whose refresh button was pressed must be able to say it failed
+      if (throwOnError) rethrow;
       return bookingsNotifier.value;
     }
   }

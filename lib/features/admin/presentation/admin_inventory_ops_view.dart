@@ -2,6 +2,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminInventoryOpsView extends StatefulWidget {
   const AdminInventoryOpsView({super.key});
@@ -111,7 +112,11 @@ class _AdminInventoryOpsViewState extends State<AdminInventoryOpsView> {
 
     final delta = isAddition ? qty : -qty;
     final id = part['id'].toString();
-    final ok = await _repository.adjustInventoryStock(id, quantityDelta: delta, reason: reason);
+    final ok = await runAdminAction(
+      context,
+      () => _repository.adjustInventoryStock(id, quantityDelta: delta, reason: reason),
+      failure: 'Stock not adjusted',
+    );
     if (mounted && ok) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Stock adjustment applied & audited.'), backgroundColor: FixKaroDesignSystem.successGreen));
       _loadCatalog();

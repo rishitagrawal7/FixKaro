@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminInventoryView extends StatefulWidget {
   const AdminInventoryView({super.key});
@@ -277,14 +278,19 @@ class _CreatePartDialogState extends State<CreatePartDialog> {
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         ElevatedButton(
           onPressed: () async {
-            await AdminRepository.instance.createInventoryPart(
+            if (!adminNumbersOk(context, whole: {'Cost Price (Paise)': _costCtrl, 'Initial Stock Qty': _stockCtrl})) return;
+            final ok = await AdminRepository.instance.createInventoryPart(
               sku: _skuCtrl.text.trim(),
               name: _nameCtrl.text.trim(),
               category: _categoryCtrl.text.trim(),
               brand: _brandCtrl.text.trim(),
-              costPricePaise: int.tryParse(_costCtrl.text) ?? 20000,
-              currentStock: int.tryParse(_stockCtrl.text) ?? 10,
+              costPricePaise: int.parse(_costCtrl.text.trim()),
+              currentStock: int.parse(_stockCtrl.text.trim()),
             );
+            if (!ok) {
+              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Part not added'), backgroundColor: Colors.red));
+              return;
+            }
             widget.onCreated();
             if (context.mounted) Navigator.of(context).pop();
           },
@@ -337,14 +343,20 @@ class _AdjustStockDialogState extends State<AdjustStockDialog> {
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         ElevatedButton(
           onPressed: () async {
-            final rawQty = int.tryParse(_qtyCtrl.text) ?? 0;
+            if (!adminNumbersOk(context, whole: {'Quantity Change': _qtyCtrl}, signed: const {'Quantity Change'})) return;
+            final rawQty = int.parse(_qtyCtrl.text.trim());
             final qtyChange = _movementType == 'OUT' ? -rawQty.abs() : rawQty;
-            await AdminRepository.instance.adjustInventoryStock(
-              widget.part['id'],
-              quantityChange: qtyChange,
-              movementType: _movementType,
-              reason: _reasonCtrl.text.trim(),
+            final ok = await runAdminAction(
+              context,
+              () => AdminRepository.instance.adjustInventoryStock(
+                widget.part['id'],
+                quantityChange: qtyChange,
+                movementType: _movementType,
+                reason: _reasonCtrl.text.trim(),
+              ),
+              failure: 'Stock not adjusted',
             );
+            if (!ok) return;
             widget.onAdjusted();
             if (context.mounted) Navigator.of(context).pop();
           },

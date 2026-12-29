@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminGiftCardsVouchersView extends StatefulWidget {
   const AdminGiftCardsVouchersView({super.key});
@@ -74,10 +75,11 @@ class _AdminGiftCardsVouchersViewState extends State<AdminGiftCardsVouchersView>
             ElevatedButton(
               onPressed: () async {
                 if (balanceCtrl.text.trim().isEmpty) return;
+                if (!adminNumbersOk(context, whole: {'Validity Period': validDaysCtrl}, decimal: {'Initial Balance': balanceCtrl})) return;
                 final ok = await _repository.createGiftCard(
-                  initialBalance: double.tryParse(balanceCtrl.text.trim()) ?? 1000.0,
+                  initialBalance: double.parse(balanceCtrl.text.trim()),
                   recipientEmail: emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
-                  validDays: int.tryParse(validDaysCtrl.text.trim()) ?? 365,
+                  validDays: int.parse(validDaysCtrl.text.trim()),
                 );
                 if (ok && mounted) {
                   Navigator.pop(ctx);

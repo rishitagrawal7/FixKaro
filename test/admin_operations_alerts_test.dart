@@ -184,7 +184,7 @@ void main() {
     setUp(() => answers['/admin/alerts'] = _alerts([_lowRating], failed: ['WORKER_SOS', 'REFUND_FAILED']));
 
     panelTest('lists them as not checked, beside the rows it has', (tester) async {
-      expect(find.text('Server alerts not checked: WORKER_SOS, REFUND_FAILED.'), findsOneWidget);
+      expect(find.text('Some checks failed to load: WORKER_SOS, REFUND_FAILED.'), findsOneWidget);
       expect(find.text('Low Worker Rating'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
     });

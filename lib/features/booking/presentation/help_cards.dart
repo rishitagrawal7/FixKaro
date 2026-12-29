@@ -1,6 +1,8 @@
 /// Ways to reach support, and what a customer can do while waiting or when something goes wrong.
 library;
 
+import 'package:fixkaro_app/features/booking/presentation/booking_extras.dart';
+import 'package:fixkaro_app/features/profile/presentation/faq_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -137,6 +139,7 @@ class BookingHelpCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const HelpContacts(),
+          ShareBookingButton(booking: booking),
           TextButton.icon(
             key: const Key('help_report'),
             onPressed: () => ReportIssueSheet.show(context, booking),
@@ -167,4 +170,37 @@ class BookingHelpCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _FaqLink extends StatelessWidget {
+  const _FaqLink();
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        key: const Key('help_faq'),
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FaqScreen())),
+        icon: const Icon(Icons.quiz_outlined, size: 16),
+        label: Text(tr('profile.faqs')),
+      );
+}
+
+/// App bar "help" button for screens with no room for the contacts themselves.
+class HelpAction extends StatelessWidget {
+  const HelpAction({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        key: const Key('help_action'),
+        tooltip: tr('help.need_help'),
+        icon: const Icon(Icons.support_agent_rounded),
+        onPressed: () => showModalBottomSheet<void>(
+          context: context,
+          builder: (_) => const SafeArea(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [HelpContacts(), _FaqLink()]),
+            ),
+          ),
+        ),
+      );
 }

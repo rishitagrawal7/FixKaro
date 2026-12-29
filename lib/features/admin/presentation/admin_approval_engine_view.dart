@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../../../core/services/localization_service.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 /// The rupee amount the guard checked (paise / 100 when the server sends only paise); what the card shows.
 num approvalDisplayRupees(Map<String, dynamic> req) {
@@ -52,6 +53,26 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
   bool _isLoading = true;
   String? _errorMessage;
   List<Map<String, dynamic>> _approvalRequests = [];
+
+  /// Requests the server has already refused this admin as over the founder's limit.
+  final Set<String> _refusedAsFounderOnly = {};
+
+  /// Requests with a decision on its way: a second tap sends nothing.
+  final Set<String> _deciding = {};
+
+  /// True when only the founder may approve [req] and this admin is not the founder.
+  bool _founderOnly(Map<String, dynamic> req) {
+    final founder = _repository.adminContextNotifier.value?.isSuperAdmin == true ||
+        (_repository.currentAdminNotifier.value?.isSuperAdmin ?? false);
+    if (founder) return false;
+    final id = req['id']?.toString() ?? '';
+    // An APR-ADJ- refund is written only when it is over the founder's limit. A bonus can be over
+    // only for that day, so those are left to the server's answer. Catalogue prices are the founder's.
+    return req['founderOnly'] == true ||
+        _refusedAsFounderOnly.contains(id) ||
+        (id.startsWith('APR-ADJ-') && req['entityType'] == 'PAYMENT_REFUND') ||
+        const {'SERVICE_PRICE_CHANGE', 'SERVICE_BULK_PRICE_CHANGE'}.contains(req['entityType']);
+  }
 
   @override
   void initState() {
@@ -127,7 +148,8 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
     final reason = reasonCtrl.text.trim();
     if (reason.isEmpty) return;
 
-    final amt = int.tryParse(amountCtrl.text.trim()) ?? 0;
+    if (!adminNumbersOk(context, whole: {'Amount': amountCtrl})) return;
+    final amt = int.parse(amountCtrl.text.trim());
     final ok = await _repository.createApprovalRequest(
       entityType: entityTypeCtrl.text.trim(),
       actionType: actionTypeCtrl.text.trim(),
@@ -135,13 +157,16 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
       amountRupees: amt,
     );
 
-    if (mounted && ok) {
+    if (mounted && !ok) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The request was not submitted. Please try again.'), backgroundColor: FixKaroDesignSystem.errorRose));
+    } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Authorization request submitted to Super Admin queue.'), backgroundColor: FixKaroDesignSystem.successGreen));
       _loadApprovals();
     }
   }
 
   Future<void> _processRequest(String id, String decision) async {
+    if (_deciding.contains(id)) return;
     // Never send an approve for a money request whose amount is missing or inconsistent
     if (decision == 'APPROVED') {
       final req = _approvalRequests.firstWhere((r) => r['id']?.toString() == id, orElse: () => const {});
@@ -168,8 +193,13 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
       if (confirmed != true || !mounted) return;
     }
 
+    setState(() => _deciding.add(id));
     final status = await _repository.processApprovalRequest(id, decision: decision, rejectionReason: reasonCtrl.text.trim());
     if (mounted) {
+      setState(() {
+        _deciding.remove(id);
+        if (status == null && _repository.lastApprovalErrorCode == 'FOUNDER_APPROVAL_REQUIRED') _refusedAsFounderOnly.add(id);
+      });
       if (status == 'APPROVED_PENDING') {
         // Approved, but the refund/payout did not go through: never shown as done (TG-26)
         // The server's own advice decides what staff may do (it may say: never pay this by hand)
@@ -306,18 +336,21 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                             ],
                                           ),
                                         ),
-                                        ElevatedButton.icon(
-                                          style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.successGreen, foregroundColor: Colors.white),
-                                          icon: const Icon(Icons.check_rounded, size: 16),
-                                          label: const Text('Approve'),
-                                          onPressed: amountProblem != null ? null : () => _processRequest(id, 'APPROVED'),
-                                        ),
+                                        if (_founderOnly(req))
+                                          Text('Founder only', key: Key('approval_founder_only_$id'), style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold))
+                                        else
+                                          ElevatedButton.icon(
+                                            style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.successGreen, foregroundColor: Colors.white),
+                                            icon: const Icon(Icons.check_rounded, size: 16),
+                                            label: const Text('Approve'),
+                                            onPressed: amountProblem != null || _deciding.contains(id) ? null : () => _processRequest(id, 'APPROVED'),
+                                          ),
                                         const SizedBox(width: 8),
                                         ElevatedButton.icon(
                                           style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose, foregroundColor: Colors.white),
                                           icon: const Icon(Icons.close_rounded, size: 16),
                                           label: const Text('Reject'),
-                                          onPressed: () => _processRequest(id, 'REJECTED'),
+                                          onPressed: _deciding.contains(id) ? null : () => _processRequest(id, 'REJECTED'),
                                         ),
                                       ],
                                     ),

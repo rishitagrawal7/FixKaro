@@ -79,6 +79,8 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
   }
 
   Future<void> _loadBookings() async {
+    // Also called after a dialog or a slow action, when the screen may be gone
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -110,6 +112,45 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     }
   }
 
+  /// Sets the filters saved in the preset, then reloads.
+  void _applyPreset(String? id) {
+    final preset = _presets.firstWhere((p) => p['id']?.toString() == id, orElse: () => const {});
+    final f = preset['filters'];
+    if (f is Map) {
+      String pick(String key, List<String> allowed) => allowed.contains('${f[key]}') ? '${f[key]}' : 'ALL';
+      setState(() {
+        _selectedStatus = pick('status', _statuses);
+        _selectedPaymentMode = pick('paymentMode', const ['COD', 'ONLINE']);
+        _selectedSlaState = pick('slaState', const ['ON_TRACK', 'BREACHED']);
+        _selectedSource = '${f['source'] ?? 'ALL'}';
+        _areaController.text = '${f['area'] ?? ''}';
+        _searchController.text = '${f['search'] ?? ''}';
+        _hideTest = '${f['hideTest'] ?? true}' != 'false';
+        _page = 1;
+      });
+    }
+    _loadBookings();
+  }
+
+  Future<void> _bulkCancel() async {
+    final ids = _selectedIds.toList();
+    final reason = await askAdminReason(context, title: 'Cancel ${ids.length} bookings', minLength: 2);
+    if (reason == null) return;
+    try {
+      final res = await _repository.bulkActions({'bookingIds': ids, 'action': 'CANCEL', 'reason': reason});
+      // The route answers success even when it cancelled nothing; only its message carries the count
+      final done = int.tryParse(RegExp(r'on (\d+) booking').firstMatch('${res['message']}')?.group(1) ?? '');
+      if (mounted && done == ids.length) setState(() => _selectedIds.clear());
+      _toast(
+        done == null ? 'The server did not say what was cancelled. Check the list.' : 'Cancelled $done of ${ids.length} bookings',
+        isError: done != ids.length,
+      );
+    } catch (e) {
+      _toast('Bulk cancel failed: ${adminErrorText(e)}', isError: true);
+    }
+    _loadBookings();
+  }
+
   void _toast(String msg, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -125,7 +166,8 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     final addrCtrl = TextEditingController();
     final svcCtrl = TextEditingController();
     final couponCtrl = TextEditingController();
-    String paymentMode = 'COD';
+    final reasonCtrl = TextEditingController();
+    DateTime? start;
     String? err;
     bool saving = false;
 
@@ -149,7 +191,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                   TextField(
                     controller: custCtrl,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Customer ID / Phone *', labelStyle: TextStyle(color: Colors.white70)),
+                    decoration: const InputDecoration(labelText: 'Customer ID *', labelStyle: TextStyle(color: Colors.white70)),
                   ),
                   const SizedBox(height: 8),
                   TextField(
@@ -170,17 +212,13 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                     decoration: const InputDecoration(labelText: 'Coupon Code (optional)', labelStyle: TextStyle(color: Colors.white70)),
                   ),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: paymentMode,
-                    dropdownColor: const Color(0xFF0F172A),
+                  TextField(
+                    controller: reasonCtrl,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(labelText: 'Payment Mode', labelStyle: TextStyle(color: Colors.white70)),
-                    items: const [
-                      DropdownMenuItem(value: 'COD', child: Text('Cash on Delivery (COD)')),
-                      DropdownMenuItem(value: 'ONLINE', child: Text('Online / UPI')),
-                    ],
-                    onChanged: (v) => setD(() => paymentMode = v ?? 'COD'),
+                    decoration: const InputDecoration(labelText: 'Reason *', labelStyle: TextStyle(color: Colors.white70)),
                   ),
+                  const SizedBox(height: 12),
+                  AdminStartTimeFields(onChanged: (v) => start = v),
                 ],
               ),
             ),
@@ -191,8 +229,13 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
               onPressed: saving
                   ? null
                   : () async {
-                      if (custCtrl.text.trim().isEmpty || svcCtrl.text.trim().isEmpty) {
-                        setD(() => err = 'Customer and Service ID are required');
+                      final problem = custCtrl.text.trim().isEmpty || addrCtrl.text.trim().isEmpty || svcCtrl.text.trim().isEmpty
+                          ? 'Customer, Address and Service ID are required'
+                          : reasonCtrl.text.trim().length < 2
+                              ? 'Reason is mandatory'
+                              : adminStartTimeProblem(start);
+                      if (problem != null) {
+                        setD(() => err = problem);
                         return;
                       }
                       setD(() {
@@ -200,16 +243,32 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                         err = null;
                       });
                       try {
-                        await _repository.createOnBehalf({
+                        final created = await _repository.createOnBehalf({
                           'customerId': custCtrl.text.trim(),
-                          'addressId': addrCtrl.text.trim().isEmpty ? custCtrl.text.trim() : addrCtrl.text.trim(),
+                          'addressId': addrCtrl.text.trim(),
                           'serviceId': svcCtrl.text.trim(),
-                          'paymentMethod': paymentMode,
                           if (couponCtrl.text.trim().isNotEmpty) 'couponCode': couponCtrl.text.trim(),
-                          'scheduledStartTime': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
+                          'scheduledStartTime': start!.toUtc().toIso8601String(),
+                          'reason': reasonCtrl.text.trim(),
                         });
+                        final saved = DateTime.tryParse('${created['scheduledStartTime']}');
+                        if (created['id'] == null || saved == null) {
+                          setD(() {
+                            saving = false;
+                            err = 'The server did not confirm the booking. Check the list before trying again.';
+                          });
+                          return;
+                        }
+                        if (!mounted) return;
+                        final when = adminLocalTime(context, saved);
                         if (ctx.mounted) Navigator.pop(ctx);
-                        _toast('Booking created on behalf of customer');
+                        final done = 'Booking ${created['bookingReference'] ?? ''} created for $when';
+                        // The code is stored on the booking but takes nothing off the price
+                        if (couponCtrl.text.trim().isEmpty) {
+                          _toast(done);
+                        } else if (mounted) {
+                          showAdminSaved(ScaffoldMessenger.of(this.context), detail: done, notKept: ['the coupon discount']);
+                        }
                         _loadBookings();
                       } catch (e) {
                         setD(() {
@@ -443,7 +502,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                       controller: compCtrl,
                       keyboardType: TextInputType.number,
                       style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Worker Compensation (Rs)', labelStyle: TextStyle(color: Colors.white70)),
+                      decoration: const InputDecoration(labelText: 'Worker Compensation (Rs)', helperText: "Added to the worker's balance; paid when they request a payout", helperMaxLines: 2, labelStyle: TextStyle(color: Colors.white70)),
                     ),
                     const SizedBox(height: 8),
                     TextField(
@@ -466,20 +525,43 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                           setD(() => err = 'Reason is mandatory');
                           return;
                         }
+                        // A mistyped amount used to be sent as Rs 99 (fee) or Rs 0 (compensation)
+                        bool amount(String text) => (double.tryParse(text.trim()) ?? -1) >= 0;
+                        if ((applyFee && !amount(feeCtrl.text)) || !amount(compCtrl.text)) {
+                          setD(() => err = 'Enter the fee and compensation as amounts in rupees');
+                          return;
+                        }
+                        final compPaise = (double.parse(compCtrl.text.trim()) * 100).round();
+                        final workerId = booking['workerId']?.toString() ?? '';
+                        if (compPaise > 0 && workerId.isEmpty) {
+                          setD(() => err = 'No worker is assigned to this booking, so there is nobody to compensate');
+                          return;
+                        }
+                        // Money taken online that should go back with this cancellation
+                        final expectsRefund = booking['payments'] is List && estRefund > 0;
                         setD(() {
                           saving = true;
                           err = null;
                         });
                         try {
-                          await _repository.cancelBooking(booking['id'].toString(), {
+                          final result = await _repository.cancelBooking(booking['id'].toString(), {
                             'applyCancellationFee': applyFee,
                             'cancellationFeePaise': ((double.tryParse(feeCtrl.text) ?? 99) * 100).round(),
                             'refundChoice': refundChoice,
-                            'workerCompensationPaise': ((double.tryParse(compCtrl.text) ?? 0) * 100).round(),
+                            'workerCompensationPaise': compPaise,
                             'reason': reasonCtrl.text.trim(),
                           });
                           if (ctx.mounted) Navigator.pop(ctx);
-                          _toast('Booking cancelled');
+                          final noRefund = expectsRefund && result['refundAmountPaise'] == 0;
+                          final warning = noRefund ? 'No refund was sent: check Refunds. ' : '';
+                          if (compPaise > 0) {
+                            // The cancel route only logs the amount; this is what puts it in the worker's balance
+                            await _creditCompensation(booking['id'].toString(), workerId, compPaise, reasonCtrl.text.trim(), warning);
+                          } else if (noRefund) {
+                            _toast('Booking cancelled. $warning'.trim(), isError: true);
+                          } else {
+                            _toast('Booking cancelled');
+                          }
                           _loadBookings();
                         } catch (e) {
                           setD(() {
@@ -495,6 +577,42 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
         },
       ),
     );
+  }
+
+  /// Credits a cancelled job's compensation to the worker. They are paid it through the usual
+  /// payout request, which the admin marks paid with the bank UTR.
+  Future<void> _creditCompensation(String bookingId, String workerId, int paise, String reason, String warning) async {
+    final amount = 'Rs ${rupeeText(paise / 100)}';
+    String message;
+    var failed = true;
+    try {
+      final res = await _repository.creditWorkerCompensation(
+        bookingId: bookingId,
+        workerId: workerId,
+        amountPaise: paise,
+        reason: 'Cancellation compensation: $reason',
+      );
+      if (res['pendingApproval'] == true) {
+        message = 'Booking cancelled. Compensation of $amount is waiting for founder approval; nothing is credited yet.';
+      } else {
+        message = "Booking cancelled. $amount added to the worker's balance; it is paid when they request a payout.";
+        failed = false;
+      }
+    } catch (e) {
+      final code = e is ApiException ? e.code : null;
+      message = isResultUnknown(e) || code == 'DUPLICATE_ADJUSTMENT'
+          // A duplicate means the same credit is already recorded: adding it again would pay twice
+          ? "Booking cancelled. The compensation result is unknown: check the worker's balance before adding it again."
+          : 'Booking cancelled, but compensation was NOT added: ${adminErrorText(e)} '
+              '${e is ApiException && e.statusCode == 403 ? 'Ask Finance or the founder to add it' : 'Add it in Refund Policy'} '
+              'as a Worker Earning Adjustment for booking $bookingId.';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('$warning$message'),
+      backgroundColor: failed || warning.isNotEmpty ? Colors.red.shade700 : Colors.green.shade700,
+      duration: const Duration(seconds: 12),
+    ));
   }
 
   Future<void> _showSimpleReasonAction(
@@ -660,6 +778,92 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     );
   }
 
+  /// Returns the start time the server saved, or null when nothing was confirmed.
+  Future<String?> _showRescheduleDialog(Map<String, dynamic> booking) {
+    final reasonCtrl = TextEditingController();
+    DateTime? start;
+    String? err;
+    bool saving = false;
+    final current = DateTime.tryParse('${booking['scheduledStartTime']}');
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: Text('Reschedule ${booking['bookingReference'] ?? ''}', style: const TextStyle(color: Colors.white)),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (err != null) Text(err!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+                  if (current != null) Text('Now: ${adminLocalTime(ctx, current)}', style: const TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 8),
+                  AdminStartTimeFields(onChanged: (v) => start = v),
+                  TextField(
+                    key: const Key('reschedule_reason'),
+                    controller: reasonCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(labelText: 'Reason *', labelStyle: TextStyle(color: Colors.white70)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Close')),
+            ElevatedButton(
+              key: const Key('reschedule_confirm'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final problem = adminStartTimeProblem(start) ?? (reasonCtrl.text.trim().length < 2 ? 'Reason is mandatory' : null);
+                      if (problem != null) {
+                        setD(() => err = problem);
+                        return;
+                      }
+                      final chosen = start!;
+                      setD(() {
+                        saving = true;
+                        err = null;
+                      });
+                      try {
+                        final res = await _repository.rescheduleBooking(booking['id'].toString(), {
+                          'newScheduledStartTime': chosen.toUtc().toIso8601String(),
+                          'reason': reasonCtrl.text.trim(),
+                        });
+                        if (!ctx.mounted) return;
+                        final saved = DateTime.tryParse('${res['scheduledStartTime']}');
+                        if (saved == null || !saved.isAtSameMomentAs(chosen)) {
+                          setD(() {
+                            saving = false;
+                            err = 'The server did not confirm the new time. Check the booking before trying again.';
+                          });
+                          return;
+                        }
+                        _toast('Rescheduled to ${adminLocalTime(ctx, saved)}');
+                        Navigator.pop(ctx, '${res['scheduledStartTime']}');
+                        _loadBookings();
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          setD(() {
+                            saving = false;
+                            err = adminErrorText(e);
+                          });
+                        }
+                      }
+                    },
+              child: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Confirm Reschedule'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showDetailDrawer(Map<String, dynamic> booking) {
     final noteCtrl = TextEditingController();
     Map<String, dynamic> detail = Map<String, dynamic>.from(booking);
@@ -750,7 +954,8 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                             children: [
                               Text('Status: ${detail['status'] ?? 'CREATED'}', style: const TextStyle(color: Colors.white)),
                               Text('Source: ${detail['source'] ?? 'APP'}', style: const TextStyle(color: Colors.white70)),
-                              Text('Scheduled: ${detail['scheduledStartTime'] ?? 'N/A'}', style: const TextStyle(color: Colors.white70)),
+                              Text(
+                                  'Scheduled: ${DateTime.tryParse('${detail['scheduledStartTime']}') == null ? 'N/A' : adminLocalTime(ctx, DateTime.parse('${detail['scheduledStartTime']}'))}', style: const TextStyle(color: Colors.white70)),
                               const SizedBox(height: 12),
                               Wrap(
                                 spacing: 8,
@@ -758,14 +963,10 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                                 children: [
                                   ElevatedButton(onPressed: () => _showReassignDialog(detail), child: const Text('Reassign')),
                                   ElevatedButton(
-                                    onPressed: () => _showSimpleReasonAction(
-                                      detail,
-                                      title: 'Reschedule (+2h)',
-                                      onSubmit: (r) => _repository.rescheduleBooking(detail['id'].toString(), {
-                                        'newScheduledStartTime': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
-                                        'reason': r,
-                                      }),
-                                    ),
+                                    onPressed: () async {
+                                      final saved = await _showRescheduleDialog(detail);
+                                      if (saved != null && ctx.mounted) setD(() => detail['scheduledStartTime'] = saved);
+                                    },
                                     child: const Text('Reschedule'),
                                   ),
                                   ElevatedButton(onPressed: () => _showCancelDialog(detail), child: const Text('Cancel')),
@@ -1102,7 +1303,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                     dropdownColor: const Color(0xFF0F172A),
                     style: const TextStyle(color: Colors.white, fontSize: 13),
                     items: _presets.map((p) => DropdownMenuItem(value: p['id']?.toString(), child: Text(p['name']?.toString() ?? 'Preset'))).toList(),
-                    onChanged: (_) => _loadBookings(),
+                    onChanged: (id) => _applyPreset(id),
                   ),
               ],
             ),
@@ -1117,16 +1318,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                 children: [
                   Text('${_selectedIds.length} selected', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   ElevatedButton(
-                    onPressed: () async {
-                      try {
-                        await _repository.bulkActions({'bookingIds': _selectedIds.toList(), 'action': 'CANCEL', 'reason': 'Bulk cancel from Command Center'});
-                        setState(() => _selectedIds.clear());
-                        _toast('Bulk cancel executed');
-                        _loadBookings();
-                      } catch (e) {
-                        _toast('Bulk action failed: $e', isError: true);
-                      }
-                    },
+                    onPressed: _bulkCancel,
                     child: const Text('Bulk Cancel'),
                   ),
                   TextButton(onPressed: () => setState(() => _selectedIds.clear()), child: const Text('Clear')),

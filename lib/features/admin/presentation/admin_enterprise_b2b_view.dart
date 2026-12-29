@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminEnterpriseB2bView extends StatefulWidget {
   const AdminEnterpriseB2bView({super.key});
@@ -86,12 +87,13 @@ class _AdminEnterpriseB2bViewState extends State<AdminEnterpriseB2bView> {
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0EA5E9)),
             onPressed: () async {
               if (nameCtrl.text.isEmpty || regCtrl.text.isEmpty || emailCtrl.text.isEmpty) return;
+              if (!adminNumbersOk(context, decimal: {'Credit Limit': creditCtrl})) return;
               final success = await _repository.createEnterpriseOrganization(
                 name: nameCtrl.text.trim(),
                 companyRegistrationNumber: regCtrl.text.trim(),
                 contactEmail: emailCtrl.text.trim(),
                 contractType: contractCtrl.text.trim(),
-                creditLimitRupees: double.tryParse(creditCtrl.text.trim()) ?? 0.0,
+                creditLimitRupees: double.parse(creditCtrl.text.trim()),
               );
               if (ctx.mounted) Navigator.pop(ctx);
               if (success) _loadData();

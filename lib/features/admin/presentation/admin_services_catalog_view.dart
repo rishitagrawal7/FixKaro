@@ -4,6 +4,7 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 
 class AdminServicesCatalogView extends StatefulWidget {
   const AdminServicesCatalogView({
@@ -1148,10 +1149,12 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
     );
 
     if (confirmed != true || !mounted) return;
+    // A blank or mistyped price used to be saved as Rs 0, and a duration as 60 minutes
+    if (!adminNumbersOk(context, decimal: {'Base price': priceCtrl, 'Commission (%)': commissionCtrl}, whole: {'Duration (minutes)': durationCtrl})) return;
 
-    final priceRupees = double.tryParse(priceCtrl.text.trim()) ?? 0;
-    final duration = int.tryParse(durationCtrl.text.trim()) ?? 60;
-    final commission = double.tryParse(commissionCtrl.text.trim()) ?? 15.0;
+    final priceRupees = double.parse(priceCtrl.text.trim());
+    final duration = int.parse(durationCtrl.text.trim());
+    final commission = double.parse(commissionCtrl.text.trim());
     final newPaise = (priceRupees * 100).round();
 
     // Calculate diff
@@ -1211,6 +1214,17 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
         reason: auditReason,
       );
 
+      // PATCH /services/:id keeps the title, description, duration and active state only
+      final notKept = [
+        if (imageCtrl.text.trim() != origImageUrl) 'the image',
+        if (subcatCtrl.text.trim() != origSubcat) 'the subcategory',
+        if (selectedEligibility != origEligibility) 'the worker eligibility',
+        if (commission != double.tryParse(origCommission)) 'the commission',
+        if (inclusionsCtrl.text.trim() != origInclusions) 'the inclusions',
+        if (exclusionsCtrl.text.trim() != origExclusions) 'the exclusions',
+        if (chosenCategory != origCategory) 'the category',
+      ];
+
       var priceAwaitsApproval = false;
       if (newPaise != origPaise) {
         priceAwaitsApproval = _awaitsApproval(await _repository.updateServicePrice(id, newPricePaise: newPaise, reason: auditReason));
@@ -1221,11 +1235,10 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Price change sent for approval; the price is unchanged for now. Other changes were saved.'), backgroundColor: Colors.orange),
         );
+        if (success) showAdminSaved(ScaffoldMessenger.of(context), notKept: notKept);
         _loadCatalog();
       } else if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Service updated successfully.'), backgroundColor: FixKaroDesignSystem.successGreen),
-        );
+        showAdminSaved(ScaffoldMessenger.of(context), success: 'Service updated successfully.', notKept: notKept);
         _loadCatalog();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1532,13 +1545,22 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                         return;
                       }
 
+                      final duration = int.tryParse(durationController.text.trim());
+                      if (duration == null) {
+                        setModalState(() => inlineError = 'Duration must be a whole number of minutes.');
+                        return;
+                      }
+
+                      final commission = double.tryParse(commissionController.text.trim());
+                      if (commission == null || commission < 0) {
+                        setModalState(() => inlineError = 'Commission must be a number, 0 or more.');
+                        return;
+                      }
+
                       setModalState(() {
                         inlineError = null;
                         isSubmitting = true;
                       });
-
-                      final duration = int.tryParse(durationController.text.trim()) ?? 60;
-                      final commission = double.tryParse(commissionController.text.trim()) ?? 15.0;
 
                       try {
                         await _repository.createService(
@@ -1914,6 +1936,10 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                             iconUrl: iconCtrl.text.trim(),
                             imageUrl: imageCtrl.text.trim(),
                           );
+                          // The category routes keep the icon URL, not an image URL
+                          if (context.mounted && imageCtrl.text.trim().isNotEmpty) {
+                            showAdminSaved(ScaffoldMessenger.of(context), notKept: ['the category image']);
+                          }
                           setDlgState(() {
                             _categories.add(newCat);
                             nameCtrl.clear();
@@ -2120,8 +2146,10 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                   if (parts.length >= 3) {
                     final title = parts[0];
                     final cat = parts[1];
-                    final price = double.tryParse(parts[2]) ?? 299;
-                    final dur = parts.length >= 4 ? (int.tryParse(parts[3]) ?? 60) : 60;
+                    final price = double.tryParse(parts[2]);
+                    final dur = parts.length >= 4 && parts[3].isNotEmpty ? int.tryParse(parts[3]) : 60;
+                    // A row with a mistyped number is skipped, not imported at a made-up one
+                    if (price == null || dur == null) continue;
                     final act = parts.length >= 5 ? parts[4].toLowerCase() != 'false' : true;
                     try {
                       await _repository.createService(
@@ -2138,7 +2166,7 @@ class _AdminServicesCatalogViewState extends State<AdminServicesCatalogView> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Imported $imported services from CSV.'), backgroundColor: FixKaroDesignSystem.successGreen),
+                    SnackBar(content: Text('Imported $imported of ${lines.length} rows from CSV.'), backgroundColor: FixKaroDesignSystem.successGreen),
                   );
                   _loadCatalog();
                 }

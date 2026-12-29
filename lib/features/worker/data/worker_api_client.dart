@@ -301,7 +301,7 @@ class WorkerApiClient {
       ApiConfig.workerJobArrive(jobId),
       body: body.isNotEmpty ? body : null,
     );
-    return response as Map<String, dynamic>;
+    return _requireJobActionAcknowledgement(response);
   }
 
   Future<Map<String, dynamic>> confirmCashCollection(String jobId, int amountPaise, {String? idempotencyKey}) async {
@@ -310,7 +310,7 @@ class WorkerApiClient {
       body: {'amountPaise': amountPaise},
       extraHeaders: idempotencyKey == null ? null : {'X-Idempotency-Key': idempotencyKey},
     );
-    return response as Map<String, dynamic>;
+    return _requireJobActionAcknowledgement(response);
   }
 
   Future<Map<String, dynamic>> createDevTestBooking({String? workerUserId}) async {
@@ -602,7 +602,20 @@ class WorkerApiClient {
       ApiConfig.workerUpdateJobStatus(jobId),
       body: body,
     );
-    return response as Map<String, dynamic>;
+    return _requireJobActionAcknowledgement(response);
+  }
+
+  Map<String, dynamic> _requireJobActionAcknowledgement(dynamic response) {
+    if (response is Map<String, dynamic> && response['success'] == true) {
+      return response;
+    }
+    // A gateway response or an incomplete envelope cannot confirm a job change.
+    throw ApiException(
+      code: 'INVALID_RESPONSE',
+      message: tr('err_result_unknown'),
+      statusCode: 502,
+      outcomeUnknown: true,
+    );
   }
 
   Future<dynamic> _get(String url) => _sendWithRetry(
