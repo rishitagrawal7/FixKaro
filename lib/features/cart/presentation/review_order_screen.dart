@@ -177,7 +177,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           couponCode: widget.couponCode,
           paymentMethod: _selectedPaymentMethod.displayName,
           notes: [
-            bookingNotes(widget.recipient, widget.instructions),
+            bookingNotes(widget.recipient, widget.instructions, landmark: widget.address.landmark),
             for (final item in widget.cartItems)
               if (item.customNote?.isNotEmpty ?? false) '${item.service.name}: ${item.customNote}',
           ].where((note) => note.isNotEmpty).join('\n').characters.take(1000).toString(),

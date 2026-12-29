@@ -382,7 +382,9 @@ class SpecialInstructions {
 }
 
 /// What the professional should know, as one note.
-String bookingNotes(BookingRecipient recipient, SpecialInstructions instructions) => [
+String bookingNotes(BookingRecipient recipient, SpecialInstructions instructions, {String? landmark}) => [
+      // The professional's job page shows these notes but not the address's landmark
+      if (landmark?.trim().isNotEmpty ?? false) 'Landmark: ${landmark!.trim()}',
       if (!recipient.isForSelf) // Never their phone number: the professional reaches people through in-app chat
       'For: ${recipient.recipientName} [${recipient.relationship}]',
       if (instructions.callBeforeArriving) 'Please message before arriving',

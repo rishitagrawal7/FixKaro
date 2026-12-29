@@ -1,3 +1,5 @@
+import 'package:fixkaro_app/features/booking/presentation/booking_extras.dart';
+import 'package:fixkaro_app/features/booking/presentation/help_cards.dart';
 import 'package:fixkaro_app/core/network/api_client.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -159,10 +161,11 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 FixKaroLogo.symbol(height: 26, width: 26),
                 SizedBox(width: 8),
-                Text('FixKaro'),
+                Flexible(child: Text('FixKaro', overflow: TextOverflow.ellipsis)),
               ],
             ),
             actions: [
+              const HelpAction(),
               ValueListenableBuilder<Set<String>>(
                 valueListenable:
                     SavedServicesRepository.instance.savedServiceIdsNotifier,
@@ -242,7 +245,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       final whyCrossAxisCount = constraints.maxWidth >= 900 ? 4 : 2;
                       final whyChildAspectRatio = constraints.maxWidth >= 900
                           ? 1.85
-                          : (constraints.maxWidth >= 600 ? 2.8 : 1.35);
+                          : (constraints.maxWidth >= 600 ? 2.8 : (constraints.maxWidth >= 380 ? 1.35 : 1.05));
 
                       return SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(
@@ -625,6 +628,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ),
                                   ),
                                 if (query.isEmpty) ...[
+                                  const SizedBox(height: FixKaroDesignSystem.spacingMd),
+                                  RebookLastCard(services: services),
                                   const SizedBox(
                                     height: FixKaroDesignSystem.spacingXl,
                                   ),
@@ -2059,7 +2064,7 @@ class _ServiceTileState extends State<_ServiceTile> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Container(
+                Flexible(child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF1F5F9),
@@ -2074,17 +2079,18 @@ class _ServiceTileState extends State<_ServiceTile> {
                         color: Color(0xFF64748B),
                       ),
                       const SizedBox(width: 3),
-                      Text(
+                      Flexible(child: Text(
                         service.duration,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 10.5,
                           color: Color(0xFF64748B),
                           fontWeight: FontWeight.w500,
                         ),
-                      ),
+                      )),
                     ],
                   ),
-                ),
+                )),
               ],
             ),
             const SizedBox(height: 12),
@@ -2222,18 +2228,21 @@ class _ValuePoint extends StatelessWidget {
                 child: Icon(icon, color: FixKaroTheme.carbonBlack, size: 18),
               ),
               if (tag != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: FixKaroTheme.softFawn.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    tag!,
-                    style: const TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      color: FixKaroTheme.carbonBlack,
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: FixKaroTheme.softFawn.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      tag!,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: FixKaroTheme.carbonBlack,
+                      ),
                     ),
                   ),
                 ),

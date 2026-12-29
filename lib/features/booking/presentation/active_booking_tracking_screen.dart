@@ -733,6 +733,9 @@ class _ActiveBookingTrackingScreenState
                                             ],
                                           ],
                                         ),
+                                        // Only when the server says so
+                                        if (pro.isVerified)
+                                          Text(tr('worker_card.verified'), key: const Key('worker_verified'), style: Theme.of(context).textTheme.labelMedium),
                                         Text(
                                           pro.category,
                                           style: Theme.of(context)

@@ -442,6 +442,19 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                     ),
                   ],
                 ),
+                // Next to the map pin: in most colonies this is how a house is found
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+                Text(tr('address_form.landmark_optional'), style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 6),
+                TextFormField(
+                  key: const Key('address_landmark'),
+                  controller: _landmarkController,
+                  decoration: InputDecoration(
+                    hintText: tr('address_form.e_g_near_central_park'),
+                    helperText: tr('address_form.landmark_help'),
+                    helperMaxLines: 3,
+                  ),
+                ),
                 if (_gpsMessage != null) ...[
                   const SizedBox(height: 6),
                   Text(
@@ -674,15 +687,6 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                   controller: _areaController,
                   decoration: InputDecoration(hintText: tr('address_form.e_g_vasant_kunj')),
                   validator: (val) => (val == null || val.trim().isEmpty) ? tr('address_form.area_required') : null,
-                ),
-                const SizedBox(height: FixKaroDesignSystem.spacingMd),
-
-                // Landmark & Contact Number
-                Text(tr('address_form.landmark_optional'), style: Theme.of(context).textTheme.labelLarge),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _landmarkController,
-                  decoration: InputDecoration(hintText: tr('address_form.e_g_near_central_park')),
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
 

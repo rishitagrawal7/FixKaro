@@ -318,7 +318,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         couponCode: _appliedCoupon?.code,
         paymentMethod: _selectedPaymentMethod.displayName,
         isExpress: _isExpress,
-        notes: bookingNotes(widget.recipient, widget.instructions),
+        notes: bookingNotes(widget.recipient, widget.instructions, landmark: widget.address.landmark),
         idempotencyKey: idempotencyKey,
       ).timeout(
         const Duration(seconds: 20),
@@ -591,6 +591,12 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                           .textTheme
                                           .bodyMedium,
                                     ),
+                                    // Only what the catalog lists for this service
+                                    if (widget.service.inclusions.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Text(tr('booking_summary.whats_included'), key: const Key('summary_included'), style: Theme.of(context).textTheme.labelLarge),
+                                      for (final item in widget.service.inclusions) Text('• $item'),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -971,7 +977,9 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
                                           method ==
                                                   PaymentMethodType
                                                       .payOnCompletion
-                                              ? tr('booking_summary.pay_after_desc')
+                                              ? tr(FeatureFlagService.instance.offerOnlinePayment
+                                                  ? 'booking_summary.pay_after_desc'
+                                                  : 'booking_summary.pay_cash_after')
                                               : tr('booking_summary.pay_online_desc'),
                                           style: const TextStyle(fontSize: 12),
                                         ),

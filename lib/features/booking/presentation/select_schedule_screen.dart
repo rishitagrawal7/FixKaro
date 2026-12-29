@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
@@ -267,7 +269,7 @@ class _SelectScheduleScreenState extends State<SelectScheduleScreen> {
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
-                          height: 90,
+                          height: 90 * math.max(1.0, MediaQuery.textScalerOf(context).scale(16) / 16),
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: _availableDates.length,
