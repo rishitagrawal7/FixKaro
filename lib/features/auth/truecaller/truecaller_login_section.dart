@@ -124,6 +124,7 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
       case TruecallerNoNetwork():
         _messageKey = 'truecaller.no_network';
       case TruecallerSdkFailed():
+        _oneTapDeclined = true;
         _messageKey = 'truecaller.sdk_failure';
       case TruecallerNotInstalled():
         _oneTapDeclined = true;
@@ -159,17 +160,17 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
     final status = _status;
     if (status == null) return const SizedBox.shrink(); // still asking the SDK; nothing is claimed yet
     // Truecaller is not on this phone, or not usable: say so, and the OTP login is right there
-    if (status == TruecallerSdkStatus.notUsable) {
+    if (status != TruecallerSdkStatus.usable) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _note('truecaller.not_available', widgetKey: 'truecaller_unavailable_message'),
+          _note(
+            status == TruecallerSdkStatus.error ? 'truecaller.sdk_failure' : 'truecaller.not_available',
+            widgetKey: 'truecaller_unavailable_message',
+          ),
           if (_fallbackOn) _fallbackChoice(),
         ],
       );
-    }
-    if (status == TruecallerSdkStatus.error) {
-      return _note('truecaller.sdk_failure', widgetKey: 'truecaller_unavailable_message');
     }
     return Column(
       mainAxisSize: MainAxisSize.min,
