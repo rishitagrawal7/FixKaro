@@ -882,16 +882,22 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                     onPressed: _showSamplePayslip,
                   ),
                   const SizedBox(width: 8),
+                  // Off once the server has said so; its words are shown below
                   ElevatedButton.icon(
                     icon: const Icon(Icons.flash_on, size: 16),
                     label: const Text('Create Batch'),
-                    onPressed: _showCreateBatchDialog,
+                    onPressed: _batchesOff == null ? _showCreateBatchDialog : null,
                   ),
                 ],
               ),
             ],
           ),
         ),
+        if (_batchesOff != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(_batchesOff!, style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+          ),
         Expanded(
           child: _payoutBatches.isEmpty
               ? const Center(child: Text('No payout batches generated'))
@@ -1779,6 +1785,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     }
   }
 
+  /// The server's explanation when payout batches are switched off.
+  String? _batchesOff;
+
   void _showCreateBatchDialog() async {
     final reasonCtrl = TextEditingController(text: 'Weekly partner payout cycle');
     final ok = await showDialog<bool>(
@@ -1815,6 +1824,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         }
         _loadAll();
       } catch (e) {
+        if (mounted && e is ApiException && e.code == 'PAYOUT_BATCHES_DISABLED') {
+          setState(() => _batchesOff = e.message);
+        }
         _showError('Batch not created', e);
       }
     }

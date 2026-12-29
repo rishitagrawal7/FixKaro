@@ -764,9 +764,11 @@ class AdminRepository {
     String payoutId, {
     required String status,
     String? reason,
+    String? utrNumber,
   }) async {
     final Map<String, dynamic> body = {'status': status};
     if (reason != null) body['reason'] = reason;
+    if (utrNumber != null) body['utrNumber'] = utrNumber;
     ensureApiOk(await ApiClient().patch(
       '${ApiConfig.baseUrl}/api/v1/admin/payouts/$payoutId/status',
       body: body,
