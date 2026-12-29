@@ -257,6 +257,8 @@ class ApiClient {
   Future<bool> _attemptRefreshToken() => _refreshing ??= _refreshToken().whenComplete(() => _refreshing = null);
 
   Future<bool> _refreshToken() async {
+    // A guest has no session to end: a 401 then must not raise the signed-out message
+    final wasSignedIn = _storage.getAccessToken() != null;
     // Someone else signed in from another tab: this one must not act as them
     if (!await _storage.reloadAuthTokens()) {
       sessionExpired.value++;
@@ -266,7 +268,7 @@ class ApiClient {
     if (refreshToken == null || refreshToken.isEmpty) {
       await _storage.clearAuthSession();
       // Signed out from another tab: this screen must not stay signed in
-      sessionExpired.value++;
+      if (wasSignedIn) sessionExpired.value++;
       return false;
     }
 
