@@ -119,7 +119,7 @@ if (-not (Test-Path -LiteralPath $blockerFile)) {
 
 # ---- 0b. Required fixes on origin/main, computed from git ----------------------------------------------------------
 # A fix is MERGED when origin/main's own history (--first-parent) holds GitHub's merge commit of one of its PRs, or of its
-# branch where no PR exists yet, and no revert of it was merged. A new required fix needs a line here.
+# branch where no PR exists yet, and no revert of it was merged (GitHub's revert branch, or git revert of the merge). A new required fix needs a line here.
 $required = @(
   @{ label = '#113 backend fix v3'; prs = @(113) },
   @{ label = '#131 backend authorisation'; prs = @(131) },
@@ -143,6 +143,8 @@ function Get-MainMerges {
     if ($LASTEXITCODE -ne 0) { return $null }
     $subjects = @(& git -C $repo log --first-parent --merges --format=%s refs/remotes/origin/main 2>$null)
     if ($LASTEXITCODE -ne 0) { return $null }
+    # a revert made straight on main (git revert -m 1) is an ordinary commit
+    $subjects += @(& git -C $repo log --first-parent --no-merges --format=%s refs/remotes/origin/main 2>$null | Where-Object { $_ -like 'Revert "*' })
     return , $subjects
   } finally { $env:GIT_TERMINAL_PROMPT = $oldPrompt; $ErrorActionPreference = $prev }
 }
@@ -161,7 +163,7 @@ if ($null -eq $merges) {
     } else { $numbers = @($item.prs) }
     foreach ($n in $numbers) {
       $in = @($merges | Where-Object { $_ -match "^Merge pull request #$n from " }).Count -gt 0
-      $reverted = @($merges | Where-Object { $_ -match "^Merge pull request #\d+ from [^/\s]+/revert-$n-" }).Count -gt 0
+      $reverted = @($merges | Where-Object { $_ -match "^Merge pull request #\d+ from [^/\s]+/revert-$n-|^Revert `"Merge pull request #$n from " }).Count -gt 0
       if ($in -and -not $reverted) { $merged = $true }
     }
     if ($merged) { Write-Host "MERGED      $($item.label)" -ForegroundColor Green }

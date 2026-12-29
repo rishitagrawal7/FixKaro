@@ -36,9 +36,9 @@ trigger table ends `Cash mismatch (rupees)  650  500  STOP`, `FAIL  STOP TRIGGER
 ## Backup and restore: CANNOT be dry-run offline
 | Command (on the server, in `~/fixkaro/deploy/staging`) | Why not offline | Expected there |
 |---|---|---|
-| `./backup.sh` | needs docker, the database and S3 | `backup ok: s3://<bucket>/postgres/<file>` |
-| `./restore-test.sh` | needs docker and S3 | `RESTORE TEST PASSED`, exit 0; then pass `-ServerRestoreTested <date>` to go_nogo |
-| `./backup_offsite.sh --verify` | needs docker and off-site storage | newest copy downloads and is an intact age file |
+| `bash backup.sh` | needs docker, the database and S3 | `backup ok: s3://<bucket>/postgres/<file>` |
+| `bash restore-test.sh` | needs docker and S3 | `RESTORE TEST PASSED`, exit 0; then pass `-ServerRestoreTested <date>` to go_nogo |
+| `bash backup_offsite.sh --verify` | needs `rclone`, `age` and the off-site storage | newest copy downloads and is an intact age file |
 | `backend\scripts\backup_now.ps1` (laptop) | needs a running local database | not run here |
 
 `rollback.sh` and `migrate.sh` also need docker. The script tests exercise some of these with a fake docker; that is not

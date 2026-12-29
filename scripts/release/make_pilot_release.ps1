@@ -11,7 +11,8 @@
     3. Each APK: apksigner verify with the upload key's SHA-1 (only the SHA-1 is printed), package name, versionCode,
        not debuggable.
     4. Copies the APKs with SHA256SUMS.txt to build\pilot-release\<version>\ and appends one line per APK to
-       RELEASES.md. Commit that file through a PR: the next release is refused until it is on main.
+       RELEASES.md. Commit that file through a PR. Until it is on main, only the output folder on this PC stops the
+       same versionCode from being built again: do not delete it.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\release\make_pilot_release.ps1 -ApiBaseUrl https://staging-api.example.in -RazorpayKeyId rzp_test_xxxxxxxx -ExpectMode staging -ServerEnvChecked
@@ -58,6 +59,8 @@ function Find-BuildTool([string[]]$names) {
 }
 
 # ---- 1. may this commit be released? -----------------------------------------------------------------------
+# A staging build ends build_all with 2 whatever was skipped, so the server check must at least have been asked for
+if ($ExpectMode -eq 'staging' -and -not $ServerEnvChecked) { Stop-Release '-ExpectMode staging needs -ServerEnvChecked' }
 $status = Invoke-Git @('status', '--porcelain')
 if ($status.Rc -ne 0) { Stop-Release 'git status failed' }
 if ($status.Out.Count -gt 0) { Stop-Release "the tree is not clean ($($status.Out.Count) changed or untracked file(s)): see git status" }
@@ -89,6 +92,10 @@ foreach ($app in $apps) {
   if ($last.ContainsKey($app) -and $versionCode -le $last[$app]) { Stop-Release "$app build number $versionCode is not higher than the last release $($last[$app]): raise version: in pubspec.yaml" }
 }
 
+# RELEASES.md on main cannot show a release whose record was not merged yet: the output folder on this PC can
+$outDir = Join-Path $root "build\pilot-release\$versionName+$versionCode"
+if (Test-Path -LiteralPath $outDir) { Stop-Release "$versionName+$versionCode was already built on this PC ($outDir): merge its RELEASES.md line, or raise version: in pubspec.yaml" }
+
 $apksigner = Find-BuildTool @('apksigner.bat')
 $aapt = Find-BuildTool @('aapt.exe', 'aapt2.exe', 'aapt.bat')
 if (-not $apksigner -or -not $aapt) { Stop-Release 'apksigner / aapt not found in the Android SDK build-tools' }
@@ -117,6 +124,11 @@ if ($IncludeAdmin) {
   if ($adminRc -ne 0) { Stop-Release 'admin APK build failed' }
 }
 if ("$((Invoke-Git @('rev-parse', 'HEAD')).Out)" -ne $head) { Stop-Release 'HEAD moved during the build' }
+# The record names this commit, so the sources must still be it. Flutter itself rewrites some files (listed, not fatal)
+$changed = @((Invoke-Git @('status', '--porcelain')).Out | Where-Object { $_.Length -gt 3 } | ForEach-Object { $_.Substring(3) })
+$source = @($changed | Where-Object { $_ -match '^(lib/|android/|assets/|pubspec\.yaml$)' -and $_ -notmatch '^lib/l10n/app_localizations|^android/\.settings/' })
+if ($source.Count -gt 0) { Stop-Release "source files changed during the build: $($source -join ', ')" }
+if ($changed.Count -gt 0) { Write-Host "WARN  rewritten by the build: $($changed -join ', ') (restore with git checkout before the next release)" -ForegroundColor Yellow }
 
 # ---- 3. check every APK ------------------------------------------------------------------------------------
 foreach ($app in $apps) {
@@ -138,7 +150,6 @@ foreach ($app in $apps) {
 }
 
 # ---- 4. checksums and record -------------------------------------------------------------------------------
-$outDir = Join-Path $root "build\pilot-release\$versionName+$versionCode"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $sums = @(); $lines = @()
 $mode = "$ExpectMode$(if ($Production) { ' production' })"
@@ -159,5 +170,5 @@ Write-Host ''
 Write-Host "PILOT RELEASE $versionName+$versionCode OK: $outDir" -ForegroundColor Green
 foreach ($s in $sums) { Write-Host "  $s" }
 if ($ExpectMode -eq 'staging') { Write-Host 'Staging build: for testers only, not real users.' -ForegroundColor Yellow }
-Write-Host 'Now: commit docs/pilot-ops/RELEASES.md through a PR (the next release is refused without it), then share as in docs/pilot-ops/APK_SHARE_GUIDE.md.'
+Write-Host 'Now: commit docs/pilot-ops/RELEASES.md through a PR (it is the record the next release checks), then share as in docs/pilot-ops/APK_SHARE_GUIDE.md.'
 exit 0

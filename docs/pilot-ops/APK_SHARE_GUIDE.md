@@ -6,10 +6,17 @@ Before Play Store. Bundle details and the old APKs that must never be used: [APK
 On a clean `main`, after raising **both** `version:` in `pubspec.yaml` and `kAppVersion` in
 `lib/core/config/app_version.dart` (first release: `1.0.0+1` is already set):
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\release\make_pilot_release.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours> -ExpectMode staging -ServerEnvChecked -ServerSshKey $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging
+powershell -ExecutionPolicy Bypass -File scripts\release\make_pilot_release.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours> -ServerEnvChecked -ServerSshKey $HOME\fixkaro-keys\fixkaro-lightsail-fixkaro-staging
 ```
 Result: `build\pilot-release\<version>\` with the APKs and `SHA256SUMS.txt`, plus one line per app in
-[RELEASES.md](RELEASES.md). **Commit RELEASES.md through a PR**, or the next release is refused. If `git status` shows
+[RELEASES.md](RELEASES.md). **Commit RELEASES.md through a PR and merge it**: it is the record the next release checks
+(until then keep `build\pilot-release`).
+
+**Build before payments are stopped.** While `emergency_disable_payments` is ON (cash-only pilot, checklist step D9) the
+release check refuses every build, updates and forced updates included. This is not solved yet: the founder decides how
+the preflight should treat that one flag. Do not switch payments on for real users just to get a build.
+
+If `git status` shows
 files the build rewrote (`pubspec.lock`, `windows/flutter/...`), restore them with `git checkout -- <file>`.
 
 ## 2. Share it
@@ -44,14 +51,18 @@ versions; to stop all bookings use `scripts\ops\kill_switch.ps1 -Action stop`.
 The Admin content screen has no download-link field, so set the keys with the admin API (needs an ADMIN account).
 `CUSTOMER_APP` or `WORKER_APP`, each separately:
 ```powershell
-. .\scripts\ops\ops_common.ps1
-$base = 'https://staging-api.<domain>'; $app = 'CUSTOMER_APP'
-$h = @{ Authorization = "Bearer $(Get-AdminToken $base -Login)" }
-$draft = (Invoke-RestMethod "$base/api/v1/admin/app-configs/$app" -Headers $h).data.draftConfig
-$set = @{ minAppVersion = '1.0.1'; latestAppVersion = '1.0.1'; forceUpdate = $true; storeUrl = 'https://<download link>' }
-foreach ($k in $set.Keys) { $draft | Add-Member -NotePropertyName $k -NotePropertyValue $set[$k] -Force }
-Invoke-RestMethod -Method Post "$base/api/v1/admin/app-configs/$app/draft" -Headers $h -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes((@{ draftConfig = $draft; reason = 'revoke old build' } | ConvertTo-Json -Depth 20)))
-Invoke-RestMethod -Method Post "$base/api/v1/admin/app-configs/$app/publish" -Headers $h -ContentType 'application/json' -Body '{"reason":"revoke old build"}'
+& {
+  $ErrorActionPreference = 'Stop'   # paste the whole block: a failed step must not reach publish
+  . .\scripts\ops\ops_common.ps1
+  $base = 'https://staging-api.<domain>'; $app = 'CUSTOMER_APP'
+  $h = @{ Authorization = "Bearer $(Get-AdminToken $base -Login)" }
+  $draft = (Invoke-RestMethod "$base/api/v1/admin/app-configs/$app" -Headers $h).data.draftConfig
+  if (-not $draft) { throw 'no draft config came back: nothing was changed' }
+  $set = @{ minAppVersion = '1.0.1'; latestAppVersion = '1.0.1'; forceUpdate = $true; storeUrl = 'https://<download link>' }
+  foreach ($k in $set.Keys) { $draft | Add-Member -NotePropertyName $k -NotePropertyValue $set[$k] -Force }
+  Invoke-RestMethod -Method Post "$base/api/v1/admin/app-configs/$app/draft" -Headers $h -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes((@{ draftConfig = $draft; reason = 'revoke old build' } | ConvertTo-Json -Depth 20)))
+  Invoke-RestMethod -Method Post "$base/api/v1/admin/app-configs/$app/publish" -Headers $h -ContentType 'application/json' -Body '{"reason":"revoke old build"}'
+}
 ```
 Publish sends the **whole draft** live: first check in Admin that no half-done content is in it. Then open the old build
 on one phone: it must show the update screen. Undo: publish again with `forceUpdate = $false`. These commands were

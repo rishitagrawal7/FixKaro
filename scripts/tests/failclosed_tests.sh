@@ -101,6 +101,7 @@ foreach ($a in 'customer', 'worker') {
   $sha = 'aad93e2dff83cdb5a43be9a4a8aa5563477811af'; if ($env:FK_SHA) { $sha = $env:FK_SHA }
   if (-not $env:FK_UNSIGNED) { Set-Content -LiteralPath "$d\app-$a-release.apk.sig" -Value "Signer #1 certificate SHA-1 digest: $sha" }
 }
+if ($env:FK_EDIT) { Add-Content -LiteralPath (Join-Path $PSScriptRoot "..\..\$env:FK_EDIT") -Value '// edited' }
 Write-Host 'STUB BUILD RAN'
 $rc = 0; if ($env:FK_RC) { $rc = [int]$env:FK_RC }
 exit $rc
@@ -131,6 +132,11 @@ EOF
   rel; expect 'pilot release: the uncommitted record makes the tree dirty' 1 --has 'not clean' --not 'STUB BUILD RAN'
   onmain; rel; expect 'pilot release: the same versionCode again is refused before building' 1 --has 'not higher than the last release 2' --not 'STUB BUILD RAN'
 
+  clean; rel; rg checkout -q -- docs/pilot-ops/RELEASES.md; rel
+  expect 'pilot release: dropping the record does not allow the same version twice' 1 --has 'already built on this PC' --not 'STUB BUILD RAN'
+  clean; rel FK_EDIT=lib/core/config/app_version.dart; refused 'pilot release: a source file changed during the build is refused' 'source files changed during the build'
+  clean; rel FK_EDIT=notes.txt; expect 'pilot release: another file the build rewrites is only listed' 0 --has 'WARN  rewritten by the build'
+  clean; rel -- -ExpectMode staging; expect 'pilot release: staging without the server check is refused' 1 --has 'needs -ServerEnvChecked' --not 'STUB BUILD RAN'
   clean; touch "${R}/stray.txt"; rel; refused 'pilot release: an untracked file is refused' 'not clean'
   clean; rg commit -q --allow-empty -m local; rel; refused 'pilot release: a commit that is not on main is refused' 'is not origin/main'
   check 'pilot release: ...and nothing was built' '! grep -qF "STUB BUILD RAN" "${T}/out"'
@@ -158,7 +164,7 @@ EOF
   rel FK_SKIP=worker; refused 'pilot release: an APK left from an earlier build is not released' 'worker APK was not built'
   clean; rel FK_RC=1; refused 'pilot release: a failed build_all is refused' 'exit code 1'
   clean; rel FK_RC=2; refused 'pilot release: an incomplete build_all is refused for a pilot release' 'exit code 2'
-  clean; rel FK_RC=2 -- -ExpectMode staging; expect 'pilot release: a staging build is accepted and labelled' 0 --has 'testers only'
+  clean; rel FK_RC=2 -- -ExpectMode staging -ServerEnvChecked; expect 'pilot release: a staging build is accepted and labelled' 0 --has 'testers only'
   check 'pilot release: ...and recorded as staging' 'grep -qF "| staging |" "${R}/docs/pilot-ops/RELEASES.md"'
   clean; rel -- -IncludeAdmin; expect 'pilot release: admin only when asked' 0 --has 'PASS  admin'
   check 'pilot release: ...three lines with admin' '[ "$(recorded)" = 3 ]'
@@ -514,6 +520,8 @@ if want gonogo; then
   mainwith $(without 160) 160:flutter-review11-admin-notes; gn "$G" 60; expect 'go_nogo fixes: a look-alike branch name does not count' 1 --has 'NOT MERGED  review 11 #124-3'
   mainwith $(without 129) 1290:other; gn "$G" 60; expect 'go_nogo fixes: #1290 is not #129' 1 --has 'NOT MERGED  #129'
   mainwith ${ALL} 170:revert-129-deploy; gn "$G" 60; expect 'go_nogo fixes: a reverted PR is NOT MERGED' 1 --has 'NOT MERGED  #129' --has 'required fixes: 1 NOT MERGED'
+  mainwith ${ALL}; gg commit -q --allow-empty -m 'Revert "Merge pull request #129 from o/deploy"'; publish
+  gn "$G" 60; expect 'go_nogo fixes: a revert made straight on main is NOT MERGED' 1 --has 'NOT MERGED  #129' --has 'required fixes: 1 NOT MERGED'
   # merged only into another branch that main then took in: not on main's own line
   mainwith $(without 129); gg switch -qc side; merged 129 deploy; SIDE=$(gg rev-parse HEAD); gg switch -q - ; gg reset -q --soft "$(gg commit-tree 'HEAD^{tree}' -p HEAD -p "${SIDE}" -m 'Merge pull request #171 from o/side')"; publish
   gn "$G" 60; expect 'go_nogo fixes: a merge that is not on the main line does not count' 1 --has 'NOT MERGED  #129'
