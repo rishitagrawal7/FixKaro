@@ -57,6 +57,9 @@ class _AdminCashCollectionViewState extends State<AdminCashCollectionView> {
 
   static String _rupees(num paise) => '₹${(paise / 100).toStringAsFixed(2)}';
 
+  /// An amount the server did not send is not zero.
+  static String _known(Object? paise) => paise is num ? _rupees(paise) : '—';
+
   void _showSettleDialog(Map<String, dynamic> worker) {
     final cashInHandPaise = (worker['cashInHandPaise'] as num?)?.toInt() ?? 0;
     // Rupees, prefilled with the full balance; the API takes paise
@@ -205,9 +208,9 @@ class _AdminCashCollectionViewState extends State<AdminCashCollectionView> {
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    _buildMetricCard(w, 'Total Cash In Hand', _rupees((_summary!['totalCashInHandPaise'] as num?) ?? 0), Colors.amber),
-                    _buildMetricCard(w, 'Total Collected', _rupees((_summary!['totalCollectedPaise'] as num?) ?? 0), Colors.green),
-                    _buildMetricCard(w, 'Total Settled', _rupees((_summary!['totalSettledPaise'] as num?) ?? 0), Colors.blue),
+                    _buildMetricCard(w, 'Total Cash In Hand', _known(_summary!['totalCashInHandPaise']), Colors.amber),
+                    _buildMetricCard(w, 'Total Collected', _known(_summary!['totalCollectedPaise']), Colors.green),
+                    _buildMetricCard(w, 'Total Settled', _known(_summary!['totalSettledPaise']), Colors.blue),
                     _buildMetricCard(w, 'At-Risk Workers (> Limit)', '${_summary!['atRiskWorkersCount'] ?? 0}', Colors.redAccent),
                   ],
                 );
@@ -271,8 +274,8 @@ class _AdminCashCollectionViewState extends State<AdminCashCollectionView> {
   Widget _buildWorkerCard(Map<String, dynamic> w) {
     final name = w['workerName']?.toString() ?? 'Worker';
     final phone = w['phone']?.toString() ?? '';
+    // Unknown is shown as "—" and cannot be settled
     final inHand = (w['cashInHandPaise'] as num?)?.toInt() ?? 0;
-    final collected = (w['totalCollectedPaise'] as num?)?.toInt() ?? 0;
     final isRisk = w['isAboveRiskLimit'] == true;
 
     return FixKaroSectionCard(
@@ -313,7 +316,7 @@ class _AdminCashCollectionViewState extends State<AdminCashCollectionView> {
                     Text('Phone: $phone | Collections: ${w['collectionsCount'] ?? 0}', style: const TextStyle(color: Colors.white70, fontSize: 13)),
                     const SizedBox(height: 4),
                     Text(
-                      'Collected: ${_rupees(collected)} | In Hand: ${_rupees(inHand)}',
+                      'Collected: ${_known(w['totalCollectedPaise'])} | In Hand: ${_known(w['cashInHandPaise'])}',
                       style: TextStyle(color: isRisk ? Colors.redAccent : Colors.amber, fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                   ],

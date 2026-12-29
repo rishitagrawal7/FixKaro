@@ -502,7 +502,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                       controller: compCtrl,
                       keyboardType: TextInputType.number,
                       style: const TextStyle(color: Colors.white),
-                      decoration: const InputDecoration(labelText: 'Worker Compensation (Rs)', helperText: 'Recorded only; not paid automatically', labelStyle: TextStyle(color: Colors.white70)),
+                      decoration: const InputDecoration(labelText: 'Worker Compensation (Rs)', helperText: "Added to the worker's balance; paid when they request a payout", helperMaxLines: 2, labelStyle: TextStyle(color: Colors.white70)),
                     ),
                     const SizedBox(height: 8),
                     TextField(
@@ -531,24 +531,36 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                           setD(() => err = 'Enter the fee and compensation as amounts in rupees');
                           return;
                         }
+                        final compPaise = (double.parse(compCtrl.text.trim()) * 100).round();
+                        final workerId = booking['workerId']?.toString() ?? '';
+                        if (compPaise > 0 && workerId.isEmpty) {
+                          setD(() => err = 'No worker is assigned to this booking, so there is nobody to compensate');
+                          return;
+                        }
+                        // Money taken online that should go back with this cancellation
+                        final expectsRefund = booking['payments'] is List && estRefund > 0;
                         setD(() {
                           saving = true;
                           err = null;
                         });
                         try {
-                          await _repository.cancelBooking(booking['id'].toString(), {
+                          final result = await _repository.cancelBooking(booking['id'].toString(), {
                             'applyCancellationFee': applyFee,
                             'cancellationFeePaise': ((double.tryParse(feeCtrl.text) ?? 99) * 100).round(),
                             'refundChoice': refundChoice,
-                            'workerCompensationPaise': ((double.tryParse(compCtrl.text) ?? 0) * 100).round(),
+                            'workerCompensationPaise': compPaise,
                             'reason': reasonCtrl.text.trim(),
                           });
                           if (ctx.mounted) Navigator.pop(ctx);
-                          // The amount is logged with the cancellation, but the worker is never paid it
-                          if ((double.tryParse(compCtrl.text) ?? 0) <= 0) {
+                          final noRefund = expectsRefund && result['refundAmountPaise'] == 0;
+                          final warning = noRefund ? 'No refund was sent: check Refunds. ' : '';
+                          if (compPaise > 0) {
+                            // The cancel route only logs the amount; this is what puts it in the worker's balance
+                            await _creditCompensation(booking['id'].toString(), workerId, compPaise, reasonCtrl.text.trim(), warning);
+                          } else if (noRefund) {
+                            _toast('Booking cancelled. $warning'.trim(), isError: true);
+                          } else {
                             _toast('Booking cancelled');
-                          } else if (mounted) {
-                            showAdminSaved(ScaffoldMessenger.of(this.context), detail: 'Booking cancelled', notKept: ['the worker compensation']);
                           }
                           _loadBookings();
                         } catch (e) {
@@ -565,6 +577,39 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
         },
       ),
     );
+  }
+
+  /// Credits a cancelled job's compensation to the worker. They are paid it through the usual
+  /// payout request, which the admin marks paid with the bank UTR.
+  Future<void> _creditCompensation(String bookingId, String workerId, int paise, String reason, String warning) async {
+    final amount = 'Rs ${rupeeText(paise / 100)}';
+    String message;
+    var failed = true;
+    try {
+      final res = await _repository.creditWorkerCompensation(
+        bookingId: bookingId,
+        workerId: workerId,
+        amountPaise: paise,
+        reason: 'Cancellation compensation: $reason',
+      );
+      if (res['pendingApproval'] == true) {
+        message = 'Booking cancelled. Compensation of $amount is waiting for founder approval; nothing is credited yet.';
+      } else {
+        message = "Booking cancelled. $amount added to the worker's balance; it is paid when they request a payout.";
+        failed = false;
+      }
+    } catch (e) {
+      message = isResultUnknown(e)
+          ? "Booking cancelled. The compensation result is unknown: check the worker's balance before adding it again."
+          : 'Booking cancelled, but compensation was NOT added: ${adminErrorText(e)} '
+              'Add it in Refund Policy as a Worker Earning Adjustment for booking $bookingId.';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('$warning$message'),
+      backgroundColor: failed || warning.isNotEmpty ? Colors.red.shade700 : Colors.green.shade700,
+      duration: const Duration(seconds: 12),
+    ));
   }
 
   Future<void> _showSimpleReasonAction(

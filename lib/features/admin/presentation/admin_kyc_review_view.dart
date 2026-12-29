@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import 'admin_action_dialog.dart';
 import 'widgets/admin_pager.dart';
 
 class AdminKycReviewView extends StatefulWidget {
@@ -215,7 +216,12 @@ class _AdminKycReviewViewState extends State<AdminKycReviewView> {
       _loadQueue();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to update KYC status. Please retry.')),
+        SnackBar(
+          content: Text(_repository.lastKycError == null
+              ? 'Failed to update KYC status. Please retry.'
+              : 'KYC not updated: ${adminErrorText(_repository.lastKycError!)}'),
+          backgroundColor: FixKaroDesignSystem.errorRose,
+        ),
       );
     }
   }
