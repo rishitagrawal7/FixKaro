@@ -399,11 +399,10 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
               children: [
                 Row(
                   children: [
-                    Text(
+                    Expanded(child: Text(
                       isEditing ? tr('address_form.edit_address') : tr('address_form.add_new_address'),
                       style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const Spacer(),
+                    )),
                     IconButton(
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () => Navigator.of(context).pop(),
@@ -442,6 +441,19 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                     ),
                   ],
                 ),
+                // Next to the map pin: in most colonies this is how a house is found
+                const SizedBox(height: FixKaroDesignSystem.spacingMd),
+                Text(tr('address_form.landmark_optional'), style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 6),
+                TextFormField(
+                  key: const Key('address_landmark'),
+                  controller: _landmarkController,
+                  decoration: InputDecoration(
+                    hintText: tr('address_form.e_g_near_central_park'),
+                    helperText: tr('address_form.landmark_help'),
+                    helperMaxLines: 3,
+                  ),
+                ),
                 if (_gpsMessage != null) ...[
                   const SizedBox(height: 6),
                   Text(
@@ -457,19 +469,17 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                 // Address Category / Label Selection Chips
                 Text(tr('address_form.address_type'), style: Theme.of(context).textTheme.labelLarge),
                 const SizedBox(height: 8),
-                Row(
+                Wrap(
+                  spacing: 8,
                   children: _labelOptions.map((opt) {
                     final isSelected = _selectedLabel == opt;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
+                    return ChoiceChip(
                         label: Text(opt),
                         selected: isSelected,
                         selectedColor: FixKaroDesignSystem.heroSurface,
                         onSelected: (sel) {
                           if (sel) setState(() => _selectedLabel = opt);
                         },
-                      ),
                     );
                   }).toList(),
                 ),
@@ -674,15 +684,6 @@ class _AddressFormSheetState extends State<AddressFormSheet> {
                   controller: _areaController,
                   decoration: InputDecoration(hintText: tr('address_form.e_g_vasant_kunj')),
                   validator: (val) => (val == null || val.trim().isEmpty) ? tr('address_form.area_required') : null,
-                ),
-                const SizedBox(height: FixKaroDesignSystem.spacingMd),
-
-                // Landmark & Contact Number
-                Text(tr('address_form.landmark_optional'), style: Theme.of(context).textTheme.labelLarge),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _landmarkController,
-                  decoration: InputDecoration(hintText: tr('address_form.e_g_near_central_park')),
                 ),
                 const SizedBox(height: FixKaroDesignSystem.spacingMd),
 

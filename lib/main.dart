@@ -109,5 +109,5 @@ Future<void> _startCustomerApp() async {
   };
 
   StepUpCoordinator.prompt = promptStepUp;
-  runApp(const FixKaroApp());
+  runApp(const FixKaroApp(showIntro: true));
 }

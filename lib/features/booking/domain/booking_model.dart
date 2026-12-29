@@ -382,7 +382,13 @@ class SpecialInstructions {
 }
 
 /// What the professional should know, as one note.
-String bookingNotes(BookingRecipient recipient, SpecialInstructions instructions) => [
+/// The server counts UTF-16 units, so a Hindi note is cut by length, not by visible characters.
+String cutNotes(String notes) => notes.length > 1000 ? notes.substring(0, 1000) : notes;
+
+String bookingNotes(BookingRecipient recipient, SpecialInstructions instructions, {String? landmark}) {
+  final notes = [
+      // The professional's job page shows these notes but not the address's landmark
+      if (landmark?.trim().isNotEmpty ?? false) 'Landmark: ${landmark!.trim()}',
       if (!recipient.isForSelf) // Never their phone number: the professional reaches people through in-app chat
       'For: ${recipient.recipientName} [${recipient.relationship}]',
       if (instructions.callBeforeArriving) 'Please message before arriving',
@@ -390,6 +396,9 @@ String bookingNotes(BookingRecipient recipient, SpecialInstructions instructions
       if (instructions.gateInstructions?.isNotEmpty ?? false) 'Gate: ${instructions.gateInstructions}',
       if (instructions.houseNotes?.isNotEmpty ?? false) instructions.houseNotes!,
     ].join('\n');
+  // The server refuses a booking whose notes are longer (booking.controller.ts:73)
+  return cutNotes(notes);
+}
 
 class AssignedProfessional {
   const AssignedProfessional({
