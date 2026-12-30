@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
 import 'admin_action_dialog.dart';
@@ -28,13 +29,13 @@ class _AdminAppControlPanelViewState extends State<AdminAppControlPanelView> wit
     return Scaffold(
       appBar: AppBar(
         title: const Text('App Control Panel'),
-        bottom: TabBar(controller: _tab, isScrollable: true, tabs: const [
+        bottom: AdminSectionTabs(TabBar(controller: _tab, isScrollable: true, tabs: const [
           Tab(text: 'Checkout & Payment Rules'),
           Tab(text: 'Feature Flags'),
           Tab(text: 'Localization'),
           Tab(text: 'Discovery Control'),
           Tab(text: 'In-App Messaging'),
-        ]),
+        ])),
       ),
       body: TabBarView(controller: _tab, children: [
         _CheckoutRulesTab(repository: widget.repository),

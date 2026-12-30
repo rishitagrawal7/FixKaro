@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'widgets/admin_section_tabs.dart';
+import 'package:flutter/material.dart';
 import 'admin_customer_crm_view.dart';
 import 'admin_customers_view.dart';
 import 'admin_customers_360_view.dart';
@@ -80,7 +81,7 @@ class _AdminCustomersHubViewState extends State<AdminCustomersHubView>
                   ],
                 ),
                 const SizedBox(height: 16),
-                TabBar(
+                AdminSectionTabs(TabBar(
                   controller: _tabController,
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
@@ -97,7 +98,7 @@ class _AdminCustomersHubViewState extends State<AdminCustomersHubView>
                     fontWeight: FontWeight.w500,
                   ),
                   tabs: _tabs.map((t) => Tab(text: t)).toList(),
-                ),
+                )),
               ],
             ),
           ),

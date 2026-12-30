@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import 'admin_approval_engine_view.dart';
 import 'admin_task_workflow_view.dart';
@@ -55,7 +56,8 @@ class _AdminTasksApprovalsViewState extends State<AdminTasksApprovalsView> with 
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                if (MediaQuery.sizeOf(context).height >= 740) ...[
+                Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
                       padding: const EdgeInsets.all(8),
@@ -95,8 +97,9 @@ class _AdminTasksApprovalsViewState extends State<AdminTasksApprovalsView> with 
                   ],
                 ),
                 const SizedBox(height: 16),
+                ],
                 // Tabs Bar
-                TabBar(
+                AdminSectionTabs(TabBar(
                   controller: _tabController,
                   isScrollable: true,
                   indicatorColor: const Color(0xFF2563EB),
@@ -134,7 +137,7 @@ class _AdminTasksApprovalsViewState extends State<AdminTasksApprovalsView> with 
                       ),
                     ),
                   ],
-                ),
+                )),
               ],
             ),
           ),

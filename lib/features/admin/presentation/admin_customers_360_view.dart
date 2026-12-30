@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import '../../../core/utils/save_text_file.dart';
 import '../data/admin_customers_360_repository.dart';
@@ -120,10 +121,11 @@ class _AdminCustomers360ViewState extends State<AdminCustomers360View> {
             ),
           ),
           // Segment filter chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 6,
               children: ['ALL', 'VIP', 'HIGH_VALUE', 'REGULAR', 'AT_RISK', 'NEW'].map((seg) {
                 final selected = seg == 'ALL' ? _selectedSegment.isEmpty : _selectedSegment == seg;
                 return Padding(
@@ -334,7 +336,7 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
             ),
           ),
           // Tabs
-          TabBar(
+          AdminSectionTabs(TabBar(
             controller: _tabCtrl,
             isScrollable: true,
             tabs: const [
@@ -344,7 +346,7 @@ class _Customer360SheetState extends State<_Customer360Sheet> with SingleTickerP
               Tab(text: 'DPDP'),
               Tab(text: 'Fraud Flags'),
             ],
-          ),
+          )),
           // Action row: Notify, Merge Preview
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),

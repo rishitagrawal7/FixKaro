@@ -1,3 +1,4 @@
+import 'widgets/admin_report_table.dart';
 import 'package:flutter/material.dart';
 import "dart:convert";
 import "package:http/http.dart" as http;
@@ -82,7 +83,7 @@ class _AdminRevenueOverviewScreenState extends State<AdminRevenueOverviewScreen>
         const SizedBox(height: 16),
         const Text('Worker Earnings', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         const SizedBox(height: 8),
-        DataTable(
+        AdminReportTable(
           columns: const [DataColumn(label: Text('Worker')), DataColumn(label: Text('Orders')), DataColumn(label: Text('Gross')), DataColumn(label: Text('Earn')), DataColumn(label: Text('Settled'))],
           rows: (d['workers'] as List<dynamic>? ?? []).map((w) => DataRow(cells: [
             DataCell(Text(w['name']?.toString() ?? '')),

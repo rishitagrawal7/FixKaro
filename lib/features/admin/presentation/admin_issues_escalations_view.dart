@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import 'admin_disputes_incidents_view.dart';
 import 'admin_sla_escalation_view.dart';
@@ -45,7 +46,7 @@ class _AdminIssuesEscalationsViewState extends State<AdminIssuesEscalationsView>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [
+                Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -62,7 +63,7 @@ class _AdminIssuesEscalationsViewState extends State<AdminIssuesEscalationsView>
                   ]),
                 ]),
                 const SizedBox(height: 16),
-                TabBar(
+                AdminSectionTabs(TabBar(
                   controller: _tabController,
                   isScrollable: true,
                   indicatorColor: const Color(0xFFEF4444),
@@ -76,7 +77,7 @@ class _AdminIssuesEscalationsViewState extends State<AdminIssuesEscalationsView>
                     Tab(child: Row(children: [Icon(Icons.sos_rounded, size: 15), SizedBox(width: 6), Text('SOS Incidents')])),
                     Tab(child: Row(children: [Icon(Icons.bug_report_rounded, size: 15), SizedBox(width: 6), Text('Fraud / Abuse')])),
                   ],
-                ),
+                )),
               ],
             ),
           ),

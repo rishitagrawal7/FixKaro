@@ -1,3 +1,4 @@
+import 'widgets/admin_report_table.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -576,80 +577,79 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
             color: Color(0xFF0D0E12),
             border: Border(bottom: BorderSide(color: Color(0xFF1F2937))),
           ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 280,
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Search staff by name, phone, email...',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
-                    onChanged: (val) => setState(() {
-                      _searchQuery = val;
-                      _currentPage = 1;
-                    }),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 6,
+            children: [
+              SizedBox(
+                width: 280,
+                child: TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: 'Search staff by name, phone, email...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
-                ),
-                const SizedBox(width: 12),
-                DropdownButton<String>(
-                  value: _roleFilter,
-                  dropdownColor: const Color(0xFF18191E),
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                  items: const [
-                    DropdownMenuItem(value: 'ALL', child: Text('All Roles')),
-                    DropdownMenuItem(value: 'SUPER_ADMIN', child: Text('SUPER_ADMIN')),
-                    DropdownMenuItem(value: 'ADMIN', child: Text('ADMIN')),
-                    DropdownMenuItem(value: 'FINANCE', child: Text('FINANCE')),
-                    DropdownMenuItem(value: 'OPS', child: Text('OPS')),
-                    DropdownMenuItem(value: 'SUPPORT', child: Text('SUPPORT')),
-                    DropdownMenuItem(value: 'CONTENT', child: Text('CONTENT')),
-                  ],
-                  onChanged: (v) => setState(() {
-                    _roleFilter = v ?? 'ALL';
+                  onChanged: (val) => setState(() {
+                    _searchQuery = val;
                     _currentPage = 1;
                   }),
                 ),
-                const SizedBox(width: 10),
-                DropdownButton<String>(
-                  value: _statusFilter,
-                  dropdownColor: const Color(0xFF18191E),
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                  items: const [
-                    DropdownMenuItem(value: 'ALL', child: Text('All Status')),
-                    DropdownMenuItem(value: 'ACTIVE', child: Text('Active Only')),
-                    DropdownMenuItem(value: 'DISABLED', child: Text('Disabled Only')),
-                  ],
-                  onChanged: (v) => setState(() {
-                    _statusFilter = v ?? 'ALL';
-                    _currentPage = 1;
-                  }),
-                ),
-                const SizedBox(width: 12),
-                FilterChip(
-                  label: const Text('Hide Test Accounts'),
-                  selected: _hideTestAccounts,
-                  onSelected: (v) => setState(() {
-                    _hideTestAccounts = v;
-                    _currentPage = 1;
-                  }),
-                  selectedColor: const Color(0xFFF59E0B).withValues(alpha: 0.2),
-                  checkmarkColor: const Color(0xFFF59E0B),
-                ),
-                const SizedBox(width: 10),
-                IconButton(
-                  icon: const Icon(Icons.refresh_rounded),
-                  tooltip: 'Reload Staff Directory',
-                  onPressed: _loadData,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 12),
+              DropdownButton<String>(
+                value: _roleFilter,
+                dropdownColor: const Color(0xFF18191E),
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                items: const [
+                  DropdownMenuItem(value: 'ALL', child: Text('All Roles')),
+                  DropdownMenuItem(value: 'SUPER_ADMIN', child: Text('SUPER_ADMIN')),
+                  DropdownMenuItem(value: 'ADMIN', child: Text('ADMIN')),
+                  DropdownMenuItem(value: 'FINANCE', child: Text('FINANCE')),
+                  DropdownMenuItem(value: 'OPS', child: Text('OPS')),
+                  DropdownMenuItem(value: 'SUPPORT', child: Text('SUPPORT')),
+                  DropdownMenuItem(value: 'CONTENT', child: Text('CONTENT')),
+                ],
+                onChanged: (v) => setState(() {
+                  _roleFilter = v ?? 'ALL';
+                  _currentPage = 1;
+                }),
+              ),
+              const SizedBox(width: 10),
+              DropdownButton<String>(
+                value: _statusFilter,
+                dropdownColor: const Color(0xFF18191E),
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                items: const [
+                  DropdownMenuItem(value: 'ALL', child: Text('All Status')),
+                  DropdownMenuItem(value: 'ACTIVE', child: Text('Active Only')),
+                  DropdownMenuItem(value: 'DISABLED', child: Text('Disabled Only')),
+                ],
+                onChanged: (v) => setState(() {
+                  _statusFilter = v ?? 'ALL';
+                  _currentPage = 1;
+                }),
+              ),
+              const SizedBox(width: 12),
+              FilterChip(
+                label: const Text('Hide Test Accounts'),
+                selected: _hideTestAccounts,
+                onSelected: (v) => setState(() {
+                  _hideTestAccounts = v;
+                  _currentPage = 1;
+                }),
+                selectedColor: const Color(0xFFF59E0B).withValues(alpha: 0.2),
+                checkmarkColor: const Color(0xFFF59E0B),
+              ),
+              const SizedBox(width: 10),
+              IconButton(
+                icon: const Icon(Icons.refresh_rounded),
+                tooltip: 'Reload Staff Directory',
+                onPressed: _loadData,
+              ),
+            ],
           ),
         ),
         const Divider(height: 1),
@@ -659,32 +659,31 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             color: const Color(0xFF1F2937),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  Text(
-                    '${_selectedStaffIds.length} accounts selected',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 6,
+              children: [
+                Text(
+                  '${_selectedStaffIds.length} accounts selected',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(width: 16),
+                TextButton(
+                  onPressed: () => setState(() => _selectedStaffIds.clear()),
+                  child: const Text('Clear Selection'),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: FixKaroDesignSystem.errorRose,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   ),
-                  const SizedBox(width: 16),
-                  TextButton(
-                    onPressed: () => setState(() => _selectedStaffIds.clear()),
-                    child: const Text('Clear Selection'),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: FixKaroDesignSystem.errorRose,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    ),
-                    icon: const Icon(Icons.block, size: 14),
-                    label: const Text('Bulk Disable (Soft)'),
-                    onPressed: _bulkDisableSelected,
-                  ),
-                ],
-              ),
+                  icon: const Icon(Icons.block, size: 14),
+                  label: const Text('Bulk Disable (Soft)'),
+                  onPressed: _bulkDisableSelected,
+                ),
+              ],
             ),
           ),
 
@@ -867,30 +866,27 @@ class _AdminStaffViewState extends State<AdminStaffView> with SingleTickerProvid
         const SizedBox(height: 16),
         FixKaroSectionCard(
           padding: const EdgeInsets.all(16),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              columns: const [
-                DataColumn(label: Text('Module', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('view')),
-                DataColumn(label: Text('create')),
-                DataColumn(label: Text('edit')),
-                DataColumn(label: Text('delete')),
-                DataColumn(label: Text('approve')),
-                DataColumn(label: Text('export')),
-                DataColumn(label: Text('reveal_pii')),
-              ],
-              rows: kRbacModules.map((m) {
-                return DataRow(
-                  cells: [
-                    DataCell(Text(m.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                    ...kRbacActions.map((a) {
-                      return const DataCell(Icon(Icons.check_circle_outline_rounded, size: 16, color: Color(0xFFD5B572)));
-                    }),
-                  ],
-                );
-              }).toList(),
-            ),
+          child: AdminReportTable(
+            columns: const [
+              DataColumn(label: Text('Module', style: TextStyle(fontWeight: FontWeight.bold))),
+              DataColumn(label: Text('view')),
+              DataColumn(label: Text('create')),
+              DataColumn(label: Text('edit')),
+              DataColumn(label: Text('delete')),
+              DataColumn(label: Text('approve')),
+              DataColumn(label: Text('export')),
+              DataColumn(label: Text('reveal_pii')),
+            ],
+            rows: kRbacModules.map((m) {
+              return DataRow(
+                cells: [
+                  DataCell(Text(m.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                  ...kRbacActions.map((a) {
+                    return const DataCell(Icon(Icons.check_circle_outline_rounded, size: 16, color: Color(0xFFD5B572)));
+                  }),
+                ],
+              );
+            }).toList(),
           ),
         ),
       ],
@@ -2040,11 +2036,9 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
                         ),
                       ),
                       const SizedBox(width: 2),
-                      // Horizontally Scrollable Action Columns (including REVEAL PII)
+                      // Share available space between all permission columns.
                       Expanded(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Column(
+                        child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
@@ -2054,11 +2048,11 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
                                   border: Border(bottom: BorderSide(color: Color(0xFF374151))),
                                 ),
                                 child: Row(
-                                  children: kRbacActions.map((a) => Container(
-                                        width: a == 'reveal_pii' ? 110 : 80,
-                                        alignment: Alignment.center,
+                                  children: kRbacActions.map((a) => Expanded(
+                                        flex: a == 'reveal_pii' ? 4 : 3,
                                         child: Text(
                                           a == 'reveal_pii' ? 'REVEAL PII' : a.toUpperCase(),
+                                          textAlign: TextAlign.center,
                                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFFD5B572)),
                                         ),
                                       )).toList(),
@@ -2073,9 +2067,8 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
                                       children: kRbacActions.map((a) {
                                         final code = '$m:$a';
                                         final isChecked = _selectedPermissions.contains('*') || _selectedPermissions.contains(code);
-                                        return Container(
-                                          width: a == 'reveal_pii' ? 110 : 80,
-                                          alignment: Alignment.center,
+                                        return Expanded(
+                                          flex: a == 'reveal_pii' ? 4 : 3,
                                           child: Checkbox(
                                             value: isChecked,
                                             activeColor: const Color(0xFFD5B572),
@@ -2096,7 +2089,6 @@ class _StaffAccessControlSheetState extends State<StaffAccessControlSheet> {
                                     ),
                                   )),
                             ],
-                          ),
                         ),
                       ),
                     ],

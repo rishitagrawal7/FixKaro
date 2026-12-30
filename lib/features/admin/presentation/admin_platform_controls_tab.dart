@@ -237,8 +237,8 @@ class _AdminPlatformControlsTabState extends State<AdminPlatformControlsTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header / Role Banner
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -373,7 +373,7 @@ class _AdminPlatformControlsTabState extends State<AdminPlatformControlsTab> {
             children: [
               Icon(icon, color: iconColor, size: 20),
               const SizedBox(width: 10),
-              Text(title, style: const TextStyle(color: Color(0xFFF1F5F9), fontSize: 16, fontWeight: FontWeight.bold)),
+              Expanded(child: Text(title, style: const TextStyle(color: Color(0xFFF1F5F9), fontSize: 16, fontWeight: FontWeight.bold))),
             ],
           ),
           const SizedBox(height: 16),

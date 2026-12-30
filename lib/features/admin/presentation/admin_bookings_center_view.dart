@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/save_text_file.dart';
@@ -929,7 +930,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                 height: 460,
                 child: Column(
                   children: [
-                    const TabBar(
+                    const AdminSectionTabs(TabBar(
                       isScrollable: true,
                       tabAlignment: TabAlignment.start,
                       labelColor: Color(0xFF38BDF8),
@@ -945,7 +946,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                         Tab(text: 'Notes'),
                         Tab(text: 'Audit'),
                       ],
-                    ),
+                    )),
                     const SizedBox(height: 12),
                     Expanded(
                       child: TabBarView(

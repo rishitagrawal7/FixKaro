@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_support_safety_repository.dart';
 import 'admin_action_dialog.dart';
@@ -69,7 +70,7 @@ class _AdminSupportSafetyViewState extends State<AdminSupportSafetyView> with Si
     return Scaffold(
       appBar: AppBar(
         title: const Text('Support, Safety & Trust Command'),
-        bottom: TabBar(
+        bottom: AdminSectionTabs(TabBar(
           controller: _tabCtrl,
           isScrollable: true,
           tabs: const [
@@ -79,7 +80,7 @@ class _AdminSupportSafetyViewState extends State<AdminSupportSafetyView> with Si
             Tab(text: 'Fraud & Abuse'),
             Tab(text: 'Content Moderation'),
           ],
-        ),
+        )),
         actions: [
           IconButton(
             icon: const Icon(Icons.file_download_outlined),
