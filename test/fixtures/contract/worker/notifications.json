@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "n-1",
+      "jobId": "bk-1",
+      "action": "WORKER_ACCEPTED_JOB",
+      "message": "Job accepted",
+      "timestamp": "2026-12-30T03:00:00.000Z",
+      "read": false
+    },
+    {
+      "id": "n-2",
+      "jobId": null,
+      "action": "SOME_FUTURE_ACTION",
+      "message": "x",
+      "timestamp": "2026-12-29T03:00:00.000Z",
+      "read": false
+    }
+  ]
+}

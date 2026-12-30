@@ -1624,19 +1624,25 @@ class BookingQuote {
       );
 
   factory BookingQuote.fromJson(Map<String, dynamic> json) {
+    // A quote with no total is not a price: fail rather than offer ₹0
+    if (json['totalPaise'] is! num || json['subtotalPaise'] is! num) {
+      throw const FormatException('quote: no total');
+    }
+    double rupees(String rupeeKey, String paiseKey) =>
+        (json[rupeeKey] as num?)?.toDouble() ?? ((json[paiseKey] as num?) ?? 0) / 100;
     return BookingQuote(
       subtotalPaise: (json['subtotalPaise'] as num?)?.toInt() ?? 0,
-      subtotalRupees: (json['subtotalRupees'] as num?)?.toDouble() ?? 0.0,
+      subtotalRupees: rupees('subtotalRupees', 'subtotalPaise'),
       taxPaise: (json['taxPaise'] as num?)?.toInt() ?? 0,
-      taxRupees: (json['taxRupees'] as num?)?.toDouble() ?? 0.0,
+      taxRupees: rupees('taxRupees', 'taxPaise'),
       discountPaise: (json['discountPaise'] as num?)?.toInt() ?? 0,
-      discountRupees: (json['discountRupees'] as num?)?.toDouble() ?? 0.0,
+      discountRupees: rupees('discountRupees', 'discountPaise'),
       expressFeePaise: (json['expressFeePaise'] as num?)?.toInt() ?? 0,
       expressFeeRupees: (json['expressFeePaiseRupees'] as num?)?.toDouble() ?? (json['expressFeeRupees'] as num?)?.toDouble() ?? 0.0,
       isExpress: json['isExpress'] == true,
       isExpressSupported: json['isExpressSupported'] == true || (json['address'] is Map && (json['address'] as Map)['isExpressSupported'] == true),
       totalPaise: (json['totalPaise'] as num?)?.toInt() ?? 0,
-      totalRupees: (json['totalRupees'] as num?)?.toDouble() ?? 0.0,
+      totalRupees: rupees('totalRupees', 'totalPaise'),
       items: (json['items'] as List<dynamic>?) ?? [],
       address: json['address'] as Map<String, dynamic>?,
     );

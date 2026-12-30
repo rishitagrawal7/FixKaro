@@ -1,0 +1,16 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "pm-1",
+      "type": "BANK_ACCOUNT",
+      "details": "XXXXXX4321",
+      "maskedDetails": "XXXXXX4321",
+      "accountHolderName": "Ravi",
+      "ifsc": "SBIN0000001",
+      "isDefault": true,
+      "verificationStatus": "APPROVED",
+      "createdAt": "2026-12-01T00:00:00.000Z"
+    }
+  ]
+}

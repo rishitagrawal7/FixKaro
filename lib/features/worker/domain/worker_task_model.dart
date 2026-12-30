@@ -276,6 +276,9 @@ class WorkerTask {
     }
   }
 
+  /// Whole rupees for display; "—" when the server sent no earning, never a made-up ₹0.
+  String get earningsText => estimatedEarnings > 0 ? estimatedEarnings.toStringAsFixed(0) : '—';
+
   WorkerTask copyWith({
     String? id,
     String? taskNumber,

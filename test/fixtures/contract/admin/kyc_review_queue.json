@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000951",
+      "workerId": "00000000-0000-4000-8000-000000000600",
+      "documentType": "AADHAAR",
+      "verificationStatus": "PENDING",
+      "documentNumber": "••••••••9012",
+      "rejectionReason": null,
+      "createdAt": "2026-12-20T09:30:00.000Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000952",
+      "workerId": "00000000-0000-4000-8000-000000000600",
+      "documentType": "AADHAAR",
+      "verificationStatus": "REJECTED",
+      "documentNumber": null,
+      "rejectionReason": "Blurred photo",
+      "createdAt": "2026-12-20T09:30:00.000Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 2
+  }
+}

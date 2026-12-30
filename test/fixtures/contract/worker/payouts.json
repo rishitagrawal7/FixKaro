@@ -1,0 +1,25 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "po-1",
+      "workerId": "u-w",
+      "amountPaise": 150050,
+      "payoutMethodId": null,
+      "status": "REQUESTED",
+      "providerReference": null,
+      "failureReason": null,
+      "createdAt": "2026-12-29T10:00:00.000Z"
+    },
+    {
+      "id": "po-2",
+      "workerId": "u-w",
+      "amountPaise": 20000,
+      "payoutMethodId": "pm-1",
+      "status": "FAILED",
+      "providerReference": null,
+      "failureReason": "Bank rejected",
+      "createdAt": "2026-12-20T10:00:00.000Z"
+    }
+  ]
+}

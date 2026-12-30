@@ -324,7 +324,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              Text('Action: $action • Amount: ₹$amt', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                              Text('Action: $action • Amount: ${amt == 0 ? '—' : '₹$amt'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                               const SizedBox(height: 2),
                                               Text('Reason: $reason', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                               if (amountProblem != null)
@@ -395,7 +395,7 @@ class _AdminApprovalEngineViewState extends State<AdminApprovalEngineView> with 
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              Text('$action • ₹$amt', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                              Text('$action • ${amt == 0 ? '—' : '₹$amt'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                               const SizedBox(height: 2),
                                               Text('Reason: ${req['reason']}', style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
                                             ],

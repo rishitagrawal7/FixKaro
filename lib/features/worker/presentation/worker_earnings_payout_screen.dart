@@ -545,7 +545,7 @@ class _WorkerEarningsPayoutScreenState
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
                   leading: Icon(Icons.payments_rounded, color: p['status'] == 'FAILED' ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.successGreen),
-                  title: Text(tr('worker.common.rupees_amount', {'amount': rupeeText(((p['amountPaise'] ?? 0) as num) / 100)})),
+                  title: Text(tr('worker.common.rupees_amount', {'amount': p['amountPaise'] is num ? rupeeText((p['amountPaise'] as num) / 100) : '—'})),
                   subtitle: Text(tr('worker.common.status_status', {'status': _payoutStatus(p)})),
                   trailing: Text(p['createdAt'] != null ? p['createdAt'].toString().split('T')[0] : ''),
                 ),

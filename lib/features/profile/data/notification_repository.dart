@@ -629,6 +629,11 @@ class NotificationRepository {
   void _saveRead(Iterable<String> ids) =>
       FixKaroStorageService.instance.setJson(_readKey, {'ids': ids.toList()});
 
+  /// customer-notifications.controller.ts: TOLD_STATUSES plus REFUND.
+  static const _serverKinds = {
+    'CONFIRMED', 'ASSIGNED', 'WORKER_EN_ROUTE', 'WORK_IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'PAYMENT_FAILED', 'REFUND',
+  };
+
   /// Adds the server's record of the customer's bookings (status changes and refunds), worded in the
   /// customer's language. Read or unread is remembered on this device. Quietly keeps what is shown
   /// when the server cannot be reached.
@@ -642,7 +647,10 @@ class NotificationRepository {
       final read = _readIds;
       final fromServer = <FixKaroNotification>[
         for (final item in list)
-          if (item is Map)
+          // A kind this version has no words for, or a refund without its amount, is left out
+          if (item is Map &&
+              _serverKinds.contains(item['kind']) &&
+              (item['kind'] != 'REFUND' || item['amountPaise'] is num))
             FixKaroNotification(
               id: 'srv-${item['id']}',
               title: tr('notif_${item['kind']}_title'),

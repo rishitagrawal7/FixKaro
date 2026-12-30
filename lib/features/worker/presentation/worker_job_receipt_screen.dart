@@ -233,7 +233,7 @@ class _WorkerJobReceiptScreenState extends State<WorkerJobReceiptScreen> {
     );
   }
 
-  static String _rupees(Object? value) => '₹${((value as num?) ?? 0).toStringAsFixed(2)}';
+  static String _rupees(Object? value) => value is num ? '₹${value.toStringAsFixed(2)}' : '₹—';
 
   Widget _buildItemRow(String title, String amount, {bool isBold = false, Color? color, double fontSize = 13}) {
     return Padding(

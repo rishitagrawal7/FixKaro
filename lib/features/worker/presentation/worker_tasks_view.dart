@@ -394,7 +394,7 @@ class _WorkerTasksViewState extends State<WorkerTasksView> with SingleTickerProv
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        tr('worker.common.estimatedearnings', {'estimatedEarnings': task.estimatedEarnings.toStringAsFixed(0)}),
+                        tr('worker.common.estimatedearnings', {'estimatedEarnings': task.earningsText}),
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,

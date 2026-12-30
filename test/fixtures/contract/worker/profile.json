@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "data": {
+    "id": "wp-1",
+    "userId": "u-w",
+    "fullName": "Ravi Kumar",
+    "avatarUrl": null,
+    "dateOfBirth": null,
+    "gender": null,
+    "address": null,
+    "city": "Gwalior",
+    "pincode": "474011",
+    "selectedServices": [],
+    "verificationStatus": "VERIFIED",
+    "isOnline": false,
+    "ratingAvg": 0,
+    "totalJobs": 3,
+    "cashInHandPaise": 59900,
+    "cashLimitPaise": 500000,
+    "pendingJobCount": 1,
+    "unreadNotifCount": 0,
+    "monthEarnings": 1257.9,
+    "serviceAreaCount": 0,
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-30T00:00:00.000Z"
+  }
+}

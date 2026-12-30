@@ -1,0 +1,32 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "bookingId": "00000000-0000-4000-8000-000000000101",
+      "gateway": "RAZORPAY",
+      "gatewayOrderId": "order_1",
+      "gatewayPaymentId": "pay_1",
+      "amountPaise": 49900,
+      "status": "CAPTURED",
+      "createdAt": "2026-12-20T09:30:00.000Z",
+      "updatedAt": "2026-12-20T09:30:00.000Z",
+      "feePaise": 0
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "bookingId": "00000000-0000-4000-8000-000000000102",
+      "gateway": "RAZORPAY",
+      "gatewayOrderId": "order_2",
+      "gatewayPaymentId": null,
+      "amountPaise": 49900,
+      "status": "CREATED",
+      "createdAt": "2026-12-20T09:30:00.000Z",
+      "updatedAt": "2026-12-20T09:30:00.000Z",
+      "feePaise": 0
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "limit": 100
+}

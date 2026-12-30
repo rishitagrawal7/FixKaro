@@ -298,11 +298,10 @@ class _BookingsListViewState extends State<BookingsListView> {
                                     duration: const Duration(seconds: 6),
                                   ),
                                 );
-                              } else if (refundData != null) {
+                              } else if (refundData?['amountPaise'] is num) {
                                 final amountPaise =
-                                    (refundData['amountPaise'] as num?)
-                                            ?.toInt() ??
-                                        0;
+                                    (refundData!['amountPaise'] as num)
+                                            .toInt();
                                 final amountRupees = amountPaise / 100;
                                 final refundStatus =
                                     refundData['status'] as String? ??

@@ -91,7 +91,7 @@ class _WorkerActivityViewState extends State<WorkerActivityView> {
                 id: 'task_${task.id}',
                 title: task.title,
                 subtitle: tr('worker.activity.completed_service_for_clientname', {'clientName': task.clientName, 'city': task.city}),
-                amountFormatted: '+₹${task.estimatedEarnings.toStringAsFixed(0)}',
+                amountFormatted: '+₹${task.earningsText}',
                 isPositiveAmount: true,
                 timestamp: task.scheduledDate,
                 icon: Icons.check_circle_rounded,

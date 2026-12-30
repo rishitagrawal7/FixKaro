@@ -1020,10 +1020,10 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                                 ),
                           ListView(
                             children: [
-                              Text('Subtotal: Rs ${money['subtotalRupees'] ?? detail['subtotalRupees'] ?? 0}', style: const TextStyle(color: Colors.white)),
-                              Text('Discount: Rs ${money['discountRupees'] ?? detail['discountRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
-                              Text('GST / Tax: Rs ${money['taxRupees'] ?? detail['taxRupees'] ?? 0}', style: const TextStyle(color: Colors.white70)),
-                              Text('Booking Total: Rs ${money['totalRupees'] ?? detail['totalRupees'] ?? 0}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                              Text('Subtotal: Rs ${money['subtotalRupees'] ?? detail['subtotalRupees'] ?? '—'}', style: const TextStyle(color: Colors.white)),
+                              Text('Discount: Rs ${money['discountRupees'] ?? detail['discountRupees'] ?? '—'}', style: const TextStyle(color: Colors.white70)),
+                              Text('GST / Tax: Rs ${money['taxRupees'] ?? detail['taxRupees'] ?? '—'}', style: const TextStyle(color: Colors.white70)),
+                              Text('Booking Total: Rs ${money['totalRupees'] ?? detail['totalRupees'] ?? '—'}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                               Text(_paidLabel(detail), style: TextStyle(color: _capturedPaise(detail) > 0 ? Colors.greenAccent : Colors.amberAccent, fontWeight: FontWeight.bold)),
                               const SizedBox(height: 12),
                               Wrap(
@@ -1057,7 +1057,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                             children: [
                               Text('Worker: ${assignedWorker?['fullName'] ?? detail['workerId'] ?? 'Unassigned'}', style: const TextStyle(color: Colors.white)),
                               if (assignedWorker != null)
-                                Text('Tier: ${assignedWorker['tier'] ?? 'BRONZE'} • Rating: ${assignedWorker['ratingAvg'] ?? 0}', style: const TextStyle(color: Colors.white70)),
+                                Text('Tier: ${assignedWorker['tier'] ?? 'BRONZE'} • Rating: ${assignedWorker['ratingAvg'] ?? '—'}', style: const TextStyle(color: Colors.white70)),
                             ],
                           ),
                           const Center(child: Text('Read-only chat moderation log', style: TextStyle(color: Colors.white70))),
@@ -1412,7 +1412,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                                         Padding(
                                           padding: const EdgeInsets.only(left: 12),
                                           child: Text(
-                                            'Customer: ${(b['customer'] as Map?)?['fullName'] ?? 'Customer'} • Total: Rs ${b['totalRupees'] ?? 0}',
+                                            'Customer: ${(b['customer'] as Map?)?['fullName'] ?? 'Customer'} • Total: Rs ${b['totalRupees'] ?? '—'}',
                                             style: const TextStyle(color: Colors.white70),
                                           ),
                                         ),

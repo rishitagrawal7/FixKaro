@@ -1,0 +1,20 @@
+{
+  "success": true,
+  "data": {
+    "receiptNumber": "RCP-FK-1001",
+    "bookingId": "bk-5",
+    "serviceTitle": "AC Service",
+    "completedAt": "2026-12-29T10:00:00.000Z",
+    "workerName": null,
+    "customerMaskedName": null,
+    "maskedAddress": null,
+    "itemizedBreakdown": {
+      "grossTotal": 599,
+      "discountApplied": 0,
+      "taxes": 0,
+      "lateFee": 0,
+      "platformFee": 179.7,
+      "partnerShare": 419.3
+    }
+  }
+}

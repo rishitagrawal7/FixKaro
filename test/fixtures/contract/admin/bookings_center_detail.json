@@ -1,0 +1,65 @@
+{
+  "success": true,
+  "data": {
+    "id": "00000000-0000-4000-8000-000000000101",
+    "bookingReference": "FK-1001",
+    "customerId": "00000000-0000-4000-8000-000000000300",
+    "workerId": null,
+    "status": "CONFIRMED",
+    "scheduledStartTime": "2026-12-20T09:30:00.000Z",
+    "subtotalPaise": 49900,
+    "discountPaise": 0,
+    "taxPaise": 0,
+    "totalPaise": 49900,
+    "isTestBooking": false,
+    "source": "APP",
+    "couponCode": null,
+    "createdAt": "2026-12-20T09:30:00.000Z",
+    "customer": {
+      "id": "00000000-0000-4000-8000-000000000300",
+      "fullName": "Meena Sharma"
+    },
+    "address": {
+      "houseFlat": "12",
+      "streetArea": "City Centre",
+      "city": "Gwalior",
+      "pincode": "474011"
+    },
+    "sla": {
+      "slaStatus": "BREACHED"
+    },
+    "bookingItems": [],
+    "payments": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "bookingId": "00000000-0000-4000-8000-000000000101",
+        "gateway": "RAZORPAY",
+        "gatewayOrderId": "order_1",
+        "gatewayPaymentId": "pay_1",
+        "amountPaise": 49900,
+        "status": "CAPTURED",
+        "createdAt": "2026-12-20T09:30:00.000Z",
+        "updatedAt": "2026-12-20T09:30:00.000Z",
+        "feePaise": 0
+      }
+    ],
+    "cashRefunds": [],
+    "assignedWorker": null,
+    "moneyBreakdown": {
+      "subtotalPaise": 49900,
+      "subtotalRupees": 499,
+      "discountPaise": 0,
+      "discountRupees": 0,
+      "taxPaise": 0,
+      "taxRupees": 0,
+      "carriedFeePaise": 0,
+      "totalPaise": 49900,
+      "totalRupees": 499
+    },
+    "timelineEntries": [],
+    "internalNotes": [],
+    "priceAdjustments": [],
+    "jobProofs": [],
+    "auditLogs": []
+  }
+}

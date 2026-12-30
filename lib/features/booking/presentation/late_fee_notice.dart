@@ -48,7 +48,7 @@ class _LateFeeNoticeState extends State<LateFeeNotice> {
           );
         }
         final due = ((data['duePaise'] as num?) ?? 0) / 100;
-        final fee = ((data['feePaise'] as num?) ?? 0) / 100;
+        final feePaise = data['feePaise'];
         final style = Theme.of(context).textTheme.bodySmall;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -60,7 +60,8 @@ class _LateFeeNoticeState extends State<LateFeeNotice> {
                   tr('late_fee.due', {'amount': due.toStringAsFixed(0)}),
                   style: style?.copyWith(fontWeight: FontWeight.bold),
                 ),
-              Text(tr('late_fee.policy', {'amount': fee.toStringAsFixed(0)}), style: style),
+              if (feePaise is num)
+                Text(tr('late_fee.policy', {'amount': (feePaise / 100).toStringAsFixed(0)}), style: style),
               Text(tr('bookings_list.reschedule_rule'), style: style),
             ],
           ),

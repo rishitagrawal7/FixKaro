@@ -1,0 +1,30 @@
+{
+  "success": true,
+  "data": {
+    "range": "30d",
+    "grossBookingValuePaise": 1250050,
+    "collectedOnlinePaise": 820000,
+    "codCollectedPaise": 310000,
+    "discountsGivenPaise": 0,
+    "refundsPaise": 14900,
+    "commissionEarnedPaise": 187500,
+    "workerPayoutsDuePaise": 90000,
+    "cashInHandWorkersPaise": 45000,
+    "platformMarginPaise": 172600,
+    "alerts": {
+      "failedPayments": 2,
+      "stuckPayments": 1,
+      "cashOverLimit": 0,
+      "refundsPendingApproval": 3,
+      "payoutBatchesPending": 0
+    },
+    "trend": [
+      {
+        "date": "2026-12-20",
+        "gtvPaise": 250000,
+        "commissionPaise": 37500,
+        "payoutPaise": 0
+      }
+    ]
+  }
+}

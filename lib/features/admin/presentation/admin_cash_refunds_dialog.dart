@@ -62,7 +62,7 @@ class _AdminCashRefundsDialogState extends State<AdminCashRefundsDialog> {
                           for (final r in refunds)
                             ListTile(
                               contentPadding: EdgeInsets.zero,
-                              title: Text('₹${(((r['amountPaise'] as num?) ?? 0) / 100).toStringAsFixed(2)} · ${r['bookingReference']}'),
+                              title: Text('${r['amountPaise'] is num ? '₹${((r['amountPaise'] as num) / 100).toStringAsFixed(2)}' : '₹—'} · ${r['bookingReference'] ?? '—'}'),
                               subtitle: Text(r['status'] == 'PAID'
                                   ? '${r['reason']}\nPaid by ${r['paidByType']} on ${r['paidAt'].toString().split('T').first} · ${r['proofNote']}'
                                   : '${r['reason']}\nOwed to the customer'),

@@ -292,7 +292,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  tr('worker.task_details.earnings_estimatedearnings', {'estimatedEarnings': task.estimatedEarnings.toStringAsFixed(0)}),
+                  tr('worker.task_details.earnings_estimatedearnings', {'estimatedEarnings': task.earningsText}),
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -2383,7 +2383,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                               JobCompletedEvent(
                                 task.id,
                                 task.title,
-                                task.estimatedEarnings.toStringAsFixed(0),
+                                task.earningsText,
                               ),
                             );
                           }

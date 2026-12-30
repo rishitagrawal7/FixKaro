@@ -1,0 +1,1 @@
+{"success": true, "data": {"bookingId":"3fe38366-a444-4b64-bd74-0c2c0da30799","status":"CANCELLED","cancellationReason":"Customer request","refund":{"refundId":"ef936011-31b2-41d4-98d9-59610d71cb14","amountPaise":141364,"status":"PROCESSED"}}}

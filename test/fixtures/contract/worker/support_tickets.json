@@ -1,0 +1,18 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "t-1",
+      "workerId": "u-w",
+      "bookingId": null,
+      "category": "PAYMENT",
+      "subject": "Cash mismatch",
+      "description": "Short by 100",
+      "status": "IN_PROGRESS",
+      "priority": "MEDIUM",
+      "closedAt": null,
+      "createdAt": "2026-12-28T00:00:00.000Z",
+      "updatedAt": "2026-12-28T00:00:00.000Z"
+    }
+  ]
+}

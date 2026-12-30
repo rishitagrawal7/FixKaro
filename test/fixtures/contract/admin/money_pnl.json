@@ -1,0 +1,19 @@
+{
+  "success": true,
+  "data": {
+    "date": "2026-12-20",
+    "area": "ALL",
+    "service": "ALL",
+    "grossRevenuePaise": 250000,
+    "discountsPaise": 0,
+    "netRevenuePaise": 250000,
+    "workerPayoutsPaise": 200000,
+    "platformCommissionPaise": 50000,
+    "refundsPaise": 14900,
+    "netPlatformMarginPaise": 35100,
+    "marginPercent": 14.04,
+    "bookingCount": 6,
+    "completedCount": 5,
+    "cancelledCount": 1
+  }
+}

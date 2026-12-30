@@ -1,0 +1,44 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "bookingReference": "FK-1001",
+      "customerId": "00000000-0000-4000-8000-000000000300",
+      "workerId": null,
+      "status": "CONFIRMED",
+      "scheduledStartTime": "2026-12-20T09:30:00.000Z",
+      "subtotalPaise": 49900,
+      "discountPaise": 0,
+      "taxPaise": 0,
+      "totalPaise": 49900,
+      "isTestBooking": false,
+      "source": "APP",
+      "couponCode": null,
+      "createdAt": "2026-12-20T09:30:00.000Z",
+      "customer": {
+        "id": "00000000-0000-4000-8000-000000000300",
+        "fullName": "Meena Sharma"
+      },
+      "address": {
+        "houseFlat": "12",
+        "streetArea": "City Centre",
+        "city": "Gwalior",
+        "pincode": "474011"
+      },
+      "sla": {
+        "slaStatus": "BREACHED"
+      },
+      "subtotalRupees": 499,
+      "discountRupees": 0,
+      "taxRupees": 0,
+      "totalRupees": 499
+    }
+  ],
+  "pagination": {
+    "total": 1,
+    "page": 1,
+    "limit": 20,
+    "totalPages": 1
+  }
+}

@@ -119,7 +119,8 @@ class _ExtraWorkQuotesCardState extends State<ExtraWorkQuotesCard> {
   }
 
   static String _rupees(Object? paise) {
-    final value = ((paise as num?) ?? 0) / 100;
+    if (paise is! num) return '—'; // never show a missing amount as ₹0
+    final value = paise / 100;
     return '₹${value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2)}';
   }
 
