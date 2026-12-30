@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'dart:async';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
+import '../../../core/utils/visible_poller.dart';
 
 class AdminSystemHealthView extends StatefulWidget {
   const AdminSystemHealthView({super.key});
@@ -16,7 +16,7 @@ class _AdminSystemHealthViewState extends State<AdminSystemHealthView> {
   bool _isLoading = true;
   String? _errorMessage;
   Map<String, dynamic>? _healthData;
-  Timer? _autoRefreshTimer;
+  VisiblePoller? _autoRefresh;
   bool _autoRefreshEnabled = false;
 
   @override
@@ -27,7 +27,7 @@ class _AdminSystemHealthViewState extends State<AdminSystemHealthView> {
 
   @override
   void dispose() {
-    _autoRefreshTimer?.cancel();
+    _autoRefresh?.stop();
     super.dispose();
   }
 
@@ -57,9 +57,13 @@ class _AdminSystemHealthViewState extends State<AdminSystemHealthView> {
 
   void _toggleAutoRefresh(bool enabled) {
     setState(() => _autoRefreshEnabled = enabled);
-    _autoRefreshTimer?.cancel();
+    _autoRefresh?.stop();
     if (enabled) {
-      _autoRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) => _loadTelemetry());
+      _autoRefresh = VisiblePoller(
+        interval: () => const Duration(seconds: 15),
+        isVisible: () => mounted && TickerMode.valuesOf(context).enabled,
+        onPoll: _loadTelemetry,
+      )..start();
     }
   }
 

@@ -494,7 +494,7 @@ class _WorkerKycScreenState extends State<WorkerKycScreen> {
                                     borderRadius: BorderRadius.circular(10),
                                     child: Image(
                                       // In a browser the picked file is a blob address, not a path
-                                      image: kIsWeb ? NetworkImage(_docImageFile!.path) : FileImage(File(_docImageFile!.path)) as ImageProvider,
+                                      image: ResizeImage.resizeIfNeeded(800, null, kIsWeb ? NetworkImage(_docImageFile!.path) : FileImage(File(_docImageFile!.path)) as ImageProvider),
                                       height: 140,
                                       width: double.infinity,
                                       fit: BoxFit.cover,

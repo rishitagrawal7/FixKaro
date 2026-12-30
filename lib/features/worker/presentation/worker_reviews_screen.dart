@@ -65,9 +65,7 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
               ? LoadFailedView(onRetry: _loadRatingsAndReviews)
               : RefreshIndicator(
               onRefresh: _loadRatingsAndReviews,
-              child: ListView(
-                padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
-                children: [
+              child: _reviewList([
                   if (_loadFailed)
                     FixKaroErrorState(
                       title: tr('common.load_failed'),
@@ -158,8 +156,19 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                         ),
                       ),
                     )
-                  else
-                    ..._reviews.map((r) {
+                ]),
+            ),
+    );
+  }
+
+  /// The header cards, then one review card per row, built only as it scrolls into view.
+  Widget _reviewList(List<Widget> header) => ListView.builder(
+        padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
+        itemCount: header.length + _reviews.length,
+        itemBuilder: (context, i) => i < header.length ? header[i] : _reviewCard(_reviews[i - header.length]),
+      );
+
+  Widget _reviewCard(Map<String, dynamic> r) {
                       // Only what the customer actually wrote: no made-up praise, name or 5.0 rating
                       final customerName = (r['customerName'] ?? r['userName'] ?? tr('reviews.customer')).toString();
                       final serviceName = (r['serviceName'] ?? '').toString();
@@ -216,11 +225,6 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                           ),
                         ),
                       );
-                    }),
-                ],
-              ),
-            ),
-    );
   }
 
   Widget _buildRatingBar(String label, dynamic countVal, int total) {

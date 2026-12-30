@@ -7,6 +7,7 @@ import '../../../../features/booking/domain/booking_model.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../widgets/dimensional_3d_card.dart';
 import '../../../../core/services/localization_service.dart';
+import '../../../../core/utils/visible_poller.dart';
 
 class CustomerWebChatView extends StatefulWidget {
   final BookingModel? booking;
@@ -30,7 +31,7 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
   bool _isLoading = false;
   bool _isSending = false;
   String? _errorMessage;
-  Timer? _pollingTimer;
+  VisiblePoller? _poller;
 
   List<Map<String, dynamic>> _messages = [];
 
@@ -40,9 +41,11 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
     _loadMessages();
     _markRead();
     if (widget.booking != null) {
-      _pollingTimer = Timer.periodic(const Duration(seconds: 8), (_) {
-        if (mounted) _loadMessages(silent: true);
-      });
+      _poller = VisiblePoller(
+        interval: () => const Duration(seconds: 8),
+        isVisible: () => mounted && TickerMode.valuesOf(context).enabled,
+        onPoll: () => _loadMessages(silent: true),
+      )..start();
     }
   }
 
@@ -57,7 +60,7 @@ class _CustomerWebChatViewState extends State<CustomerWebChatView> {
 
   @override
   void dispose() {
-    _pollingTimer?.cancel();
+    _poller?.stop();
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();

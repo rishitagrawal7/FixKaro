@@ -16,9 +16,14 @@ class WorkerPhotoService {
         checkUploadSize(kind, await picked.length());
         return await picked.readAsBytes();
       }
-      final smaller = await compressForUpload(File(picked.path));
-      checkUploadSize(kind, smaller.lengthSync());
-      return await smaller.readAsBytes();
+      final smaller = await compressForUpload(File(picked.path), document: kind == 'kyc');
+      try {
+        checkUploadSize(kind, smaller.lengthSync());
+        return await smaller.readAsBytes();
+      } finally {
+        // Our temporary copy only: the picked photo stays for the preview and a retry
+        if (smaller.path != picked.path) await _discard(smaller);
+      }
     } on ApiException {
       rethrow;
     } catch (_) {
@@ -31,16 +36,23 @@ class WorkerPhotoService {
   @visibleForTesting
   static Future<Uint8List?> Function(File file, int quality)? compressOverride;
 
-  static Future<File> compressForUpload(File file) async {
+  static Future<void> _discard(File file) async {
+    try {
+      await file.delete();
+    } catch (_) {}
+  }
+
+  /// [document] keeps more quality so the small print on an ID stays readable.
+  static Future<File> compressForUpload(File file, {bool document = false}) async {
     try {
       Uint8List? bytes;
-      for (final quality in const [75, 55, 35]) {
+      for (final quality in document ? const [80, 70, 60] : const [75, 55, 35]) {
         bytes = compressOverride != null
             ? await compressOverride!(file, quality)
             : await FlutterImageCompress.compressWithFile(
                 file.absolute.path,
-                minWidth: 1024,
-                minHeight: 1024,
+                minWidth: document ? 1200 : 1024,
+                minHeight: document ? 1200 : 1024,
                 quality: quality,
                 keepExif: false,
               );

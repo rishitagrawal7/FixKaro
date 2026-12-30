@@ -25,6 +25,7 @@ import 'safety_sheet.dart';
 import 'pay_online.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/l10n/status_labels.dart';
+import '../../../core/utils/visible_poller.dart';
 
 typedef BookingTrackingScreen = ActiveBookingTrackingScreen;
 
@@ -69,7 +70,14 @@ class _ActiveBookingTrackingScreenState
   );
   final WorkerTrackingRepository _trackingRepo =
       WorkerTrackingRepository.instance;
-  Timer? _pollingTimer;
+  late final VisiblePoller _poller = VisiblePoller(
+    interval: () => const Duration(seconds: 10),
+    isVisible: () => mounted && TickerMode.valuesOf(context).enabled,
+    onPoll: () {
+      _pollTick.value++;
+      return _pollTracking();
+    },
+  );
   final ValueNotifier<int> _pollTick = ValueNotifier(0);
   String? _startJobOtp;
   String? _completionPin;
@@ -101,16 +109,12 @@ class _ActiveBookingTrackingScreenState
       });
     }
     _pollTracking();
-    _pollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (!mounted) return;
-      _pollTick.value++;
-      _pollTracking();
-    });
+    _poller.start();
   }
 
   @override
   void dispose() {
-    _pollingTimer?.cancel();
+    _poller.stop();
     _pollTick.dispose();
     _trackingRepo.stopTrackingSession();
     super.dispose();
@@ -145,7 +149,7 @@ class _ActiveBookingTrackingScreenState
           // A completed job is watched until it is paid: the worker confirms the cash after finishing (A-T01)
           final done = serverStatus == BookingStatus.serviceCompleted && _getBooking()?.isAwaitingPayment == false;
           if (done || serverStatus == BookingStatus.cancelled) {
-            _pollingTimer?.cancel();
+            _poller.stop();
             _trackingRepo.stopTrackingSession();
           }
 

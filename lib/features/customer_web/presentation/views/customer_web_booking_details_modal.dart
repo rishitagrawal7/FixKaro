@@ -157,7 +157,9 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
       targetTime = DateTime(targetTime.year, targetTime.month, targetTime.day, 10, 0);
     }
     final diff = targetTime.difference(DateTime.now());
-    if (mounted) {
+    // The banner shows hours and minutes: a tick that changes neither is not worth a rebuild
+    final shown = _timeUntilVisit;
+    if (mounted && (shown == null || shown.inMinutes != diff.inMinutes || shown.isNegative != diff.isNegative)) {
       setState(() => _timeUntilVisit = diff);
     }
   }

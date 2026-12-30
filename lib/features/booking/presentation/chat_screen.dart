@@ -8,6 +8,7 @@ import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_model.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/utils/visible_poller.dart';
 
 /// "HH:mm" in local time for a message's createdAt; empty when it is missing or not a date (never a crash).
 String chatTimeLabel(Object? createdAt) {
@@ -41,7 +42,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // Adaptive polling state — no WebSocket/SSE on the backend, so we use
   // adaptive backoff: fast after activity, backing off to 15 s when idle.
-  Timer? _pollingTimer;
+  late final VisiblePoller _poller = VisiblePoller(
+    interval: () => _pollInterval,
+    isVisible: () => mounted && TickerMode.valuesOf(context).enabled,
+    onPoll: () => _loadMessages(silent: true),
+  );
   Duration _pollInterval = const Duration(seconds: 2);
   int _idleCycles = 0; // consecutive polls without new messages
   int _lastMessageCount = 0;
@@ -53,32 +58,22 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     _loadMessages();
     _markRead();
-    _scheduleNextPoll();
+    _poller.start();
   }
 
   @override
   void dispose() {
-    _pollingTimer?.cancel();
+    _poller.stop();
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  /// Schedule one-shot timer for next poll (avoids overlapping polls).
-  void _scheduleNextPoll() {
-    _pollingTimer?.cancel();
-    _pollingTimer = Timer(_pollInterval, () async {
-      if (!mounted) return;
-      await _loadMessages(silent: true);
-      if (mounted) _scheduleNextPoll();
-    });
   }
 
   /// Reset poll interval to minimum (called after user sends a message).
   void _resetPollBackoff() {
     _idleCycles = 0;
     _pollInterval = _minInterval;
-    _scheduleNextPoll();
+    _poller.reschedule();
   }
 
   /// Advance backoff: increase interval on consecutive idle polls.
@@ -360,7 +355,9 @@ class _ChatScreenState extends State<ChatScreen> {
                                       Padding(
                                         padding: const EdgeInsets.only(bottom: 6),
                                         child: Image(
-                                          image: _photoImage(photo),
+                                          // Decoded at the size shown: a full photo per row runs a cheap phone out of memory
+                                          image: ResizeImage.resizeIfNeeded(
+                                              (200 * MediaQuery.devicePixelRatioOf(context)).round(), null, _photoImage(photo)),
                                           key: const Key('chat_photo'),
                                           width: 200,
                                           fit: BoxFit.cover,

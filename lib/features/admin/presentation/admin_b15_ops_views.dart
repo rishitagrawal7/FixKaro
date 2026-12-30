@@ -1,8 +1,8 @@
 import 'widgets/admin_section_tabs.dart';
-import 'dart:async';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
 import 'admin_action_dialog.dart';
+import '../../../core/utils/visible_poller.dart';
 
 // Shared helper widgets for consistent loading / error+Retry / empty states
 Widget _stateWrapper({
@@ -497,7 +497,11 @@ class AdminLiveOpsWallView extends StatefulWidget {
 
 class _AdminLiveOpsWallViewState extends State<AdminLiveOpsWallView> {
   late final AdminRepository _repo = widget.repository ?? AdminRepository();
-  Timer? _timer;
+  late final VisiblePoller _poller = VisiblePoller(
+    interval: () => const Duration(seconds: 30),
+    isVisible: () => mounted && TickerMode.valuesOf(context).enabled,
+    onPoll: _load,
+  );
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _wall;
@@ -506,11 +510,11 @@ class _AdminLiveOpsWallViewState extends State<AdminLiveOpsWallView> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _load());
+    _poller.start();
   }
 
   @override
-  void dispose() { _timer?.cancel(); super.dispose(); }
+  void dispose() { _poller.stop(); super.dispose(); }
 
   Future<void> _load() async {
     try {

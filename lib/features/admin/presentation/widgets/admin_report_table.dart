@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'admin_pager.dart';
+
 /// Read-only reports keep the original cell widgets and their actions.
 /// Switch to labelled records when a full row would squeeze the values.
 class AdminReportTable extends StatelessWidget {
@@ -11,8 +13,14 @@ class AdminReportTable extends StatelessWidget {
   final List<DataColumn> columns;
   final List<DataRow> rows;
 
+  /// A table lays out every row it is given, so long reports are cut into pages.
+  static const int pageSize = 50;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      rows.length <= pageSize ? _table(rows) : _PagedRows(rows: rows, table: _table);
+
+  Widget _table(List<DataRow> rows) => Builder(builder: (context) {
     final colors = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, box) {
@@ -95,6 +103,32 @@ class AdminReportTable extends StatelessWidget {
           ],
         );
       },
+    );
+  });
+}
+
+class _PagedRows extends StatefulWidget {
+  const _PagedRows({required this.rows, required this.table});
+  final List<DataRow> rows;
+  final Widget Function(List<DataRow>) table;
+
+  @override
+  State<_PagedRows> createState() => _PagedRowsState();
+}
+
+class _PagedRowsState extends State<_PagedRows> {
+  int _page = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    const size = AdminReportTable.pageSize;
+    final pages = (widget.rows.length / size).ceil();
+    final page = _page.clamp(1, pages); // the report may have shrunk since
+    return Column(
+      children: [
+        widget.table(widget.rows.skip((page - 1) * size).take(size).toList()),
+        AdminPager(page: page, hasNext: page < pages, onPage: (p) => setState(() => _page = p)),
+      ],
     );
   }
 }

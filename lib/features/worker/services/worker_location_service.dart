@@ -143,6 +143,8 @@ class WorkerLocationService {
   Timer? _activeTrackingTimer;
   String? _activeTrackingJobId;
   bool _isTracking = false;
+  /// Bumped by every stop, so a start that is still waiting on the GPS knows it has been overtaken.
+  int _generation = 0;
 
   double? _lastSentLat;
   double? _lastSentLng;
@@ -169,6 +171,7 @@ class WorkerLocationService {
 
     stopTracking();
 
+    final generation = _generation;
     _activeTrackingJobId = jobId;
     _isTracking = true;
 
@@ -181,7 +184,7 @@ class WorkerLocationService {
 
     // 1. Verify permissions and GPS service status
     final hasPermission = await _ensurePermissionsAndService();
-    if (!hasPermission || !_isTracking || _activeTrackingJobId != jobId) {
+    if (!hasPermission || generation != _generation) {
       return;
     }
 
@@ -199,6 +202,9 @@ class WorkerLocationService {
     } catch (e) {
       debugPrint('[WorkerLocationService] Initial getCurrentPosition lock: $e');
     }
+
+    // The read above can take 8 s: opening a stream for a finished job would leave GPS running
+    if (generation != _generation) return;
 
     // 3. Android Foreground Service Location Stream
     try {
@@ -306,6 +312,7 @@ class WorkerLocationService {
   void stopTracking() {
     if (!_isTracking && _activeTrackingJobId == null) return;
     debugPrint('[WorkerLocationService] Stopping tracking for job: $_activeTrackingJobId');
+    _generation++;
     _positionStreamSub?.cancel();
     _positionStreamSub = null;
     _activeTrackingTimer?.cancel();

@@ -18,6 +18,7 @@ import '../../../booking/presentation/safety_sheet.dart';
 import '../../../booking/presentation/pay_online.dart';
 import '../widgets/customer_web_responsive_container.dart';
 import '../../../../core/services/localization_service.dart';
+import '../../../../core/utils/visible_poller.dart';
 
 class CustomerWebTrackingView extends StatefulWidget {
   final BookingModel? initialBooking;
@@ -53,7 +54,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     onRecorded: (id) => unawaited(_bookingRepository.syncBookingsFromBackend()),
   );
 
-  Timer? _trackingPollingTimer;
+  VisiblePoller? _poller;
   final ValueNotifier<int> _pollTick = ValueNotifier(0);
 
   @override
@@ -74,7 +75,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
 
   @override
   void dispose() {
-    _trackingPollingTimer?.cancel();
+    _poller?.stop();
     _pollTick.dispose();
     _trackingRepo.stopTrackingSession();
     _bookingRepository.bookingsNotifier.removeListener(_onBookingsChanged);
@@ -130,17 +131,20 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
   // ---- GPS Tracking ----
 
   void _startTrackingPolling() {
-    _trackingPollingTimer?.cancel();
+    _poller?.stop();
     final booking = _activeBooking;
     if (booking == null) return;
     final workerId = booking.assignedProfessional?.id ?? '';
     _trackingRepo.startTrackingSession(booking.id, workerId);
     _pollWorkerLocation(); // immediate first poll
-    _trackingPollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (!mounted) return;
-      _pollTick.value++;
-      _pollWorkerLocation();
-    });
+    _poller = VisiblePoller(
+      interval: () => const Duration(seconds: 10),
+      isVisible: () => mounted && TickerMode.valuesOf(context).enabled,
+      onPoll: () {
+        _pollTick.value++;
+        return _pollWorkerLocation();
+      },
+    )..start();
   }
 
   Future<void> _pollWorkerLocation() async {
@@ -151,7 +155,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
     // A finished job is watched until it is paid: the worker confirms the cash after finishing
     final done = statusEnum == BookingStatus.serviceCompleted ? !booking.isAwaitingPayment : statusEnum.isTerminal;
     if (done) {
-      _trackingPollingTimer?.cancel();
+      _poller?.stop();
       return;
     }
     try {
@@ -173,7 +177,7 @@ class _CustomerWebTrackingViewState extends State<CustomerWebTrackingView> {
         final serverStatus = BookingStatusX.fromString(serverStatusStr);
         final paidUp = serverStatus == BookingStatus.serviceCompleted && _activeBooking?.isAwaitingPayment == false;
         if (paidUp || serverStatus == BookingStatus.cancelled) {
-          _trackingPollingTimer?.cancel();
+          _poller?.stop();
           _trackingRepo.stopTrackingSession();
           return;
         }

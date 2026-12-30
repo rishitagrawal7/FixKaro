@@ -2066,6 +2066,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
     bool isUploading = false;
     bool isSubmitting = false;
     String? uploadError;
+    XFile? failedPhoto; // kept after a dropped upload, so a retry needs no second photo
 
     showModalBottomSheet(
       context: context,
@@ -2076,27 +2077,11 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
       ),
       builder: (bottomCtx) => StatefulBuilder(
         builder: (sheetCtx, setSheetState) {
-          Future<void> pickAndUpload(ImageSource source) async {
-            if (pickedFiles.length >= 3) return;
-            final picker = ImagePicker();
-            final XFile? chosen;
-            try {
-              chosen = await picker.pickImage(
-                source: source,
-                imageQuality: 75,
-                maxWidth: 1280,
-                maxHeight: 1280,
-              );
-            } catch (_) {
-              setSheetState(() => uploadError = tr('err_photo_unreadable'));
-              return;
-            }
-            if (chosen == null) return;
-            final XFile file = chosen;
-
+          Future<void> upload(XFile file) async {
             setSheetState(() {
               isUploading = true;
               uploadError = null;
+              failedPhoto = null;
               pickedFiles.add(file);
             });
 
@@ -2116,9 +2101,29 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
               setSheetState(() {
                 pickedFiles.removeLast();
                 isUploading = false;
+                failedPhoto = file;
                 uploadError = userMessage(e, fallbackKey: 'worker.kyc.upload_failed_please_retry');
               });
             }
+          }
+
+          Future<void> pickAndUpload(ImageSource source) async {
+            if (pickedFiles.length >= 3) return;
+            final picker = ImagePicker();
+            final XFile? chosen;
+            try {
+              chosen = await picker.pickImage(
+                source: source,
+                imageQuality: 75,
+                maxWidth: 1280,
+                maxHeight: 1280,
+              );
+            } catch (_) {
+              setSheetState(() => uploadError = tr('err_photo_unreadable'));
+              return;
+            }
+            if (chosen == null) return;
+            await upload(chosen);
           }
 
           void showSourcePicker() {
@@ -2221,6 +2226,7 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                                     File(pickedFiles[i].path),
                                     width: 80,
                                     height: 80,
+                                    cacheWidth: (80 * MediaQuery.devicePixelRatioOf(context)).round(),
                                     fit: BoxFit.cover,
                                   ),
                           ),
@@ -2260,6 +2266,16 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                     uploadError!,
                     style: const TextStyle(color: FixKaroDesignSystem.errorRose, fontSize: 13),
                   ),
+                  if (failedPhoto != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        key: const Key('proof_retry'),
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: Text(tr('worker.common.retry')),
+                        onPressed: isUploading ? null : () => upload(failedPhoto!),
+                      ),
+                    ),
                   const SizedBox(height: 8),
                 ],
 

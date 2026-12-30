@@ -7,6 +7,7 @@ import '../../../core/network/user_message.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../data/booking_repository.dart';
 import '../../../core/services/localization_service.dart';
+import '../../../core/utils/visible_poller.dart';
 
 /// Customer-facing live worker tracking, server-derived waiting timer,
 /// service confirmation, rating & review, and dispute reporting sheet.
@@ -54,7 +55,11 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
   final BookingRepository _repo = BookingRepository.instance;
   GoogleMapController? _mapController;
 
-  Timer? _pollingTimer;
+  late final VisiblePoller _poller = VisiblePoller(
+    interval: () => const Duration(seconds: 10),
+    isVisible: () => mounted && TickerMode.valuesOf(context).enabled,
+    onPoll: () => _loadTracking(silent: true),
+  );
   Timer? _countdownTimer;
 
   bool _isLoading = true;
@@ -62,21 +67,20 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
   String? _errorMessage;
   Map<String, dynamic>? _trackingData;
 
-  Duration? _remainingWaiting;
+  final ValueNotifier<Duration?> _waiting = ValueNotifier(null);
 
   @override
   void initState() {
     super.initState();
     _loadTracking();
-    _pollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (mounted) _loadTracking(silent: true);
-    });
+    _poller.start();
   }
 
   @override
   void dispose() {
-    _pollingTimer?.cancel();
+    _poller.stop();
     _countdownTimer?.cancel();
+    _waiting.dispose();
     _mapController?.dispose();
     super.dispose();
   }
@@ -106,7 +110,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
   void _stopPollingIfTerminal() {
     final status = _trackingData?['bookingStatus'] as String?;
     if (status == 'COMPLETED' || status == 'CANCELLED') {
-      _pollingTimer?.cancel();
+      _poller.stop();
       _countdownTimer?.cancel();
     }
   }
@@ -115,7 +119,7 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
     final arrival = _trackingData?['workerArrival'] as Map<String, dynamic>?;
     if (arrival == null || arrival['hasArrived'] != true) {
       _countdownTimer?.cancel();
-      _remainingWaiting = null;
+      _waiting.value = null;
       return;
     }
     final expiredAtStr = arrival['waitingExpiredAt'] as String?;
@@ -124,14 +128,14 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
     if (expiredAt == null) return;
 
     final remaining = expiredAt.difference(DateTime.now().toUtc());
-    _remainingWaiting = remaining.isNegative ? Duration.zero : remaining;
+    _waiting.value = remaining.isNegative ? Duration.zero : remaining;
     _countdownTimer?.cancel();
     if (remaining.isNegative) return;
 
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final r = expiredAt.difference(DateTime.now().toUtc());
-      setState(() => _remainingWaiting = r.isNegative ? Duration.zero : r);
+      _waiting.value = r.isNegative ? Duration.zero : r;
       if (r.isNegative) _countdownTimer?.cancel();
     });
   }
@@ -497,11 +501,14 @@ class _BookingTrackingSheetState extends State<BookingTrackingSheet> {
         _StatusBadge(status: status, progress: progress),
         const SizedBox(height: 10),
         if (workerArrived && arrivedAtStr != null) ...[
-          _ArrivalWaitingCard(
-            arrivedAtStr: arrivedAtStr,
-            waitingExpired: waitingExpired,
-            remainingWaiting: _remainingWaiting,
-            isTerminal: status == 'COMPLETED' || status == 'CANCELLED',
+          ValueListenableBuilder<Duration?>(
+            valueListenable: _waiting,
+            builder: (_, remaining, _) => _ArrivalWaitingCard(
+              arrivedAtStr: arrivedAtStr,
+              waitingExpired: waitingExpired,
+              remainingWaiting: remaining,
+              isTerminal: status == 'COMPLETED' || status == 'CANCELLED',
+            ),
           ),
           const SizedBox(height: 10),
         ],
