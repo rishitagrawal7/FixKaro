@@ -66,7 +66,7 @@
 |---|---|
 | See the flags | `powershell -ExecutionPolicy Bypass -File scripts\ops\kill_switch.ps1 -ApiBaseUrl https://<api> -Action status` |
 | Stop new bookings | `… -Action stop -Login`. Add `-Maintenance` to show the maintenance screen to everyone. |
-| Resume (cash-only pilot) | `… -Action resume -Login -KeepPaymentsOff` |
+| Resume (cash-only pilot) | `… -Action resume -Login` (online payments stay off) |
 | Stop online payments only | `… -Action stop-payments -Login` |
 
 The script asks you to type the host name, and the admin token is entered hidden. Apps pick up the change within about a minute. **UNVERIFIED against the live server: try `status` once before day 1.**

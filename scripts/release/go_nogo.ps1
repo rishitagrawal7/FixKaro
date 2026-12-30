@@ -131,7 +131,8 @@ $required = @(
   @{ label = '#142 review 11: customer findings'; prs = @(142) },
   @{ label = '#141 review 11: admin findings'; prs = @(141) },
   @{ label = '#122 review 11 #128-3: extra work ignores a cash claim'; prs = @(122) },
-  @{ label = 'review 11 #124-3, #124-4: no fix PR yet (branch flutter-review11-admin)'; branch = 'flutter-review11-admin' }
+  @{ label = 'review 11 #124-3, #124-4: no fix PR yet (branch flutter-review11-admin)'; branch = 'flutter-review11-admin' },
+  @{ label = 'payments/retry ignores the payment flags: no fix PR yet (branch backend-payments-retry-gate)'; branch = 'backend-payments-retry-gate' }
 )
 # Returns the subjects of the merge commits on origin/main, or $null when that cannot be known now
 function Get-MainMerges {

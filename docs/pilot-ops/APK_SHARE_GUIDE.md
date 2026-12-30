@@ -12,9 +12,9 @@ Result: `build\pilot-release\<version>\` with the APKs and `SHA256SUMS.txt`, plu
 [RELEASES.md](RELEASES.md). **Commit RELEASES.md through a PR and merge it**: it is the record the next release checks
 (until then keep `build\pilot-release`).
 
-**Build before payments are stopped.** While `emergency_disable_payments` is ON (cash-only pilot, checklist step D9) the
-release check refuses every build, updates and forced updates included. This is not solved yet: the founder decides how
-the preflight should treat that one flag. Do not switch payments on for real users just to get a build.
+**Builds and payment flags.** The cash-only setting is `online_payments_enabled` OFF, which does not affect builds.
+While `emergency_disable_payments` is ON (an incident or the D9 drill) the release check refuses every build: end the
+incident first with `kill_switch.ps1 -Action resume-payments` (it does not turn online payments on).
 
 If `git status` shows
 files the build rewrote (`pubspec.lock`, `windows/flutter/...`), restore them with `git checkout -- <file>`.

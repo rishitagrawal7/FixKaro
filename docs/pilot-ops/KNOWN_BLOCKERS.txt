@@ -2,6 +2,7 @@
 # and a space) is a comment and is not printed; "#135 ..." is printed.
 # This is the hand-kept list and does NOT decide GO / NO-GO: the script's next section computes the merged state of the
 # required fixes from origin/main. Delete a line when that blocker is closed. Keep it ASCII. Written 2026-12-30.
+DEPLOY BLOCKER (cash-only pilot): /api/v1/payments/retry creates a gateway order with both payment flags off (BACKEND_PROMPT_PAYMENTS_RETRY.md)
 #137 Config Lifecycle fix not merged (needed before #129)
 #129 database roles + backend image not merged
 Review 11 #128-3 extra work ignores a pending cash claim (fixed only on #122, not merged)

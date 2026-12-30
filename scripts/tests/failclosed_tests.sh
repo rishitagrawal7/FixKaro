@@ -476,7 +476,7 @@ if want gonogo; then
   publish() { gg push -qf origin HEAD:refs/heads/main; }
   git init -q --bare "${T}/gn-origin.git"; git init -q "${N}"; gg remote add origin "$(win "${T}/gn-origin.git")"
   gg commit -q --allow-empty -m base; BASE=$(gg rev-parse HEAD)
-  ALL='113:fix-v3 131:authz 135:utr 139:codex-worker 137:config 129:deploy 142:customer 141:admin 122:fixes5 160:flutter-review11-admin'
+  ALL='113:fix-v3 131:authz 135:utr 139:codex-worker 137:config 129:deploy 142:customer 141:admin 122:fixes5 160:flutter-review11-admin 161:backend-payments-retry-gate'
   mainwith() { gg reset -q --soft "${BASE}"; local p; for p in "$@"; do merged "${p%%:*}" "${p#*:}"; done; publish; }
   without() { local p; for p in ${ALL}; do [ "${p%%:*}" = "$1" ] || printf '%s ' "$p"; done; }
   mainwith ${ALL}
@@ -517,6 +517,7 @@ if want gonogo; then
   mainwith $(without 139); gn "$G" 60; expect 'go_nogo fixes: neither #139 nor #133 is NO-GO' 1 --has 'NOT MERGED  #139 worker app' --has 'required fixes: 2 NOT MERGED'
   mainwith $(without 139) 133:p0; gn "$G" 60; expect 'go_nogo fixes: #133 satisfies the offline OTP fix, not the other #139 line' 1 --has 'MERGED      #139 worker app' --has 'NOT MERGED  #139 worker release'
   mainwith $(without 160); gn "$G" 60; expect 'go_nogo fixes: the review 11 rest branch missing is NO-GO' 1 --has 'NOT MERGED  review 11 #124-3'
+  mainwith $(without 161); gn "$G" 60; expect 'go_nogo fixes: the payments retry branch missing is NO-GO' 1 --has 'NOT MERGED  payments/retry' --has 'required fixes: 1 NOT MERGED'
   mainwith $(without 160) 160:flutter-review11-admin-notes; gn "$G" 60; expect 'go_nogo fixes: a look-alike branch name does not count' 1 --has 'NOT MERGED  review 11 #124-3'
   mainwith $(without 129) 1290:other; gn "$G" 60; expect 'go_nogo fixes: #1290 is not #129' 1 --has 'NOT MERGED  #129'
   mainwith ${ALL} 170:revert-129-deploy; gn "$G" 60; expect 'go_nogo fixes: a reverted PR is NOT MERGED' 1 --has 'NOT MERGED  #129' --has 'required fixes: 1 NOT MERGED'
@@ -586,7 +587,7 @@ param($Root, $Script, $Port)
 $t = ConvertTo-SecureString 'tok-test-zzSECRETzz' -AsPlainText -Force
 $a = @{ ApiBaseUrl = "http://127.0.0.1:$Port"; AllowHttpLocal = $true; Token = $t }
 if ($Script -eq 'daily') { & (Join-Path $Root 'scripts\ops\pilot_daily.ps1') @a -SkipSmoke *>&1 | Out-String -Width 300 }
-else { & (Join-Path $Root 'scripts\ops\kill_switch.ps1') @a -Action stop -ConfirmHost 127.0.0.1 *>&1 | Out-String -Width 300 }
+else { & (Join-Path $Root 'scripts\ops\kill_switch.ps1') @a -Action stop -ConfirmHost 127.0.0.1 -StateDir (Join-Path $PSScriptRoot 'ksstate') *>&1 | Out-String -Width 300 }
 exit $LASTEXITCODE
 EOF
   ops() { run ps "$(win "${T}/ops.ps1")" -Root "$(win "${ROOT}")" -Script "$1" -Port "$2"; }

@@ -161,5 +161,14 @@
 ["go_nogo fixes: direct revert ignored", "scripts/release/go_nogo.ps1", "Where-Object { $_ -like 'Revert \"*' }", "Where-Object { $false }", "gonogo", "a revert made straight on main"],
 ["pilot release: rebuild of an unrecorded version", "scripts/release/make_pilot_release.ps1", "if (Test-Path -LiteralPath $outDir) { Stop-Release", "if ($false) { Stop-Release", "pilotrelease", "same version twice"],
 ["pilot release: source edits during build", "scripts/release/make_pilot_release.ps1", "if ($source.Count -gt 0)", "if ($false)", "pilotrelease", "a source file changed"],
-["pilot release: staging without server check", "scripts/release/make_pilot_release.ps1", "if ($ExpectMode -eq 'staging' -and -not $ServerEnvChecked)", "if ($false)", "pilotrelease", "staging without the server check"]
+["pilot release: staging without server check", "scripts/release/make_pilot_release.ps1", "if ($ExpectMode -eq 'staging' -and -not $ServerEnvChecked)", "if ($false)", "pilotrelease", "staging without the server check"],
+["go_nogo fixes: retry gate not required", "scripts/release/go_nogo.ps1", "branch = 'backend-payments-retry-gate'", "branch = 'flutter-review11-admin'", "gonogo", "the payments retry branch missing"],
+["kill restore: record ignored", "scripts/ops/kill_switch.ps1", "$record = if ($killOn) { Read-Record } else { $null }", "$record = $null", "killswitch", "restores a pre-incident ON"],
+["kill restore: record turns payments ON", "scripts/ops/kill_switch.ps1", "= $record.online_payments_enabled", "= $true", "killswitch", "cash-only stop then resume"],
+["kill restore: stale record restored", "scripts/ops/kill_switch.ps1", "$record = if ($killOn)", "$record = if ($true)", "killswitch", "a stale record"],
+["kill restore: second kill overwrites", "scripts/ops/kill_switch.ps1", "($before['emergency_disable_payments'] -and (Read-Record))", "($false)", "killswitch", "second kill keeps"],
+["kill restore: lifted record kept", "scripts/ops/kill_switch.ps1", "($before['emergency_disable_payments'] -and (Read-Record))", "((Read-Record))", "killswitch", "lifted kill is replaced"],
+["kill restore: no record lifts the kill", "scripts/ops/kill_switch.ps1", "$keptOff = $killOn", "$keptOff = $false; $target['emergency_disable_payments'] = $false", "killswitch", "changes nothing and says"],
+["kill restore: partly done reported done", "scripts/ops/kill_switch.ps1", "if ($keptOff) { Write-Host 'PARTLY", "if ($false) { Write-Host 'PARTLY", "killswitch", "reopens bookings but not payments"],
+["kill restore: non-boolean record trusted", "scripts/ops/kill_switch.ps1", "-is [bool]", "-ne $null", "killswitch", "unreadable record"]
 ]

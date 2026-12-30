@@ -17,6 +17,8 @@ fetch fails) and prints the hand-kept [KNOWN_BLOCKERS.txt](KNOWN_BLOCKERS.txt). 
 - [ ] #137 merged: Config Lifecycle without table creation at runtime
 - [ ] #129 merged: database roles and backend image (after #137)
 - [ ] #122 merged: extra work must not ignore a pending cash claim (#128-3)
+- [ ] `/api/v1/payments/retry` refuses when online payment is off ([BACKEND_PROMPT_PAYMENTS_RETRY.md](BACKEND_PROMPT_PAYMENTS_RETRY.md);
+      `go_nogo.ps1` expects the branch name `backend-payments-retry-gate`)
 - [ ] #124-3 and #124-4 fixed (no PR yet; `FIX_PROMPTS_11.md` 5). `go_nogo.ps1` expects the branch name
       `flutter-review11-admin`.
 
@@ -54,20 +56,23 @@ fetch fails) and prints the hand-kept [KNOWN_BLOCKERS.txt](KNOWN_BLOCKERS.txt). 
 
 ## D. Web apps, data, go / no-go (T-1)
 
-Do these in this order. Online payment is still **on** until D9: the go/no-go fails while `emergency_disable_payments` is ON.
+Do these in this order. Cash only means `online_payments_enabled` **OFF** (D3a). `emergency_disable_payments` stays OFF
+and is for incidents: while it is ON, the build guard (`go_nogo`, `build_all`, `make_pilot_release`) refuses every APK build.
 
 | # | Owner | Do | Expect | Stop / roll back |
 |---|---|---|---|---|
 | D1 | F | Once, so SSH records the server: `PS> ssh -i <key.pem> ubuntu@staging-api.<domain> "bash fixkaro/deploy/staging/server_env_check.sh"` (answer `yes`) | `SERVER ENV OK` | Fix each `FAIL`, `up -d backend`, run again. A host key **warning** later: stop, ask. |
 | D2 | F | `PS> powershell -ExecutionPolicy Bypass -File scripts\release\build_all.ps1 -ApiBaseUrl https://staging-api.<domain> -RazorpayKeyId rzp_test_<yours> -ServerEnvChecked -ServerSshKey <key.pem> -ExpectMode pilot` | `BUILD_ALL OK` | Cash only, so a test key id: this server refuses live keys. |
-| D2a | F | APKs for testers: use `scripts\release\make_pilot_release.ps1` and [APK_SHARE_GUIDE.md](APK_SHARE_GUIDE.md) (it runs `build_all` itself, from a clean `main`). | `PILOT RELEASE ... OK`; `RELEASES.md` committed through a PR (the one allowed exception to A4). Do this before D9. | `REFUSED`: do not share any APK. |
+| D2a | F | APKs for testers: use `scripts\release\make_pilot_release.ps1` and [APK_SHARE_GUIDE.md](APK_SHARE_GUIDE.md) (it runs `build_all` itself, from a clean `main`). | `PILOT RELEASE ... OK`; `RELEASES.md` committed through a PR (the one allowed exception to A4). Build while `emergency_disable_payments` is OFF. | `REFUSED`: do not share any APK. |
 | D3 | F | Upload the web apps: `PS> scp -i <key.pem> -r deploy\staging\web ubuntu@<ip>:~/fixkaro/deploy/staging/` | admin sign-in page opens at `https://staging-admin.<domain>` | Blank page: upload again (GUIDE step 6). |
+| D3a | F | **Before inviting any user (workers included):** Admin web > Feature Flags: set `online_payments_enabled` OFF. Then `PS> powershell -ExecutionPolicy Bypass -File scripts\ops\kill_switch.ps1 -ApiBaseUrl https://staging-api.<domain> -Action status` | the screen reads OFF for `online_payments_enabled`, `emergency_disable_payments` and `payment_youpi_enabled`; status says `Online payments: STOPPED` | Any of the three reads ON: invite nobody. |
 | D4 | F | Admin web > Service Areas: add the pilot pincodes; services and prices as in `PILOT_CONFIRM_SHEET.md`. | pincode `474001` listed | Do **not** run `seed_gwalior_pilot.ts` on the server. |
 | D5 | F | Onboard the pilot workers ([WORKER_RECRUITMENT_AND_ONBOARDING.md](../ops/WORKER_RECRUITMENT_AND_ONBOARDING.md)): install the worker app, sign up, approve KYC in admin. | each worker shows approved and can go online | No approved worker: E and launch cannot run. |
 | D6 | F | `$ bash ~/fixkaro/scripts/staging/smoke.sh --domain <domain>` | exit 0 | Any `FAIL` line: fix first. |
 | D7 | F | `$ bash ~/fixkaro/deploy/staging/server_env_check.sh` | `SERVER ENV OK` | Fix each `FAIL`, `up -d backend`, run again. |
 | D8 | F | `PS> powershell -ExecutionPolicy Bypass -File scripts\release\go_nogo.ps1 -ApiBaseUrl https://staging-api.<domain> -WebUrl https://staging.<domain> -AdminUrl https://staging-admin.<domain> -ServerEnvChecked -ServerSshKey <key.pem> -ServerRestoreTested <date of C4>` | both blocker sections are clear; ends `GO (READ-ONLY)` | `NO-GO`: every reason is a stop. A GO does not cover the phones. |
-| D9 | F | Turn online payment off: `PS> powershell -ExecutionPolicy Bypass -File scripts\ops\kill_switch.ps1 -ApiBaseUrl https://staging-api.<domain> -Action stop-payments -Login` (type the host name), then `-Action status` | `DONE`; `emergency_disable_payments` ON | From now `go_nogo` and `build_all` FAIL on this flag: that is expected. Payment button still shown in an app: stop (#128 item 1). |
+| D9 | F | Kill-switch drill: `PS> powershell -ExecutionPolicy Bypass -File scripts\ops\kill_switch.ps1 -ApiBaseUrl https://staging-api.<domain> -Action stop-payments -Login` (type the host name), then `-Action status` | `DONE`; `emergency_disable_payments` ON | `NOT DONE`: fix before launch. APK builds are refused until D9a is done. |
+| D9a | F | Undo the drill: the same command with `-Action resume-payments -Login`, then `-Action status`. Confirm in Admin web > Feature Flags. | `DONE`; `emergency_disable_payments` OFF, `online_payments_enabled` OFF, `payment_youpi_enabled` OFF | Not all OFF: invite nobody. Payment button shown in an app: stop. |
 
 ## E. Real phones (T-1; two phones + admin on the laptop)
 
@@ -108,4 +113,4 @@ C = customer phone, W = worker phone. **Any fail = no launch.** Details: `REAL_P
 | Money, safety or data problem | `PS> powershell -ExecutionPolicy Bypass -File scripts\ops\kill_switch.ps1 -ApiBaseUrl https://staging-api.<domain> -Action stop -Maintenance -Login` | finish started jobs; call customers; WhatsApp fallback (`PILOT_DAY1.md` §4) |
 | Bad release | `$ bash ~/fixkaro/deploy/staging/rollback.sh --list`, then `rollback.sh --to <commit>` and type `ROLLBACK` (plain `rollback.sh` works only after a `deploy_update.sh`) | run smoke; GUIDE step 13 |
 | Data destroyed (**loses everything after the dump**) | stop bookings, `$ bash ~/fixkaro/deploy/staging/rollback.sh --restore-db backups/<file>.dump` | [ROLLBACK_AND_RESTORE.md](ROLLBACK_AND_RESTORE.md) |
-| Ready again | `kill_switch.ps1 ... -Action resume -Login -KeepPaymentsOff` | watch 30 minutes |
+| Ready again | `kill_switch.ps1 ... -Action resume -Login`, then `-Action status`: online payments stay off | watch 30 minutes |

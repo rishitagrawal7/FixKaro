@@ -349,19 +349,50 @@ fi
 if want killswitch; then
   PORT=$(freeport); serve "${FIX}/fake_api.mjs" "${PORT}"
   cat > "${T}/ks.ps1" <<'EOF'
-param($Root, $Url, $Confirm, [switch]$NoConfirm)
+param($Root, $Url, $Confirm, [switch]$NoConfirm, $Act = 'stop', $State, [switch]$KeepPaymentsOff)
 $t = ConvertTo-SecureString 'tok-test-zzSECRETzz' -AsPlainText -Force
-$a = @{ ApiBaseUrl = $Url; AllowHttpLocal = $true; Token = $t; Action = 'stop' }
+$a = @{ ApiBaseUrl = $Url; AllowHttpLocal = $true; Token = $t; Action = $Act; StateDir = $State; KeepPaymentsOff = $KeepPaymentsOff }
 if (-not $NoConfirm) { $a.ConfirmHost = $Confirm }
 & (Join-Path $Root 'scripts\ops\kill_switch.ps1') @a *>&1 | Out-String -Width 300
 exit $LASTEXITCODE
 EOF
-  ks() { run powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(win "${T}/ks.ps1")" -Root "$(win "${ROOT}")" -Url "http://127.0.0.1:${PORT}" "$@"; }
+  ks() { run powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(win "${T}/ks.ps1")" -Root "$(win "${ROOT}")" -Url "http://127.0.0.1:${PORT}" -State "$(win "${T}/ksstate")" "$@"; }
   patched() { grep -q '^PATCH' "${T}/server.log"; }
   ks -Confirm 'staging-api.other.in'; check 'kill_switch: a wrong host name changes nothing' '[ "${RC}" != 0 ] && ! patched'
   ks -Confirm '127.0.0'; check 'kill_switch: part of the host name changes nothing' '[ "${RC}" != 0 ] && ! patched'
   ks -NoConfirm; check 'kill_switch: without a console to type on, nothing changes' '[ "${RC}" != 0 ] && ! patched'
   ks -Confirm '127.0.0.1'; check 'kill_switch: the right host name applies (control)' '[ "${RC}" = 0 ] && patched && ! grep -q zzSECRETzz "${T}/out"'
+
+  # resume must never turn online payments on by itself
+  fake_auth='Bearer tok-test-zzSECRETzz'   # the fake API's test token
+  flag() { curl -s -o /dev/null -X PATCH -H "Authorization: ${fake_auth}" -H 'Content-Type: application/json' -d "{\"enabled\":$2}" "http://127.0.0.1:${PORT}/api/v1/admin/feature-flags/$1"; }
+  is() { curl -s "http://127.0.0.1:${PORT}/api/v1/config/flags" | grep -q "\"key\":\"$1\",\"enabled\":$2"; }
+  act() { ks -Confirm '127.0.0.1' -Act "$@"; }
+  REC="${T}/ksstate/127.0.0.1.json"
+  start() { rm -rf "${T}/ksstate"; flag emergency_disable_payments "$1"; flag online_payments_enabled "$2"; }
+
+  start false false; act stop; act resume
+  check 'kill_switch: cash-only stop then resume keeps online payments off' '[ "${RC}" = 0 ] && is online_payments_enabled false && is emergency_disable_payments false && is new_bookings_enabled true && [ ! -e "${REC}" ]'
+  start false false; act stop-payments; flag online_payments_enabled true; act resume-payments
+  check 'kill_switch: resume-payments restores a pre-incident OFF' '[ "${RC}" = 0 ] && is online_payments_enabled false && is emergency_disable_payments false'
+  start false true; act stop-payments; flag online_payments_enabled false; act resume-payments
+  check 'kill_switch: resume-payments restores a pre-incident ON (control)' '[ "${RC}" = 0 ] && is online_payments_enabled true && is emergency_disable_payments false'
+  start false false; act stop-payments; flag online_payments_enabled true; act stop; act resume
+  check 'kill_switch: a second kill keeps the first record' '[ "${RC}" = 0 ] && is online_payments_enabled false'
+  start false true; act stop-payments; flag emergency_disable_payments false; flag online_payments_enabled false; act stop-payments; act resume-payments
+  check 'kill_switch: a record left by a lifted kill is replaced' '[ "${RC}" = 0 ] && is online_payments_enabled false'
+  start false true; act stop-payments; flag emergency_disable_payments false; flag online_payments_enabled false; act resume
+  check 'kill_switch: a stale record is not restored' '[ "${RC}" = 0 ] && is online_payments_enabled false'
+  start true false; : > "${T}/server.log"; act resume
+  check 'kill_switch: no record, payments off: the flag is left alone' '[ "${RC}" = 0 ] && is emergency_disable_payments false && is online_payments_enabled false && ! grep -q "PATCH.*online_payments_enabled" "${T}/server.log" && grep -q "No pre-incident record" "${T}/out"'
+  start true true; : > "${T}/server.log"; act resume-payments
+  check 'kill_switch: no record, flag ON: resume-payments changes nothing and says what to set' '[ "${RC}" != 0 ] && ! patched && is emergency_disable_payments true && grep -q "set online_payments_enabled OFF" "${T}/out"'
+  start true true; act resume
+  check 'kill_switch: no record, flag ON: resume reopens bookings but not payments' '[ "${RC}" != 0 ] && is new_bookings_enabled true && is emergency_disable_payments true && grep -q "PARTLY DONE" "${T}/out"'
+  start true true; mkdir -p "${T}/ksstate"; echo '{"online_payments_enabled":"yes"}' > "${REC}"; act resume-payments
+  check 'kill_switch: an unreadable record is ignored' '[ "${RC}" != 0 ] && is emergency_disable_payments true'
+  start false false; act stop; act resume -KeepPaymentsOff
+  check 'kill_switch: -KeepPaymentsOff touches no payment flag and keeps the record' '[ "${RC}" = 0 ] && is emergency_disable_payments true && [ -e "${REC}" ]'
 fi
 
 # ---------------------------------------------------------------------------------------------------------------

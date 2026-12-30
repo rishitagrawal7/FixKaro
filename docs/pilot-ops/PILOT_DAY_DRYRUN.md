@@ -19,8 +19,12 @@ On the day use `https://staging-api.<domain>`, drop `-AllowHttpLocal`, and use `
 |---|---|---|
 | `-Action status` | flag table with `before`; `New bookings: OPEN` | 0 |
 | `-Action stop` | three `OK` lines; `New bookings: STOPPED   Online payments: STOPPED`; `DONE: stop applied` | 0 |
-| `-Action resume -KeepPaymentsOff` | `New bookings: OPEN   Online payments: STOPPED`; `DONE: resume applied` | 0 |
+| `-Action resume` | `New bookings: OPEN   Online payments: STOPPED`; `DONE: resume applied` (`online_payments_enabled` goes back to what it was before `stop`) | 0 |
 | `-Action stop-payments` | `emergency_disable_payments ON`; `DONE: stop-payments applied` | 0 |
+| `-Action resume-payments` | `emergency_disable_payments off`; `Online payments: STOPPED`; `DONE: resume-payments applied` | 0 |
+
+The pre-incident value is noted in `%LOCALAPPDATA%\FixKaro\kill_switch\<host>.json` (true/false only). Run stop and
+resume from the same laptop; without the note `online_payments_enabled` is not changed.
 
 `NOT DONE` or `FAIL` means nothing can be assumed: run `-Action status` again.
 
