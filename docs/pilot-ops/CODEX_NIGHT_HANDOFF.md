@@ -77,15 +77,17 @@ Customer support and tap-through work belongs to Agent 5 (#138 and #142). Admin 
 
 ## Follow-up review queue
 
-The following branches are independent. Suggested order is Worker, Admin web, then shared polish. CI NOT run. Each code PR records its local test count, exact head and reviewer verdict.
+Review #158 before upgrading older Worker devices. It includes #149. Admin web and shared polish are independent. CI NOT run. Each code PR records its local test count, exact head and reviewer verdict.
 
 | PR | Branch | Scope |
 | --- | --- | --- |
+| [#158](https://github.com/rishitagrawal7/FixKaro/pull/158) | codex-worker-queue-recovery | Android Truecaller test variants and same-worker unsent notices. Includes #149. |
 | [#149](https://github.com/rishitagrawal7/FixKaro/pull/149) | codex-worker-2 | Offer expiry, acknowledged actions, payout amounts, small screens and battery guide |
 | [#153](https://github.com/rishitagrawal7/FixKaro/pull/153) | codex-admin-web | Console navigation, filters, tables, panels and 159 route checks |
 | [Shared polish](https://github.com/rishitagrawal7/FixKaro/pulls?q=head%3Acodex-smooth) | codex-smooth | Customer notifications, Worker ratings, Admin audit and shared loading, empty and retry panels |
 
 ~~~text
+review codex-worker-queue-recovery at a07ecb0d32a1f03850490d5d94afee322cbf8ed4
 review codex-worker-2 at 20b06410d8b2fd08b4d7dc915696034f7abaeee0
 review codex-admin-web at 9272ea7941beb87cc907c86f63d51167c1a61cf5
 ~~~
@@ -96,7 +98,14 @@ After fetching, paste this in PowerShell to print the review line for the commit
 "review codex-smooth at $(git rev-parse origin/codex-smooth)"
 ~~~
 
-Test populated audit records and short panels in a browser, and refresh notifications and ratings with limited connectivity on a device. Review #147 for ticket separation. Batch 12 also flags older Worker offline queues and expense/progress responses. These need follow-up outside the presentation changes.
+Test populated audit records and short panels in a browser, and refresh notifications and ratings with limited connectivity on a device. Review #147 for ticket separation. For #158, verify the offline upgrade, OK and ledger refresh on a phone. Agent 1 should check 401 retries across accounts. Batch 12 expense and progress responses still need follow-up.
+
+### Hindi for native review on #158
+- नहीं भेजा गया: काम {ref} शुरू करने की जानकारी। काम खोलें और कोड फिर डालें।
+- नहीं भेजा गया: काम {ref} पूरा करने की जानकारी। काम खोलें और कोड फिर डालें।
+- आप काम के लिए उपलब्ध हैं या नहीं, फिर से चुनें।
+- काम की स्थिति और कमाई की पुष्टि नहीं हुई है।
+- ठीक है
 
 ### Hindi for native review on #149
 - नए काम के लिए आप ऑफ़लाइन हैं। जाने से पहले मौजूदा काम की स्थिति देखें।
