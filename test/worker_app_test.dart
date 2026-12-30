@@ -153,19 +153,12 @@ void main() {
     });
 
     group('Task status transitions', () {
-      setUp(() async {
-        await loginRegisteredWorker();
-      });
-
-      String getPendingTaskId() {
-        return repo.tasksNotifier.value
-            .firstWhere((t) => t.status == WorkerTaskStatus.pending)
-            .id;
-      }
-
       test('acceptTask changes status to accepted', () async {
-        final taskId = getPendingTaskId();
-        await repo.acceptTask(taskId);
+        final (repo, backend) = await signedIn();
+        final taskId = backend.addBooking().id;
+        await repo.refreshTasksFromBackend();
+        expect(await repo.acceptTask(taskId), isTrue);
+        expect(backend.bookings[taskId]?.workerId, workerProfileId);
         expect(repo.getTaskById(taskId)!.status,
             equals(WorkerTaskStatus.accepted));
       });
@@ -304,16 +297,18 @@ void main() {
       });
 
       test('rejectTask updates status to rejected with reason', () async {
-        await loginRegisteredWorker();
-        final task = repo.tasksNotifier.value.first;
+        final (repo, backend) = await signedIn();
+        final task = backend.addBooking(status: 'ASSIGNED', assigned: true);
+        await repo.refreshTasksFromBackend();
         await repo.rejectTask(task.id, 'Too far');
         expect(repo.getTaskById(task.id)!.status, equals(WorkerTaskStatus.rejected));
         expect(repo.getTaskById(task.id)!.rejectReason, equals('Too far'));
       });
 
       test('cancelTask updates status to rejected with cancellation reason', () async {
-        await loginRegisteredWorker();
-        final task = repo.tasksNotifier.value.first;
+        final (repo, backend) = await signedIn();
+        final task = backend.addBooking(status: 'ASSIGNED', assigned: true);
+        await repo.refreshTasksFromBackend();
         await repo.cancelTask(task.id, 'Customer door locked');
         expect(repo.getTaskById(task.id)!.status, equals(WorkerTaskStatus.rejected));
         expect(repo.getTaskById(task.id)!.rejectReason, equals('Customer door locked'));

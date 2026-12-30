@@ -151,7 +151,7 @@ void main() {
     expect(WorkerOfflineSyncService.instance.queueNotifier.value, isEmpty);
   });
 
-  test('legacy availability and verification codes are discarded without replay', () async {
+  test('legacy availability and verification codes become failed notices without replay', () async {
     final sync = WorkerOfflineSyncService.instance;
     final network = WorkerConnectivityService.instance.isOnlineNotifier;
     final wasOnline = network.value;
@@ -191,7 +191,12 @@ void main() {
 
     await sync.processQueue(ignoreBackoff: true);
     expect(sent, isEmpty);
-    expect(sync.queueNotifier.value, isEmpty);
+    expect(sync.queueNotifier.value, hasLength(3));
+    for (final notice in sync.queueNotifier.value) {
+      expect(notice.syncStatus, WorkerSyncState.failed);
+      expect(notice.payload, isEmpty);
+      expect(jsonEncode(notice.toJson()), isNot(contains('9999')));
+    }
   });
 
   test('an unknown status or malformed cash due never becomes zero or the total', () async {

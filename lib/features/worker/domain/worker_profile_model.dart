@@ -14,6 +14,7 @@ class WorkerProfile {
   final List<String> selectedServices;
   final bool isOnline;
   final String currentCity;
+  final bool ledgerConfirmed;
   final double todayEarnings;
   final double weekEarnings;
 
@@ -35,12 +36,12 @@ class WorkerProfile {
   }
 
   // The figures to show: null when unknown, including one counted on an earlier day, week or month
-  double? get earnedToday => todayEarnings > 0 && _sameDay(earningsDate, clock()) ? todayEarnings : null;
-  double? get earnedThisWeek => weekEarnings > 0 && _sameWeek(earningsDate, clock()) ? weekEarnings : null;
+  double? get earnedToday => (ledgerConfirmed || todayEarnings > 0) && _sameDay(earningsDate, clock()) ? todayEarnings : null;
+  double? get earnedThisWeek => (ledgerConfirmed || weekEarnings > 0) && _sameWeek(earningsDate, clock()) ? weekEarnings : null;
   double? get earnedThisMonth {
-    final read = lastCacheUpdatedAt?.toLocal();
+    final read = (ledgerConfirmed ? earningsDate : lastCacheUpdatedAt)?.toLocal();
     final now = clock();
-    return monthEarnings > 0 && read != null && read.year == now.year && read.month == now.month ? monthEarnings : null;
+    return (ledgerConfirmed || monthEarnings > 0) && read != null && read.year == now.year && read.month == now.month ? monthEarnings : null;
   }
 
   /// This profile after a finished job: a new day or week starts from zero.
@@ -93,6 +94,7 @@ class WorkerProfile {
     this.selectedServices = const [],
     this.isOnline = false,
     this.currentCity = '',
+    this.ledgerConfirmed = false,
     this.todayEarnings = 0,
     this.weekEarnings = 0,
     this.earningsDate,
@@ -145,6 +147,7 @@ class WorkerProfile {
     List<String>? selectedServices,
     bool? isOnline,
     String? currentCity,
+    bool? ledgerConfirmed,
     double? todayEarnings,
     double? weekEarnings,
     DateTime? earningsDate,
@@ -175,6 +178,7 @@ class WorkerProfile {
       selectedServices: selectedServices ?? this.selectedServices,
       isOnline: isOnline ?? this.isOnline,
       currentCity: currentCity ?? this.currentCity,
+      ledgerConfirmed: ledgerConfirmed ?? this.ledgerConfirmed,
       todayEarnings: todayEarnings ?? this.todayEarnings,
       weekEarnings: weekEarnings ?? this.weekEarnings,
       earningsDate: earningsDate ?? this.earningsDate,
@@ -208,6 +212,7 @@ class WorkerProfile {
         'selectedServices': selectedServices,
         'isOnline': isOnline,
         'currentCity': currentCity,
+        'ledgerConfirmed': ledgerConfirmed,
         'todayEarnings': todayEarnings,
         'weekEarnings': weekEarnings,
         'earningsDate': earningsDate?.toIso8601String(),
@@ -302,6 +307,7 @@ class WorkerProfile {
       currentCity: json['currentCity'] as String? ?? '',
       todayEarnings: (json['todayEarnings'] as num?)?.toDouble() ?? 0,
       weekEarnings: (json['weekEarnings'] as num?)?.toDouble() ?? 0,
+      ledgerConfirmed: json['ledgerConfirmed'] == true,
       earningsDate: DateTime.tryParse(json['earningsDate']?.toString() ?? ''),
       cashInHand: (json['cashInHand'] as num?)?.toDouble() ?? 0,
       cashInHandLoaded: json['cashInHandLoaded'] as bool? ?? false,

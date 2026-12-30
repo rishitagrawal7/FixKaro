@@ -2,17 +2,29 @@
 
 ## Review and merge order
 
-Review #139 first, then #143, then the handoff PR. The two code PRs are independent. Skip #130 and #133. No merges performed.
+Main includes #139, #143 and #145 in that order. Skip #130 and #133.
+
+## Worker follow-up
+
+[Worker offers and payouts](https://github.com/rishitagrawal7/FixKaro/pulls?q=head%3Acodex-worker-2) covers signed-out actions, offer replacement, payout precision, mid-job recovery and battery guidance. Review the pushed head after fetching.
+
+~~~powershell
+"review codex-worker-2 at $(git rev-parse origin/codex-worker-2)"
+~~~
+
+W08 still needs a server deadline. W09, W22 and W23 still need pilot phone checks. Reopening a repository in a test cannot verify Android process death or push delivery.
+
+## Previous PRs
 
 PR | Branch | Reviewed or archived head | Verdict | Change
 ---|---|---|---|---
-[#139](https://github.com/rishitagrawal7/FixKaro/pull/139) | codex-worker | 99ad95d3d386d1f5d0b7a6795050bf8dce7524ed | MERGE-READY | Offline OTP/PIN block, status and cash confirmation, KYC, support, notices, deletion and payout journey
+[#139](https://github.com/rishitagrawal7/FixKaro/pull/139) | codex-worker | f98172a29e0cb35fc0d27dcb50458a9c2081ef71 | MERGE-READY | Offline OTP/PIN block, status and cash confirmation, KYC, support, notices, deletion and payout journey
 [#143](https://github.com/rishitagrawal7/FixKaro/pull/143) | codex-truecaller-fallback | 7f17dcc1baee13de48906b47b93d2e7c4d74d513 | MERGE-READY while disabled | Shared Worker and Customer fallback UI, fake SDK tests and provider plan
 [#130](https://github.com/rishitagrawal7/FixKaro/pull/130) | flutter-worker-gaps | 22730156a5e1230d7ede27964db9b77a542de7e8 | Closed, superseded by #139 | Worker audit
 [#133](https://github.com/rishitagrawal7/FixKaro/pull/133) | flutter-worker-p0 | b66f35124663f4060c03991065a4ae86f7fd3ae9 | Closed, superseded by #139 | Worker server confirmation
 
 ```text
-review codex-worker at 99ad95d3d386d1f5d0b7a6795050bf8dce7524ed
+review codex-worker at f98172a29e0cb35fc0d27dcb50458a9c2081ef71
 review codex-truecaller-fallback at 7f17dcc1baee13de48906b47b93d2e7c4d74d513
 ```
 
@@ -23,7 +35,7 @@ review flutter-worker-gaps at 22730156a5e1230d7ede27964db9b77a542de7e8
 review flutter-worker-p0 at b66f35124663f4060c03991065a4ae86f7fd3ae9
 ```
 
-Both active heads passed independent review, scope checks, Gitleaks and Flutter analysis with zero errors and warnings. Full Flutter tests passed separately (#139 1,543 and #143 1,536). CI NOT run (billing blocked). Combined branches have not been tested.
+Both earlier code heads passed independent review, scope checks, Gitleaks and Flutter analysis with zero errors and warnings. Full Flutter tests passed separately (#139 1,598 and #143 1,536). CI NOT run (billing blocked). Combined branches have not been tested.
 
 Customer support and tap-through work belongs to Agent 5 (#138 and #142). Admin alerts, money and operations belong to Agent 1 (#122 and #141). No duplicate app branches opened. Existing test/journeys_test.dart covers admin manual assignment and cash disputes. Customer web stays closed. Verify Admin at 1366×768 and tablet widths after integration. This review does not certify those branches.
 
@@ -32,6 +44,14 @@ Customer support and tap-through work belongs to Agent 5 (#138 and #142). Admin 
 - Agent 2 should isolate worker-origin support tickets in backend/src/controllers/worker.controller.ts at 4291, 4313, 4350 and 4411. Return actual net ledger credit or period earnings for completion at 1703 and 1715. The gross bill cannot stand in for earnings.
 - [[DECIDE]] Founder to define how to resolve cash discrepancies and failed proof uploads. Keep exact cash and proof requirements meanwhile.
 - [[DECIDE]] Confirm a permission-free SMS grant with Truecaller or review phone permissions separately. No permissions added. Keep login_truecaller_fallback_enabled OFF. The shipped adapter returns unavailable and offers normal OTP. Agent 2 needs the state and proof endpoints in #143's TRUECALLER_FALLBACK_PLAN.md. Require provider validation and server-issued login before activation.
+
+## Worker upgrade recovery
+
+[Worker recovery PR](https://github.com/rishitagrawal7/FixKaro/pulls?q=head%3Acodex-worker-queue-recovery) includes #149. Review before upgrading a phone with an older queue. Check the offline start, completion and availability notices, OK, sign-out and same-worker login. Compare job state and ledger after reconnect. CI NOT run.
+
+```powershell
+"review codex-worker-queue-recovery at $(git rev-parse origin/codex-worker-queue-recovery)"
+```
 
 ## Real phone checks
 
