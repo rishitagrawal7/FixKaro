@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -8,7 +9,7 @@ import 'fake_backend.dart';
 /// [FakeBackend] plus what the cross-app journeys need: failure injection, idempotency keys, and the
 /// payout, payment-refund and support-ticket routes. Route rules are cited from backend/src.
 enum Fault {
-  /// The request never reaches the server.
+  /// The request never reaches the server, as a phone reports it (the web throws a ClientException).
   offline,
 
   /// The server answers 500 and changes nothing.
@@ -82,7 +83,7 @@ class JourneyBackend extends FakeBackend {
     switch (fault) {
       case Fault.offline:
         calls.add(call);
-        throw http.ClientException('Failed host lookup');
+        throw const SocketException('Failed host lookup');
       case Fault.serverError:
         calls.add(call);
         return _refuse(500, 'INTERNAL_SERVER_ERROR', rawServerText);
@@ -124,6 +125,7 @@ class JourneyBackend extends FakeBackend {
   }
 
   final List<int> settlements = [];
+  static const refundApprovalLimitPaise = 200000;
   int get _settled => settlements.fold(0, (sum, a) => sum + a);
   int get _cashInHand => bookings.values.where((b) => b.cashConfirmed).fold<int>(0, (sum, b) => sum + b.totalPaise) - _settled;
 
@@ -219,7 +221,17 @@ class JourneyBackend extends FakeBackend {
       if (status == 'PAID') p['providerReference'] = utr;
       return _data({...p});
     }
-    // admin.controller.ts:2300-2420
+    // admin.controller.ts:4578-4600: the same worker again is a 200, a taken booking a 409
+    if (method == 'POST' && path == '/admin/dispatch/assign') {
+      final b = bookings[body['bookingId']];
+      if (b != null && b.status == 'ASSIGNED' && b.workerId != null) {
+        return b.workerId == body['workerId']
+            ? _data({'bookingId': b.id, 'workerId': b.workerId, 'status': b.status})
+            : _refuse(409, 'BOOKING_ALREADY_ASSIGNED', 'This booking already has a professional.');
+      }
+      return null;
+    }
+    // admin.controller.ts:2300-2430
     if (method == 'GET' && path == '/admin/payments') return _data(payments);
     if (method == 'POST' && s.length == 4 && s[0] == 'admin' && s[1] == 'payments' && s[3] == 'refund') {
       final found = payments.where((p) => p['id'] == s[2]);
@@ -228,6 +240,10 @@ class JourneyBackend extends FakeBackend {
       final already = refunds.where((r) => r['paymentId'] == p['id']).fold<int>(0, (sum, r) => sum + (r['amountPaise'] as int));
       if (already + paise > (p['amountPaise'] as int)) {
         return _refuse(400, 'OVER_REFUND_ERROR', 'Refund amount exceeds what is left on this payment.');
+      }
+      // Over the approval limit: 202, nothing is refunded (admin.controller.ts:2384-2432)
+      if (paise > refundApprovalLimitPaise) {
+        return _json(202, {'success': true, 'pendingApproval': true, 'approvalId': 'APR-REF-1'});
       }
       refunds.add({'id': 'rf-${refunds.length + 1}', 'paymentId': p['id'], 'amountPaise': paise});
       p['status'] = 'REFUNDED';

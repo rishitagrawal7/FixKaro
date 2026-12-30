@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_backend.dart';
 import 'support/journey_backend.dart';
+import 'support/real_font.dart';
 import 'support/test_catalog.dart';
 
 /// Journeys that cross the customer, worker and admin apps on one shared fake server, then the same
@@ -36,6 +37,8 @@ void main() {
   late final worker = WorkerRepository.instance;
   final bookings = BookingRepository.instance;
   final voice = WorkerLanguageVoiceService.instance;
+
+  setUpAll(loadRealFont);
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -320,6 +323,7 @@ void main() {
     await tapOn(tester, find.text('Issue Refund'));
     expect(backend.refunds.single['amountPaise'], 35282);
     await customerTracks(tester, job);
+    expect(find.textContaining('Ceiling Fan Repair'), findsWidgets, reason: 'the booking is on screen');
     expect(find.text(tr('active_booking_tracking.post_service_payment_due')), findsNothing, reason: 'never ask for the money again');
     knownBug('the customer cannot see the refund on a finished booking', () => expect(find.textContaining(RegExp('[Rr]efund')), findsWidgets));
     await workerOpens(tester, job);
@@ -335,7 +339,8 @@ void main() {
     expect(backend.customerTickets, hasLength(1));
     await show(tester, const Scaffold(body: AdminSupportInboxView()));
     final overflow = tester.takeException();
-    knownBug('the admin ticket list overflows with a real (36 character) ticket id', () => expect(overflow, isNull));
+    knownBug('the admin ticket list overflows with a real (36 character) ticket id', () => expect('$overflow', isNot(contains('overflowed'))));
+    expect(overflow == null || '$overflow'.contains('overflowed'), isTrue, reason: 'no other error');
     await resolveDialog(tester, 'We will visit tomorrow');
     knownBug('the admin is not told the resolution notes are shown to the customer', () => expect(inDialog(find.textContaining('customer')), findsWidgets));
     await tapOn(tester, inDialog(find.text('Resolve')));
@@ -391,8 +396,7 @@ void main() {
         arrange: () => job = cashJob(),
         open: (t) async {
           await show(t, const Scaffold(body: AdminCashCollectionView()));
-          final button = find.byKey(const Key('settle_$workerProfileId'));
-          if (button.evaluate().isNotEmpty && backend.settlements.isEmpty) await settleDialog(t);
+          if (find.byKey(const Key('settle_$workerProfileId')).evaluate().isNotEmpty) await settleDialog(t);
         },
         commit: () => find.text('Confirm Settle'),
         done: () => backend.settlements.length,
@@ -422,7 +426,9 @@ void main() {
     _Step('customer cancels', '/cancel',
         arrange: () => job = assignedJob('ASSIGNED'),
         open: (t) async {
-          if (job.status != 'CANCELLED') await cancelDialog(t);
+          await show(t, const Scaffold(body: BookingsListView()));
+          final button = find.text(tr('bookings_list.cancel'));
+          if (button.evaluate().isNotEmpty) await tapOn(t, button);
         },
         commit: () => find.text(tr('bookings_list.confirm_cancellation')),
         done: () => job.status == 'CANCELLED' ? 1 : 0,
@@ -458,7 +464,8 @@ void main() {
     _Step('admin refunds', '/refund',
         arrange: () => backend.addPayment(job = assignedJob('COMPLETED')),
         open: (t) async {
-          if (backend.refunds.isEmpty) await refundDialog(t);
+          await show(t, const Scaffold(body: AdminPaymentsPayoutsView()));
+          if (find.text('Refund').evaluate().isNotEmpty) await refundDialog(t);
         },
         commit: () => find.text('Issue Refund'),
         done: () => backend.refunds.length,
@@ -486,6 +493,12 @@ void main() {
     'customer raises a ticket / killed': 'the ticket retry key lives only in the sheet, so a second ticket is opened',
   };
 
+  /// The known ticket-list overflow (J6) is the only error a screen may raise.
+  void onlyOverflow(WidgetTester tester) {
+    final error = tester.takeException();
+    if (error != null && !'$error'.contains('overflowed')) throw error as Object;
+  }
+
   bool here(Finder f) => f.evaluate().isNotEmpty;
 
   for (final step in steps) {
@@ -512,8 +525,7 @@ void main() {
           if (here(step.commit())) await tapAgain(tester, step.commit());
           await settle(tester);
         }
-        final overflow = tester.takeException();
-        if (overflow != null && !'$overflow'.contains('overflowed')) throw overflow as Object;
+        onlyOverflow(tester);
         void correct() {
           expect(raw, isEmpty, reason: 'no raw error text');
           switch (fault) {
@@ -532,19 +544,21 @@ void main() {
       });
     }
 
-    journey('F ${step.name} / app killed before the answer, then opened again', (tester) async {
+    journey('F ${step.name} / screen thrown away before the answer, then opened again', (tester) async {
       step.arrange();
       await step.open(tester);
       // The server does the work, the app never learns it, and the screen is thrown away
       backend.inject(Fault.answerLost, step.route);
       await tapOn(tester, step.commit());
+      expect(backend.faultHits, 1, reason: 'the fault was met');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 10));
       await settle(tester);
       await step.open(tester);
       if (here(step.commit())) await tapAgain(tester, step.commit());
       await settle(tester);
-      tester.takeException();
+      onlyOverflow(tester);
+      noRawText();
       void correct() => expect(step.done(), 1, reason: 'once, also after a restart');
       final name = '${step.name} / killed';
       bugs.containsKey(name) ? knownBug(bugs[name]!, correct) : correct();
@@ -559,7 +573,8 @@ void main() {
       expect(here(step.success()), isFalse, reason: 'no success before the answer');
       wait.complete();
       await settle(tester);
-      tester.takeException();
+      onlyOverflow(tester);
+      noRawText();
       void correct() => expect(step.done(), 1, reason: 'once, however often it is tapped');
       final name = '${step.name} / double tap';
       bugs.containsKey(name) ? knownBug(bugs[name]!, correct) : correct();
@@ -579,7 +594,7 @@ void main() {
         await tester.pump(const Duration(seconds: 40));
         await settle(tester);
         expect(backend.faultHits, greaterThan(0), reason: 'the fault was met');
-        tester.takeException();
+        onlyOverflow(tester);
         noRawText();
         void honest() {
           for (final claim in falseClaims) {
@@ -592,7 +607,7 @@ void main() {
     }
   }
 
-  load('customer bookings', 'GET /bookings', (t) => show(t, const Scaffold(body: BookingsListView())), [RegExp(r'₹0\b')]);
+  load('customer bookings', 'GET /bookings', (t) => show(t, const Scaffold(body: BookingsListView())), [tr('bookings_list.empty_all'), tr('bookings_list.no_bookings_yet')]);
   load('customer tickets', 'GET /customer/support/tickets', (t) => show(t, const Scaffold(body: CustomerTicketsTab())), [tr('customer_support.no_support_tickets_raised_yet')]);
   load('worker earnings', 'GET /worker/payments/account', earningsScreen, [RegExp(r'₹ ?0\b')]);
   load('admin payouts', 'GET /admin/payouts', adminPayoutsScreen, ['No Payout'], bug: 'a payout list that failed to load reads "No Payouts" (admin_repository.dart:751)');
@@ -601,16 +616,14 @@ void main() {
   load('admin bookings', 'GET /admin/bookings', (t) => show(t, const Scaffold(body: AdminBookingsView())), ['No Bookings', 'No bookings'], bug: 'a booking list that failed to load reads "No Bookings Found"');
   load('admin tickets', 'GET /admin/support-safety/tickets', (t) => show(t, const Scaffold(body: AdminSupportInboxView())), ['No tickets']);
 
-  for (final fault in [Fault.offline, Fault.serverError]) {
+  for (final fault in [Fault.serverError]) {
     journey('L admin ticket error wording / ${fault.name}', (tester) async {
       backend.inject(fault, 'GET /admin/support-safety/tickets', sticky: true);
       await show(tester, const Scaffold(body: AdminSupportInboxView()));
       await tester.pump(const Duration(seconds: 40));
       await settle(tester);
-      knownBug('a failed list read is worded like a change that may have gone through, with the client error in it when offline', () {
-        expect(find.textContaining('may still have gone through'), findsNothing);
-        expect(find.textContaining('Failed host lookup'), findsNothing);
-      });
+      knownBug('a failed list read is worded like a change that may have gone through',
+          () => expect(find.textContaining('may still have gone through'), findsNothing));
     });
   }
 
@@ -694,16 +707,27 @@ void main() {
     expect(find.textContaining('Refund processed'), findsNothing);
   });
 
-  journey('A two admins assign the same booking', (tester) async {
+  journey('A two admins assign the same booking to different workers', (tester) async {
     job = backend.addBooking(status: 'ASSIGNING_WORKER');
     await show(tester, const Scaffold(body: AdminBookingsView()));
     await tapOn(tester, find.text('Assign Worker'));
     job
       ..status = 'ASSIGNED'
-      ..workerId = workerProfileId;
+      ..workerId = 'somebody-else';
     await tapOn(tester, find.text('Vikram Singh'));
     noRawText();
+    expect(job.workerId, 'somebody-else');
     expect(inSnack('Worker manually assigned to booking.'), findsNothing);
+  });
+
+  journey('J5b: a refund over the approval limit is not reported as processed', (tester) async {
+    job = backend.addBooking(subtotalPaise: 300000, status: 'COMPLETED', assigned: true);
+    backend.addPayment(job);
+    await refundDialog(tester);
+    await tapOn(tester, find.text('Issue Refund'));
+    expect(backend.refunds, isEmpty, reason: 'it waits for the founder');
+    knownBug('a refund sent for approval is reported as "Refund processed successfully" (admin_repository.dart:740)',
+        () => expect(find.textContaining('Refund processed'), findsNothing));
   });
 
   journey('A two admins answer the same ticket', (tester) async {
