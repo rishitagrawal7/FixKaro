@@ -260,7 +260,7 @@ class AppConfigService {
       {
         'id': 'plan_gold_amc',
         'name': 'FixKaro Gold Care AMC',
-        'description': '20% discount on all services + 4 free visits + priority technician dispatch',
+        'description': '20% discount on all services + 4 free visits + priority professional dispatch',
         'price': 1999.0,
         'durationMonths': 12,
         'discountPercentage': 20,

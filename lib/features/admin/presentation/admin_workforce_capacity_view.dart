@@ -80,7 +80,7 @@ class _AdminWorkforceCapacityViewState extends State<AdminWorkforceCapacityView>
               children: [
                 Text('Workforce Capacity Planning Center', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
                 SizedBox(height: 4),
-                Text('Real-time technician utilization, demand forecasting & capacity gap alerts', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+                Text('Real-time worker utilization, demand forecasting & capacity gap alerts', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
               ],
             ),
           ],
@@ -101,7 +101,7 @@ class _AdminWorkforceCapacityViewState extends State<AdminWorkforceCapacityView>
         ),
         const SizedBox(height: 24),
 
-        const Text('Service Demand vs Technician Capacity Forecast', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+        const Text('Service Demand vs Worker Capacity Forecast', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
 
         forecast.isEmpty
@@ -138,7 +138,7 @@ class _AdminWorkforceCapacityViewState extends State<AdminWorkforceCapacityView>
                             children: [
                               Text(cat, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                               const SizedBox(height: 2),
-                              Text('Upcoming Demand: $upcoming bookings • Available Technicians: $avail', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+                              Text('Upcoming Demand: $upcoming bookings • Available Workers: $avail', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                             ],
                           ),
                         ),

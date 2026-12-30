@@ -58,7 +58,7 @@ void main() {
 
     expect(find.text('Rate Your Service'), findsOneWidget);
     expect(find.text('Bathroom Leakage & Pipe Fix'), findsOneWidget);
-    expect(find.text('Specialist: Ramesh Sharma'), findsOneWidget);
+    expect(find.text('Professional: Ramesh Sharma'), findsOneWidget);
     expect(find.text('Submit Rating & Review'), findsOneWidget);
     expect(tester.takeException(), isNull);
 

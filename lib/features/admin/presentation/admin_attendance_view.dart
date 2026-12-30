@@ -217,7 +217,7 @@ class _AdminAttendanceViewState extends State<AdminAttendanceView> with SingleTi
                               ? const Center(
                                   child: FixKaroEmptyState(
                                     title: 'No Attendance Records Today',
-                                    description: 'Worker check-in logs will appear here in real-time as technicians check in from their mobile app.',
+                                    description: 'Worker check-in logs will appear here in real-time as workers check in from their mobile app.',
                                   ),
                                 )
                               : ListView.separated(

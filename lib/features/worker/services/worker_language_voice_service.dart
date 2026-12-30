@@ -220,7 +220,7 @@ class WorkerLanguageVoiceService {
     },
     'account_suspended': {
       WorkerLanguage.english: 'Account Suspended — Contact Support',
-      WorkerLanguage.hindi: 'खाता अस्थायी रूप से बंद है — सहायता से बात करें',
+      WorkerLanguage.hindi: 'खाता अस्थायी रूप से बंद है — सपोर्ट से बात करें',
     },
     'payout_request': {
       WorkerLanguage.english: 'Request Payout',
@@ -256,7 +256,7 @@ class WorkerLanguageVoiceService {
     },
     'get_otp': {
       WorkerLanguage.english: 'Get OTP',
-      WorkerLanguage.hindi: 'ओटीपी पाएं',
+      WorkerLanguage.hindi: 'OTP पाएं',
     },
     'verify_otp': {
       WorkerLanguage.english: 'Verify & Continue',
@@ -264,7 +264,7 @@ class WorkerLanguageVoiceService {
     },
     'enter_otp': {
       WorkerLanguage.english: 'Enter 6-digit OTP',
-      WorkerLanguage.hindi: '6 अंकों का ओटीपी दर्ज करें',
+      WorkerLanguage.hindi: '6 अंकों का OTP दर्ज करें',
     },
     'request_payout': {
       WorkerLanguage.english: 'Request Payout',
@@ -312,7 +312,7 @@ class WorkerLanguageVoiceService {
     },
     'support_tickets': {
       WorkerLanguage.english: 'Support Tickets',
-      WorkerLanguage.hindi: 'सहायता टिकट',
+      WorkerLanguage.hindi: 'सपोर्ट टिकट',
     },
     'raise_ticket': {
       WorkerLanguage.english: 'Raise Support Ticket',

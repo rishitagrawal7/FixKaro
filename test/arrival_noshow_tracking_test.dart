@@ -23,7 +23,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('Live Worker Tracking'), findsOneWidget);
+        expect(find.text('Live Professional Tracking'), findsOneWidget);
         expect(find.text('Ref: FXK-BK-001'), findsOneWidget);
       },
     );

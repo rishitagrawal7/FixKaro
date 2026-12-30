@@ -243,7 +243,7 @@ class WorkerTask {
         return 'Job Accepted';
       case 'ADMIN_WORKER_ASSIGNED':
       case 'WORKER_DISPATCH_ASSIGNED':
-        return 'Worker Assigned';
+        return 'Job Assigned';
       case 'WORKER_EN_ROUTE':
         return 'En Route';
       case 'WORK_IN_PROGRESS':

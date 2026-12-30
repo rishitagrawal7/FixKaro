@@ -410,7 +410,7 @@ class AssignedProfessional {
     required this.completedJobs,
     this.isVerified = false,
     this.vehicleNumber = '',
-    this.category = 'Service Specialist',
+    this.category = 'Service Professional',
     this.etaMinutes = 0,
   });
 
@@ -448,7 +448,7 @@ class AssignedProfessional {
       completedJobs: (json['completedJobs'] as num?)?.toInt() ?? 0,
       isVerified: json['isVerified'] as bool? ?? false,
       vehicleNumber: json['vehicleNumber'] as String? ?? '',
-      category: json['category'] as String? ?? 'Service Specialist',
+      category: json['category'] as String? ?? 'Service Professional',
       etaMinutes: (json['etaMinutes'] as num?)?.toInt() ?? 0,
     );
   }

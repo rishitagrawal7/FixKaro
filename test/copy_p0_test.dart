@@ -135,7 +135,7 @@ void main() {
     addTearDown(() => l10n.currentLanguageNotifier.value = before);
     for (final (language, unconfirmed, decides) in [
       (FixKaroLocalization.english, 'not confirmed yet', 'Support will decide on any refund'),
-      (FixKaroLocalization.hindi, 'अभी पक्का नहीं', 'फ़ैसला सहायता टीम करेगी'),
+      (FixKaroLocalization.hindi, 'अभी पक्का नहीं', 'फ़ैसला सपोर्ट टीम करेगी'),
     ]) {
       l10n.currentLanguageNotifier.value = language;
       final message = PaymentRepository.verifyFailedMessage();

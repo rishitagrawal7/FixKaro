@@ -31,7 +31,7 @@ void main() {
 
       // Verify no engineering/partner icon in actions
       expect(find.byIcon(Icons.engineering_outlined), findsNothing);
-      expect(find.byTooltip('Partner / Worker App'), findsNothing);
+      expect(find.byTooltip('Partner App'), findsNothing);
       expect(find.text('Partner Portal'), findsNothing);
       expect(find.text('Specialist Partner Login'), findsNothing);
 
