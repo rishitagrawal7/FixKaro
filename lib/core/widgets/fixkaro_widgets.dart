@@ -73,25 +73,48 @@ class FixKaroListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Column(
-        children: List.generate(
-          itemCount,
-          (_) => Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: FixKaroDesignSystem.cardSurface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: FixKaroDesignSystem.cardBorder),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(height: 14, width: 160, decoration: BoxDecoration(color: FixKaroDesignSystem.cardBorder, borderRadius: BorderRadius.circular(4))),
-                const SizedBox(height: 8),
-                Container(height: 12, width: double.infinity, decoration: BoxDecoration(color: FixKaroDesignSystem.cardBorder.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(4))),
-              ],
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      label: tr('loading_state_message'),
+      liveRegion: true,
+      child: IgnorePointer(
+        child: SingleChildScrollView(
+          primary: false,
+          physics: const NeverScrollableScrollPhysics(),
+          child: Column(
+            children: List.generate(
+              itemCount,
+              (_) => Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 14,
+                      width: 160,
+                      decoration: BoxDecoration(
+                        color: colors.outlineVariant,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      height: 12,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: colors.outlineVariant.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -101,28 +124,44 @@ class FixKaroListSkeleton extends StatelessWidget {
 }
 
 class FixKaroLoadingState extends StatelessWidget {
-  const FixKaroLoadingState({
-    super.key,
-    this.message,
-  });
+  const FixKaroLoadingState({super.key, this.message});
 
   final String? message;
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(
-            width: 32,
-            height: 32,
-            child: CircularProgressIndicator(strokeWidth: 2.5),
-          ),
-          const SizedBox(height: 12),
-          Text(message ?? tr('loading_state_message'), style: Theme.of(context).textTheme.bodyMedium),
-        ],
+      child: _StatePanel(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(width: 32, height: 32, child: CircularProgressIndicator(strokeWidth: 2.5)),
+            const SizedBox(height: 12),
+            Text(
+              message ?? tr('loading_state_message'),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// Reuse a parent list when possible, and provide local scrolling in a
+/// short fixed-height panel so its action stays reachable.
+class _StatePanel extends StatelessWidget {
+  const _StatePanel({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.hasBoundedHeight) return child;
+        return SingleChildScrollView(primary: false, child: child);
+      },
     );
   }
 }
@@ -151,60 +190,53 @@ class FixKaroEmptyState extends StatelessWidget {
     final titleColor = isDark ? const Color(0xFFF4F4F5) : FixKaroDesignSystem.carbonBlack;
     final descColor = isDark ? const Color(0xFF9CA3AF) : FixKaroTheme.mutedText;
 
-    return Container(
-      width: double.infinity,
-      padding: padding ?? const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-        border: Border.all(color: cardBorder),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: (isDark ? const Color(0xFFD5B572) : FixKaroDesignSystem.softFawn).withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
+    return _StatePanel(
+      child: Container(
+        width: double.infinity,
+        padding: padding ?? const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: (isDark ? const Color(0xFFD5B572) : FixKaroDesignSystem.softFawn).withValues(
+                        alpha: 0.12,
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 32,
+                      color: isDark ? const Color(0xFFD5B572) : FixKaroDesignSystem.softFawn,
+                    ),
                   ),
-                  child: Icon(
-                    icon,
-                    size: 32,
-                    color: isDark ? const Color(0xFFD5B572) : FixKaroDesignSystem.softFawn,
-                  ),
+                  const SizedBox(height: 16),
+                ],
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: titleColor),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 8),
+                Text(
+                  description,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: descColor, height: 1.4),
+                ),
+                if (action != null) ...[const SizedBox(height: 20), action!],
               ],
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: titleColor,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: descColor,
-                  height: 1.4,
-                ),
-              ),
-              if (action != null) ...[
-                const SizedBox(height: 20),
-                action!,
-              ],
-            ],
+            ),
           ),
         ),
       ),
@@ -213,12 +245,7 @@ class FixKaroEmptyState extends StatelessWidget {
 }
 
 class FixKaroErrorState extends StatelessWidget {
-  const FixKaroErrorState({
-    super.key,
-    required this.message,
-    this.onRetry,
-    this.title,
-  });
+  const FixKaroErrorState({super.key, required this.message, this.onRetry, this.title});
 
   final String message;
   final VoidCallback? onRetry;
@@ -230,68 +257,74 @@ class FixKaroErrorState extends StatelessWidget {
     final cardBg = isDark ? const Color(0xFF111827) : FixKaroDesignSystem.cardSurface;
     final cardBorder = isDark ? const Color(0xFF1F2937) : FixKaroDesignSystem.cardBorder;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-      margin: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
-        border: Border.all(color: cardBorder),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.error_outline_rounded,
-                  color: FixKaroDesignSystem.errorRose,
-                  size: 32,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                title ?? tr('error_state_title'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? const Color(0xFFF4F4F5) : FixKaroDesignSystem.carbonBlack,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: isDark ? const Color(0xFF9CA3AF) : FixKaroTheme.mutedText,
-                  height: 1.4,
-                ),
-              ),
-              if (onRetry != null) ...[
-                const SizedBox(height: 20),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFD5B572),
-                    foregroundColor: const Color(0xFF08080A),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    return _StatePanel(
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+        margin: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(FixKaroDesignSystem.radiusLg),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: FixKaroDesignSystem.errorRose.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
                   ),
-                  icon: const Icon(Icons.refresh_rounded, size: 16),
-                  label: Text(tr('fixkaro_widgets.retry')),
-                  onPressed: onRetry,
+                  child: const Icon(
+                    Icons.error_outline_rounded,
+                    color: FixKaroDesignSystem.errorRose,
+                    size: 32,
+                  ),
                 ),
+                const SizedBox(height: 16),
+                Text(
+                  title ?? tr('error_state_title'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? const Color(0xFFF4F4F5) : FixKaroDesignSystem.carbonBlack,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isDark ? const Color(0xFF9CA3AF) : FixKaroTheme.mutedText,
+                    height: 1.4,
+                  ),
+                ),
+                if (onRetry != null) ...[
+                  const SizedBox(height: 20),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFD5B572),
+                      foregroundColor: const Color(0xFF08080A),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: Text(
+                      tr('fixkaro_widgets.retry') == 'fixkaro_widgets.retry'
+                          ? tr('retry')
+                          : tr('fixkaro_widgets.retry'),
+                    ),
+                    onPressed: onRetry,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

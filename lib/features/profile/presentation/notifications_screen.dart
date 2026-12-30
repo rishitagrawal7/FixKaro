@@ -133,7 +133,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         return ValueListenableBuilder<({bool loading, bool failed})>(
                           valueListenable: notificationRepository.syncStateNotifier,
                           builder: (context, sync, _) => sync.loading
-                              ? const FixKaroLoadingState()
+                              ? const FixKaroListSkeleton()
                               : sync.failed
                                   ? FixKaroErrorState(
                                       key: const Key('notifications_load_failed'),
@@ -144,6 +144,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   : FixKaroEmptyState(
                                       title: tr('notifications.no_notifications_yet'),
                                       description: tr('notifications.all_caught_up'),
+                                      action: IconButton(
+                                        tooltip: tr('app.check_again'),
+                                        onPressed: notificationRepository.syncFromServer,
+                                        icon: const Icon(Icons.refresh_rounded),
+                                      ),
                                     ),
                         );
                       }

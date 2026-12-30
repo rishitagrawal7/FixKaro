@@ -30,8 +30,9 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
   Future<void> _loadRatingsAndReviews() async {
     setState(() => _isLoading = true);
     try {
-      _summary = await _repository.fetchRatingsSummary(throwOnError: true);
+      final summary = await _repository.fetchRatingsSummary(throwOnError: true);
       _reviews = await _repository.fetchRatingsList(throwOnError: true);
+      _summary = summary;
       _loadFailed = false;
     } catch (_) {
       _loadFailed = true;
@@ -53,10 +54,12 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(tr('worker.reviews.customer_ratings_feedback')),
+        toolbarHeight: MediaQuery.textScalerOf(context).scale(60),
+        title: Text(tr('worker.reviews.customer_ratings_feedback'),
+            maxLines: 2, style: const TextStyle(fontSize: 17)),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(padding: EdgeInsets.all(16), child: FixKaroListSkeleton())
           // No rating or count to show: not 0.0 and "0 reviews"
           : _loadFailed && _reviews.isEmpty
               ? LoadFailedView(onRetry: _loadRatingsAndReviews)
@@ -65,13 +68,21 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(FixKaroDesignSystem.spacingMd),
                 children: [
+                  if (_loadFailed)
+                    FixKaroErrorState(
+                      title: tr('common.load_failed'),
+                      message: tr('common.check_internet'),
+                      onRetry: _loadRatingsAndReviews,
+                    ),
                   // Overview Score Card
                   FixKaroSectionCard(
                     padding: const EdgeInsets.all(20),
                     child: Column(
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          runSpacing: 8,
                           children: [
                             Text(
                               avgRating.toStringAsFixed(1),
@@ -139,6 +150,11 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                         child: FixKaroEmptyState(
                           title: tr('worker.reviews.no_customer_reviews_yet'),
                           description: tr('worker.reviews.complete_more_service_jobs'),
+                          action: IconButton(
+                            tooltip: tr('app.check_again'),
+                            onPressed: _loadRatingsAndReviews,
+                            icon: const Icon(Icons.refresh_rounded),
+                          ),
                         ),
                       ),
                     )
@@ -158,8 +174,9 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                runSpacing: 4,
                                 children: [
                                   Text(
                                     customerName,
@@ -169,6 +186,7 @@ class _WorkerReviewsScreenState extends State<WorkerReviewsScreen> {
                                     ),
                                   ),
                                   Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
                                       const Icon(Icons.star_rounded, size: 16, color: FixKaroTheme.softFawn),
                                       const SizedBox(width: 4),
