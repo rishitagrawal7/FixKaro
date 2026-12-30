@@ -627,13 +627,28 @@ class BookingModel {
   }
 
   /// What cancelling now would cost, in words.
-  String get cancellationNotice {
-    final paid = switch (paymentStatus) {
-      'Paid Online' => totalPrice,
-      'Partially Paid' => totalPrice - (amountDue ?? 0),
-      _ => 0.0,
-    };
+  String get cancellationNotice => cancellationNoticeFor();
+
+  static double _paidAmount(BookingModel b) => switch (b.paymentStatus) {
+        'Paid Online' => b.totalPrice,
+        'Partially Paid' => b.totalPrice - (b.amountDue ?? 0),
+        _ => 0.0,
+      };
+
+  /// Whether the fee depends on a server switch: on the way, and nothing paid to deduct it from.
+  bool get cancelFeeNeedsServer => statusEnum == BookingStatus.onTheWay && cancellationFee > 0 && _paidAmount(this) <= 0;
+
+  /// [cashFeeCharged] is the server's late-fee switch for pay after service; null when unknown.
+  String cancellationNoticeFor({bool? cashFeeCharged}) {
+    final paid = _paidAmount(this);
     final isPaid = paid > 0;
+    if (cancelFeeNeedsServer) {
+      return switch (cashFeeCharged) {
+        true => tr('cancel_notice_cash_fee', {'fee': cancellationFee.toStringAsFixed(2)}),
+        false => tr('cancel_notice_free'),
+        null => tr('cancel_notice_unknown'),
+      };
+    }
     if (statusEnum != BookingStatus.onTheWay || cancellationFee <= 0 || !isPaid) {
       return isPaid
           ? tr('cancel_notice_free_refund', {'amount': paid.toStringAsFixed(2)})

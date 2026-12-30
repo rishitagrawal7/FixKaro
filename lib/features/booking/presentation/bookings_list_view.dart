@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/booking/presentation/late_fee_notice.dart';
 import 'package:fixkaro_app/features/booking/presentation/booking_extras.dart';
 import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
@@ -213,7 +214,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(booking.cancellationNotice, style: Theme.of(dialogContext).textTheme.bodySmall),
+                    CancellationNoticeText(booking: booking, style: Theme.of(dialogContext).textTheme.bodySmall),
                     const SizedBox(height: 12),
                     FixKaroInputField(
                       label: tr('bookings_list.cancellation_reason_optional'),

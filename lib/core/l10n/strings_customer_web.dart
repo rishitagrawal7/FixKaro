@@ -546,7 +546,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.view_all': 'View All',
     'web.home.view_deals': 'View Deals',
     'web.home.yes_from_my_bookings_free':
-        'Yes, from My Bookings, free of charge until your professional is on the way. After that a cancellation fee applies, which you see before confirming.',
+        'Yes, from My Bookings.',
     'web.home.yes_if_the_same_problem':
         'Yes. If the same problem comes back within 30 days, request a free redo from My Bookings.',
     'web.location.apply': 'Apply',
@@ -809,7 +809,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'How to claim free rework if repair issue recurs',
     'web.support.how_to_download_official_gst': 'How to get your receipt',
     'web.support.how_to_reschedule_a_booking':
-        'How to reschedule a booking before professional arrival',
+        'How to reschedule a booking before your professional is on the way',
     'web.support.issue_category': 'Issue Category',
     'web.support.link_booking_optional': 'Link Booking (Optional)',
     'web.support.money_debited_but_booking_status':
@@ -1465,7 +1465,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.view_all': 'सभी देखें',
     'web.home.view_deals': 'डील देखें',
     'web.home.yes_from_my_bookings_free':
-        'हां, \'मेरी बुकिंग\' से, आपका प्रोफ़ेशनल रास्ते में आने तक मुफ्त। उसके बाद रद्द करने का शुल्क लगता है, जो पक्का करने से पहले आपको दिखता है।',
+        'हां, \'मेरी बुकिंग\' से।',
     'web.home.yes_if_the_same_problem':
         'हां। अगर वही समस्या 30 दिन के अंदर दोबारा आए, तो मेरी बुकिंग से मुफ्त दोबारा काम करवाएं।',
     'web.location.apply': 'लगाएं',
@@ -1726,7 +1726,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'रिपेयर की दिक्कत दोबारा आए तो मुफ्त रीवर्क कैसे लें',
     'web.support.how_to_download_official_gst': 'रसीद कैसे मिलेगी',
     'web.support.how_to_reschedule_a_booking':
-        'प्रोफ़ेशनल के आने से पहले बुकिंग का समय कैसे बदलें',
+        'प्रोफ़ेशनल के निकलने से पहले बुकिंग का समय कैसे बदलें',
     'web.support.issue_category': 'समस्या की श्रेणी',
     'web.support.link_booking_optional': 'बुकिंग जोड़ें (वैकल्पिक)',
     'web.support.money_debited_but_booking_status':

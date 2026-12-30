@@ -161,7 +161,8 @@ void main() {
 
   testWidgets('cancel rule is stated when there is no late fee', (tester) async {
     await _show(tester, Scaffold(body: LateFeeNotice(load: () async => {'enabled': false})));
-    expect(find.text(tr('late_fee.none')), findsOneWidget);
+    expect(find.text(tr('cancel_rule.free')), findsOneWidget);
+    expect(find.text(tr('cancel_rule.on_the_way')), findsOneWidget);
   });
 
   testWidgets('no server price: Retry shown and Confirm disabled', (tester) async {

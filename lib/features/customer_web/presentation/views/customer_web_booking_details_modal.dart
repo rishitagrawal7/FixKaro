@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/booking/presentation/late_fee_notice.dart';
 import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:async';
 import '../../../../core/network/user_message.dart';
@@ -271,7 +272,7 @@ class _CustomerWebBookingDetailsModalState extends State<CustomerWebBookingDetai
                       ),
                     ],
                     const SizedBox(height: 16),
-                    Text(_booking.cancellationNotice, style: const TextStyle(fontSize: 13)),
+                    CancellationNoticeText(booking: _booking, style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 24),
                     Wrap(
                       alignment: WrapAlignment.end,
