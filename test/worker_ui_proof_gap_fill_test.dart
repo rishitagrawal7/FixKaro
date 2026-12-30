@@ -10,6 +10,10 @@ import 'package:fixkaro_app/features/worker/presentation/worker_notifications_vi
 import 'package:fixkaro_app/features/worker/presentation/worker_pending_sync_banner.dart';
 import 'package:fixkaro_app/features/worker/services/worker_offline_sync_service.dart';
 
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
+
+import 'support/fake_backend.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -38,7 +42,11 @@ void main() {
   });
 
   testWidgets('W3: WorkerDashboardView renders availability Switch toggle and updates state', (tester) async {
-    final repo = WorkerRepository.instance;
+    final backend = FakeBackend();
+    await tester.runAsync(() => FixKaroStorageService.instance.setString(
+      WorkerApiClient.keyAccessToken, 'worker-token',
+    ));
+    final repo = WorkerRepository.forTesting(WorkerApiClient(httpClient: backend.client()));
     repo.profileNotifier.value = repo.profileNotifier.value.copyWith(isOnline: true);
 
     await tester.pumpWidget(
@@ -47,6 +55,7 @@ void main() {
         home: Scaffold(
           body: WorkerDashboardView(
             onNavigateToTab: (_) {},
+            repository: repo,
           ),
         ),
       ),
@@ -60,6 +69,7 @@ void main() {
     await tester.tap(switchFinder);
     await tester.pumpAndSettle();
     expect(find.text('Offline'), findsOneWidget);
+    expect(backend.workerOnline, isFalse);
   });
 
   test('W11: WorkerOfflineSyncService supports exponential backoff and idempotencyKey persistence', () async {

@@ -27,6 +27,8 @@ class FakeBooking {
   String? workerId;
   bool arrived = false;
   bool cashConfirmed = false;
+  bool cashHandedIn = false;
+  int earnedPaise = 0;
 
   /// Set for the statuses cash never produces (Refunded, Partially Paid).
   String? paymentStatus;
@@ -40,7 +42,9 @@ class FakeBackend {
   final Map<String, FakeBooking> bookings = {};
   final List<Map<String, dynamic>> addresses = [];
   final List<Map<String, dynamic>> tickets = [];
+  final List<Map<String, dynamic>> workerPayouts = [];
   bool workerOnline = true;
+  String workerDeletionStatus = 'NONE';
   bool workerArrivedSlotStarted = true;
   static const startOtp = '4321';
   static const completionPin = '8765';
@@ -70,6 +74,7 @@ class FakeBackend {
     bookings.clear();
     addresses.clear();
     tickets.clear();
+    workerPayouts.clear();
     down.clear();
     lost.clear();
     sessionRefused = null;
@@ -83,6 +88,7 @@ class FakeBackend {
     failedAlertSources = [];
     configWritesRefused = false;
     workerOnline = true;
+    workerDeletionStatus = 'NONE';
     servicePricePaise = 29900;
   }
 
@@ -368,9 +374,50 @@ class FakeBackend {
 
   http.Response? _worker(String method, String path, List<String> s, Map<String, dynamic> body) {
     if (s.isEmpty || s[0] != 'worker') return null;
+    // worker.controller.ts:2551-2574
+    if (method == 'GET' && path == '/worker/kyc/status') {
+      return _ok({'overallStatus': 'NOT_SUBMITTED', 'documents': <Object>[]});
+    }
+    // worker.controller.ts:5108-5162
+    if (method == 'GET' && path == '/worker/account/deletion-request') {
+      return _ok({'status': workerDeletionStatus});
+    }
+    if (method == 'POST' && path == '/worker/account/deletion-request/cancel') {
+      if (workerDeletionStatus != 'PENDING') return _no(404, 'NOT_FOUND');
+      workerDeletionStatus = 'CANCELLED';
+      return _ok(null);
+    }
     if (path == '/worker/availability') {
       workerOnline = body['isOnline'] == true;
       return _ok({'id': workerProfileId, 'isOnline': workerOnline});
+    }
+    // GET account and payouts use the worker views in worker.controller.ts.
+    if (path == '/worker/payments/account' && method == 'GET') {
+      return _ok({
+        ..._workerBalance(),
+        'workerId': workerUserId,
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+    if (path == '/worker/payouts' && method == 'GET') return _ok(workerPayouts);
+    if (path == '/worker/payouts/request' && method == 'POST') {
+      final amount = body['amountPaise'];
+      if (amount is! int || amount <= 0) return _no(400, 'INVALID_AMOUNT');
+      if (amount > _workerBalance()['availableBalancePaise']!) {
+        return _no(400, 'INSUFFICIENT_BALANCE');
+      }
+      final request = <String, dynamic>{
+        'id': 'test-payout-${workerPayouts.length + 1}',
+        'workerId': workerUserId,
+        'amountPaise': amount,
+        'payoutMethodId': null,
+        'status': 'REQUESTED',
+        'providerReference': null,
+        'failureReason': null,
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      };
+      workerPayouts.add(request);
+      return _ok(request, 201);
     }
     if (s.length >= 2 && s[1] == 'ratings') {
       // worker.controller.ts:4078-4141
@@ -472,6 +519,7 @@ class FakeBackend {
         if (target == 'WORK_IN_PROGRESS' && body['startJobOtp'] != startOtp) return _no(400, 'INVALID_START_JOB_OTP', 'Invalid customer job start OTP. Attempts remaining: 4');
         if (target == 'COMPLETED' && body['completionPin'] != completionPin) return _no(400, 'INVALID_COMPLETION_PIN', 'Invalid customer completion PIN. Attempts remaining: 4');
         b.status = target;
+        if (target == 'COMPLETED') b.earnedPaise = b.subtotalPaise * 85 ~/ 100;
         return _ok({'booking': {'id': b.id, 'status': b.status, 'totalAmountPaise': b.totalPaise}});
       case 'collect-cash':
         // worker.controller.ts:8886-8903, cash-collection.controller.ts:560-690
@@ -488,6 +536,28 @@ class FakeBackend {
         return _ok(<Object>[]);
     }
     return null;
+  }
+
+  // Mirrors getWorkerBalance's ledger credit, unsettled cash, and payout deductions.
+  Map<String, int> _workerBalance() {
+    final closed = bookings.values.where((b) =>
+        b.workerId == workerProfileId && b.status == 'COMPLETED');
+    final earned = closed.fold<int>(0, (sum, b) => sum + b.earnedPaise);
+    final cash = closed.where((b) => !b.cashHandedIn)
+        .fold<int>(0, (sum, b) => sum + b.totalPaise);
+    int sumPayouts(Set<String> statuses) => workerPayouts
+        .where((p) => statuses.contains(p['status']))
+        .fold<int>(0, (sum, p) => sum + (p['amountPaise'] as int));
+    final pending = sumPayouts({'REQUESTED', 'PROCESSING'});
+    final paid = sumPayouts({'PAID'});
+    final available = earned - cash - pending - paid;
+    return {
+      'totalEarnedPaise': earned,
+      'cashHeldPaise': cash,
+      'pendingPayoutPaise': pending,
+      'totalWithdrawnPaise': paid,
+      'availableBalancePaise': available < 0 ? 0 : available,
+    };
   }
 
   // ---- Admin money and ops -------------------------------------------------

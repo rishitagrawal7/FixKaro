@@ -18,6 +18,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/real_font.dart';
 
 /// QA of the pilot polish head: made-up figures on the dashboard, and the redaction rules.
+
+import 'support/fake_backend.dart';
+
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -119,24 +123,25 @@ void main() {
       expect((undated.earnedToday, undated.earnedThisWeek), (100, 100));
     });
 
-    testWidgets('finishing a job on a new day does not add to an old figure', (tester) async {
+    test('finishing a job on a new day does not add to an old figure', () async {
       SharedPreferences.setMockInitialValues({});
-      final repo = WorkerRepository.instance;
-      repo.isLoggedInNotifier.value = false;
+      await FixKaroStorageService.instance.init();
+      await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'worker-token');
+      final backend = FakeBackend();
+      final job = backend.addBooking(status: 'WORK_IN_PROGRESS', assigned: true);
+      final repo = WorkerRepository.forTesting(WorkerApiClient(httpClient: backend.client()));
       repo.profileNotifier.value =
           WorkerProfile(todayEarnings: 450, weekEarnings: 700, earningsDate: DateTime(2026, 12, 18));
       repo.tasksNotifier.value = [
         WorkerTask(
-            id: 'job-new-day', taskNumber: 'FK-1', title: 't', category: 'c', description: 'd',
+            id: job.id, taskNumber: 'FK-1', title: 't', category: 'c', description: 'd',
             clientName: 'n', clientPhone: 'p', address: 'a', city: 'c', pincode: '474001',
             scheduledDate: today, timeSlot: 's', estimatedEarnings: 100,
             status: WorkerTaskStatus.inProgress),
       ];
-      addTearDown(() {
-        repo.profileNotifier.value = const WorkerProfile();
-        repo.tasksNotifier.value = [];
-      });
-      await tester.runAsync(() => repo.completeTask(taskId: 'job-new-day', notes: ''));
+      expect(await repo.completeTask(
+        taskId: job.id, notes: '', completionPin: FakeBackend.completionPin,
+      ), isTrue);
       expect((repo.profileNotifier.value.todayEarnings, repo.profileNotifier.value.weekEarnings), (100, 100));
     });
 

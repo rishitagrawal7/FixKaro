@@ -397,6 +397,16 @@ if want gonogo; then
   run ps "$(win "${N}/scripts/release/go_nogo.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -WebUrl https://staging.fixkaro-sim.in -ServerRestoreTested "$(date +%F)"
   expect 'go_nogo: admin site not given is NO-GO' 1 --has 'missing -AdminUrl' --has 'NO-GO'
 
+  gn https://staging-api.fixkaro-sim.in 60; expect 'go_nogo: a missing blockers file is said, result unchanged' 0 --has 'KNOWN_BLOCKERS.txt is missing' --has 'GO (READ-ONLY)'
+  mkdir -p "${N}/docs/pilot-ops"; printf '# a comment\r\n\r\n#999 sample blocker one\r\n' > "${N}/docs/pilot-ops/KNOWN_BLOCKERS.txt"
+  printf 'Plain sample blocker two\r\n' >> "${N}/docs/pilot-ops/KNOWN_BLOCKERS.txt"
+  gn https://staging-api.fixkaro-sim.in 60
+  expect 'go_nogo: listed blockers are printed, comments are not, result unchanged' 0 --has 'BLOCKER  #999 sample blocker one' --has 'BLOCKER  Plain sample blocker two' --has '2 listed' --not 'a comment' --has 'GO (READ-ONLY)'
+  check 'go_nogo: the blockers are the first section' '[ "$(grep -m1 "^=== " "${T}/out" | tr -d "\r")" = "=== Known blockers (hand-kept list, not checked) ===" ]'
+  printf '# nothing open\r\n' > "${N}/docs/pilot-ops/KNOWN_BLOCKERS.txt"; gn https://staging-api.fixkaro-sim.in 60
+  expect 'go_nogo: an empty list says none' 0 --has '(none listed)' --not 'BLOCKER  '
+  check 'go_nogo: the real blockers file has lines to print and is ASCII' 'grep -qvE "^#( |$)" "${ROOT}/docs/pilot-ops/KNOWN_BLOCKERS.txt" && ! LC_ALL=C grep -q "[^ -~[:space:]]" "${ROOT}/docs/pilot-ops/KNOWN_BLOCKERS.txt"'
+
   run ps "$(win "${ROOT}/scripts/release/preflight_release.ps1")" -ApiBaseUrl https://staging-api.fixkaro-sim.in -SkipNetwork
   if [ "${RC}" != 0 ] && grep -qF 'SKIP  server settings and secrets' "${T}/out" && ! grep -qF 'READY. Build with' "${T}/out"; then ok 'preflight: server settings not checked is never READY'; else bad 'preflight: unchecked server settings accepted'; fi
   S="${T}/ssh"; mkdir -p "${S}"

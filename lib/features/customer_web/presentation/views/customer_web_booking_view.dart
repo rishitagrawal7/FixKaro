@@ -608,7 +608,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
             );
       final choices = [
         addressToUse.id, bookingDate, _selectedTimeSlot, _appliedCoupon, _isExpress, _orderItems,
-        bookingNotes(recipient, instructions), _selectedPaymentMethod == PaymentMethodType.payOnCompletion, _useYoupi,
+        bookingNotes(recipient, instructions, landmark: addressToUse.landmark), _selectedPaymentMethod == PaymentMethodType.payOnCompletion, _useYoupi,
       ].join('|');
       if (_unpaidBooking != null && _unpaidChoices != choices) {
         await _bookingRepository.cancelBookingOnBackend(_unpaidBooking!.id, reason: 'Customer changed the booking before paying');
@@ -632,7 +632,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           couponCode: _appliedCoupon,
           paymentMethod: _selectedPaymentMethod.displayName,
           isExpress: _isExpress,
-          notes: bookingNotes(recipient, instructions),
+          notes: bookingNotes(recipient, instructions, landmark: addressToUse.landmark),
           idempotencyKey: _idempotencyKey ??= 'web-${DateTime.now().microsecondsSinceEpoch}-${addressToUse.id}',
         );
         final data = (responseMap.containsKey('data') && responseMap['data'] is Map<String, dynamic>)

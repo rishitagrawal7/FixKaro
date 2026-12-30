@@ -243,9 +243,8 @@ void main() {
       expect(find.byKey(const Key('worker_tickets_error')), findsOneWidget);
       await tester.tap(find.byIcon(Icons.add_comment_rounded));
       await tester.pumpAndSettle();
-      final fields = find.byType(TextField);
-      await tester.enterText(fields.at(1), 'Payment missing');
-      await tester.enterText(fields.at(2), 'Job TSK-1 payment not received');
+      await tester.enterText(find.byKey(const Key('worker_ticket_subject')), 'Payment missing');
+      await tester.enterText(find.byKey(const Key('worker_ticket_description')), 'Job TSK-1 payment not received');
       await tester.ensureVisible(find.byKey(const Key('worker_ticket_submit')));
       await tester.tap(find.byKey(const Key('worker_ticket_submit')));
       await tester.pumpAndSettle();
@@ -271,9 +270,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.add_comment_rounded));
       await tester.pumpAndSettle();
-      final fields = find.byType(TextField);
-      await tester.enterText(fields.at(1), 'Payment missing');
-      await tester.enterText(fields.at(2), 'Details');
+      await tester.enterText(find.byKey(const Key('worker_ticket_subject')), 'Payment missing');
+      await tester.enterText(find.byKey(const Key('worker_ticket_description')), 'Details');
       await tester.ensureVisible(find.byKey(const Key('worker_ticket_submit')));
       await tester.tap(find.byKey(const Key('worker_ticket_submit')));
       await tester.pumpAndSettle();

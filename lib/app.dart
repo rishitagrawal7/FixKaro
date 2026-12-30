@@ -1,4 +1,5 @@
 import 'core/widgets/offline_host.dart';
+import 'package:fixkaro_app/features/onboarding/first_run_intro.dart';
 import 'package:flutter/material.dart';
 
 import 'l10n/app_localizations.dart';
@@ -11,7 +12,10 @@ import 'features/home/presentation/home_screen.dart';
 import 'features/profile/presentation/customer_login_screen.dart';
 
 class FixKaroApp extends StatelessWidget {
-  const FixKaroApp({super.key});
+  const FixKaroApp({super.key, this.showIntro = false});
+
+  /// The first-run screens, shown once. Off unless the app asks (main.dart).
+  final bool showIntro;
 
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
@@ -31,7 +35,7 @@ class FixKaroApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           title: FixKaroLocalization.tr('app_name'),
           theme: FixKaroTheme.lightTheme,
-          home: const HomeScreen(),
+          home: showIntro ? const FirstRunGate(child: HomeScreen()) : const HomeScreen(),
           routes: {
             CustomerLoginScreen.routeName: (_) => const CustomerLoginScreen(),
           },

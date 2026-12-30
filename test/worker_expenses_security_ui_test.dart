@@ -8,6 +8,8 @@ import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
 import 'package:fixkaro_app/features/worker/domain/worker_task_model.dart';
 import 'package:fixkaro_app/core/theme/fixkaro_theme.dart';
 
+import 'package:fixkaro_app/core/services/localization_service.dart';
+
 void main() {
   testWidgets('WorkerTaskDetailsScreen shows Add Material Bill button during inProgress and opens form', (tester) async {
     final repo = WorkerRepository.instance;
@@ -98,6 +100,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('decline_assigned_job')), findsOneWidget);
+    final decline = find.byKey(const Key('decline_assigned_job'));
+    expect(decline, findsOneWidget);
+    await tester.ensureVisible(decline);
+    await tester.tap(decline);
+    await tester.pumpAndSettle();
+    expect(find.text(tr('worker.task_details.decline_reassignment')), findsOneWidget);
+    expect(find.textContaining('99'), findsNothing);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/booking/presentation/booking_extras.dart';
 import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'package:flutter/material.dart';
 
@@ -760,10 +761,10 @@ class _BookingsListViewState extends State<BookingsListView> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          FixKaroStatusBadge(
+                          Flexible(child: FixKaroStatusBadge(
                             label: statusEnum.label,
                             color: statusColor,
-                          ),
+                          )),
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -794,6 +795,8 @@ class _BookingsListViewState extends State<BookingsListView> {
                                   tr('bookings_list.fmt_formatteddate_timeslot', {'formattedDate': booking.formattedDate, 'timeSlot': timeSlotLabel(booking.timeSlot)}),
                                   style: Theme.of(context).textTheme.bodyMedium,
                                 ),
+                                if (statusHint(statusEnum) case final hint?)
+                                  Text(hint, style: Theme.of(context).textTheme.bodySmall),
                                 if (!booking.recipient.isForSelf)
                                   Text(
                                     tr('bookings_list.for', {'displaySummary': booking.recipient.displaySummary}),
@@ -860,6 +863,7 @@ class _BookingsListViewState extends State<BookingsListView> {
                               icon: const Icon(Icons.my_location_rounded, size: 16),
                               label: Text(tr('bookings_list.track_booking')),
                             ),
+                          if (!isTerminal) ShareBookingButton(booking: booking),
                           if (isTerminal)
                             ElevatedButton.icon(
                               onPressed: () {
