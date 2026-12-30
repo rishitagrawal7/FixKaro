@@ -74,3 +74,42 @@ Customer support and tap-through work belongs to Agent 5 (#138 and #142). Admin 
 - कोड भेजें
 - नया कोड भेजें
 - कोड की पुष्टि करें
+
+## Follow-up review queue
+
+The following branches are independent. Suggested order is Worker, Admin web, then shared polish. CI NOT run. Each code PR records its local test count, exact head and reviewer verdict.
+
+| PR | Branch | Scope |
+| --- | --- | --- |
+| [#149](https://github.com/rishitagrawal7/FixKaro/pull/149) | codex-worker-2 | Offer expiry, acknowledged actions, payout amounts, small screens and battery guide |
+| [#153](https://github.com/rishitagrawal7/FixKaro/pull/153) | codex-admin-web | Console navigation, filters, tables, panels and 159 route checks |
+| [Shared polish](https://github.com/rishitagrawal7/FixKaro/pulls?q=head%3Acodex-smooth) | codex-smooth | Customer notifications, Worker ratings, Admin audit and shared loading, empty and retry panels |
+
+~~~text
+review codex-worker-2 at 20b06410d8b2fd08b4d7dc915696034f7abaeee0
+review codex-admin-web at 9272ea7941beb87cc907c86f63d51167c1a61cf5
+~~~
+
+After fetching, paste this in PowerShell to print the review line for the commit that includes this handoff. The PR description also has the literal SHA.
+
+~~~powershell
+"review codex-smooth at $(git rev-parse origin/codex-smooth)"
+~~~
+
+Test populated audit records and short panels in a browser, and refresh notifications and ratings with limited connectivity on a device. Review #147 for ticket separation. Batch 12 also flags older Worker offline queues and expense/progress responses. These need follow-up outside the presentation changes.
+
+### Hindi for native review on #149
+- नए काम के लिए आप ऑफ़लाइन हैं। जाने से पहले मौजूदा काम की स्थिति देखें।
+- बैटरी कम है तो फ़ोन चार्ज करें। ऐप बंद हो जाए तो उसे फिर खोलें और कोई कदम दोहराने से पहले काम की सूची रीफ़्रेश करें।
+- समय खत्म हो गया। स्थिति देखने के लिए काम की सूची रीफ़्रेश करें।
+
+### Hindi for native review on codex-smooth
+- ऑडिट रिकॉर्ड लोड नहीं हुए।
+- कोई ऑडिट रिकॉर्ड नहीं मिला
+- इस खोज से कोई रिकॉर्ड नहीं मिला।
+- अभी दिखाने के लिए कोई रिकॉर्ड नहीं है।
+- कार्रवाई, व्यक्ति या रिकॉर्ड खोजें
+- फिर से लोड करें
+- कार्रवाई करने वाले की आईडी {actor}
+- संबंधित रिकॉर्ड {target}
+- ऑडिट की आईडी {id}

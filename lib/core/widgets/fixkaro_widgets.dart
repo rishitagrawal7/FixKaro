@@ -73,26 +73,35 @@ class FixKaroListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Column(
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      label: tr('loading_state_message'),
+      liveRegion: true,
+      child: IgnorePointer(
+        child: SingleChildScrollView(
+          primary: false,
+          physics: const NeverScrollableScrollPhysics(),
+          child: Column(
         children: List.generate(
           itemCount,
           (_) => Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: FixKaroDesignSystem.cardSurface,
+              color: colors.surface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: FixKaroDesignSystem.cardBorder),
+              border: Border.all(color: colors.outlineVariant),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(height: 14, width: 160, decoration: BoxDecoration(color: FixKaroDesignSystem.cardBorder, borderRadius: BorderRadius.circular(4))),
+                Container(height: 14, width: 160, decoration: BoxDecoration(color: colors.outlineVariant, borderRadius: BorderRadius.circular(4))),
                 const SizedBox(height: 8),
-                Container(height: 12, width: double.infinity, decoration: BoxDecoration(color: FixKaroDesignSystem.cardBorder.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(4))),
+                Container(height: 12, width: double.infinity, decoration: BoxDecoration(color: colors.outlineVariant.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(4))),
               ],
             ),
+          ),
+        ),
           ),
         ),
       ),
@@ -111,7 +120,7 @@ class FixKaroLoadingState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
+      child: _StatePanel(child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(
@@ -120,10 +129,25 @@ class FixKaroLoadingState extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2.5),
           ),
           const SizedBox(height: 12),
-          Text(message ?? tr('loading_state_message'), style: Theme.of(context).textTheme.bodyMedium),
+          Text(message ?? tr('loading_state_message'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
         ],
-      ),
+      )),
     );
+  }
+}
+
+/// Reuse a parent list when possible, and provide local scrolling in a
+/// short fixed-height panel so its action stays reachable.
+class _StatePanel extends StatelessWidget {
+  const _StatePanel({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      if (!constraints.hasBoundedHeight) return child;
+      return SingleChildScrollView(primary: false, child: child);
+    });
   }
 }
 
@@ -151,7 +175,8 @@ class FixKaroEmptyState extends StatelessWidget {
     final titleColor = isDark ? const Color(0xFFF4F4F5) : FixKaroDesignSystem.carbonBlack;
     final descColor = isDark ? const Color(0xFF9CA3AF) : FixKaroTheme.mutedText;
 
-    return Container(
+    return _StatePanel(
+      child: Container(
       width: double.infinity,
       padding: padding ?? const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
       decoration: BoxDecoration(
@@ -208,6 +233,7 @@ class FixKaroEmptyState extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -230,7 +256,8 @@ class FixKaroErrorState extends StatelessWidget {
     final cardBg = isDark ? const Color(0xFF111827) : FixKaroDesignSystem.cardSurface;
     final cardBorder = isDark ? const Color(0xFF1F2937) : FixKaroDesignSystem.cardBorder;
 
-    return Container(
+    return _StatePanel(
+      child: Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
       margin: const EdgeInsets.all(20),
@@ -287,13 +314,16 @@ class FixKaroErrorState extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   ),
                   icon: const Icon(Icons.refresh_rounded, size: 16),
-                  label: Text(tr('fixkaro_widgets.retry')),
+                  label: Text(tr('fixkaro_widgets.retry') == 'fixkaro_widgets.retry'
+                      ? tr('retry')
+                      : tr('fixkaro_widgets.retry')),
                   onPressed: onRetry,
                 ),
               ],
             ],
           ),
         ),
+      ),
       ),
     );
   }
