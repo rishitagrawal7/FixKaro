@@ -137,12 +137,12 @@ class _ActiveBookingTrackingScreenState
             ? rawRes['data'] as Map<String, dynamic>
             : rawRes;
 
-        if (res['startJobOtp'] != null && res['startJobOtp'].toString().isNotEmpty) {
+        if (res['startJobOtp'] != null && res['startJobOtp'].toString().isNotEmpty && res['startJobOtp'].toString() != _startJobOtp) {
           setState(() {
             _startJobOtp = res['startJobOtp'].toString();
           });
         }
-        if (res['completionPin'] != null && res['completionPin'].toString().isNotEmpty) {
+        if (res['completionPin'] != null && res['completionPin'].toString().isNotEmpty && res['completionPin'].toString() != _completionPin) {
           setState(() {
             _completionPin = res['completionPin'].toString();
           });

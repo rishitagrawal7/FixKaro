@@ -129,7 +129,8 @@ void main() {
 
   testWidgets('booking tracking: polls that bring nothing new rebuild nothing', (tester) async {
     final server = FakeBackend();
-    final booking = server.addBooking(assigned: true);
+    // A live job: the server sends the start code on every read
+    final booking = server.addBooking(assigned: true, status: 'ASSIGNED');
     await http.runWithClient(() async {
       await tester.pumpWidget(MaterialApp(home: ActiveBookingTrackingScreen(bookingId: booking.id)));
       for (var i = 0; i < 12; i++) {
