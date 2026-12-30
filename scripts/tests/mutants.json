@@ -146,7 +146,7 @@
 ["go_nogo fixes: side-branch merges count", "scripts/release/go_nogo.ps1", "log --first-parent --merges", "log --merges", "gonogo", "not on the main line"],
 ["go_nogo fixes: revert ignored", "scripts/release/go_nogo.ps1", "-and -not $reverted", "", "gonogo", "a reverted PR"],
 ["go_nogo fixes: PR number prefix", "scripts/release/go_nogo.ps1", "\"^Merge pull request #$n from \"", "\"^Merge pull request #$n\"", "gonogo", "#1290 is not #129"],
-["go_nogo fixes: local HEAD read", "scripts/release/go_nogo.ps1", "--format=%s refs/remotes/origin/main", "--format=%s HEAD", "gonogo", "only origin/main counts"],
+["go_nogo fixes: local HEAD read", "scripts/release/go_nogo.ps1", "--merges --format=%s refs/remotes/origin/main", "--merges --format=%s HEAD", "gonogo", "only origin/main counts"],
 ["go_nogo fixes: branch prefix", "scripts/release/go_nogo.ps1", "$([regex]::Escape($item.branch))$\"", "$([regex]::Escape($item.branch))\"", "gonogo", "a look-alike branch"],
 ["pilot release: dirty tree accepted", "scripts/release/make_pilot_release.ps1", "if ($status.Out.Count -gt 0)", "if ($false)", "pilotrelease", "an untracked file is refused"],
 ["pilot release: non-main commit accepted", "scripts/release/make_pilot_release.ps1", "if ($head -ne $main)", "if ($false)", "pilotrelease", "not on main is refused"],
