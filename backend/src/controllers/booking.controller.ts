@@ -20,7 +20,7 @@ import { Prisma, PrismaClient, BookingStatus } from '@prisma/client';
 import { z } from 'zod';
 import { enforceBookingRules, enforcePaymentRules } from './b17-app-control-extended.controller.js';
 import { calculateAuthoritativeQuote } from '../services/pricing.service.js';
-import { getBookingWorkerLocationAndEta } from '../services/location-distance.service.js';
+import { getBookingWorkerLocationAndEta, isAreaBookable } from '../services/location-distance.service.js';
 import { transitionBookingStatus, notifyBookingStatus } from '../services/booking-state.service.js';
 import { isPushConfigured } from '../services/push.service.js';
 import { notifyEligibleWorkers, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
@@ -431,7 +431,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       const areaRecord = typeof (prisma as any).serviceArea.findFirst === 'function'
         ? await (prisma as any).serviceArea.findFirst({ where: { pincode: addressRecord.pincode } })
         : await (prisma as any).serviceArea.findUnique({ where: { pincode: addressRecord.pincode } });
-      if (areaRecord && (areaRecord.isEnabled === false || areaRecord.isServiceable === false)) {
+      if (areaRecord && !isAreaBookable(areaRecord)) {
         return reply.status(503).send({
           success: false,
           error: {
