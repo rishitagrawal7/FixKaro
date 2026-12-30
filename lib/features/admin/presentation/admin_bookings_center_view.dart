@@ -611,7 +611,8 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
   Future<String?> _whyNotCredit(String bookingId) async {
     try {
       final rows = await AdminRepository.instance.fetchFinancialAdjustments();
-      return rows.any((r) => r['bookingId'] == bookingId && r['type'] == 'WORKER_EARNING_ADJUSTMENT')
+      // One still waiting for the founder names the booking as entityId
+      return rows.any((r) => (r['bookingId'] ?? r['entityId']) == bookingId && r['type'] == 'WORKER_EARNING_ADJUSTMENT')
           ? "A compensation is already recorded for it, so none was added: check the worker's balance."
           : null;
     } catch (_) {

@@ -120,6 +120,11 @@ void main() {
       expect(find.textContaining("check the worker's balance"), findsOneWidget);
     });
 
+    scenario('retry does not credit while a compensation waits for the founder', (tester) async {
+      await loseThenRetry(tester, (b) => backend.adjustments.add({'id': 'APR-ADJ-1', 'entityId': b.id, 'type': 'WORKER_EARNING_ADJUSTMENT', 'amountPaise': 15000}));
+      expect(posts('/financial-adjustments'), 0);
+    });
+
     scenario('retry does not credit when the adjustment log cannot be read', (tester) async {
       await loseThenRetry(tester, (_) => backend.adjustmentsUnreadable = true);
       expect(posts('/financial-adjustments'), 0);
