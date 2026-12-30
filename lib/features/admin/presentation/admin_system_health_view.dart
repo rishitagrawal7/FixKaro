@@ -25,6 +25,13 @@ class _AdminSystemHealthViewState extends State<AdminSystemHealthView> {
     _loadTelemetry();
   }
 
+  /// Back from a page that covered this one: catch up now, not one interval later.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled) _autoRefresh?.wake();
+  }
+
   @override
   void dispose() {
     _autoRefresh?.stop();

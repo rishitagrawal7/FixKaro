@@ -3,19 +3,20 @@
 ## Before → after (from the code and widget tests)
 
 "Calls per minute" assumes the network answers at once. On slow 3G the new timer waits for the
-reply before counting again, so it is lower still. Booking tracking makes 2 calls per poll.
+reply before counting again, so it is lower still. Booking tracking makes 3 calls per poll (status,
+booking, extra-work quotes), or 4 once an extra-work quote is approved.
 
 | Screen | Screen in front | App in background: before → after | Under another full page: before → after |
 |---|---|---|---|
-| Customer booking tracking | 12/min (same) | 12 → 0 | 12 → 0 |
+| Customer booking tracking | 18–24/min (same) | 18–24 → 0 | 18–24 → 0 |
 | Customer tracking sheet | 6/min (same) | 6 → 0 | 6 → 0 |
 | Customer chat | 4–30/min (same) | 4–30 → 0 | 4–30 → 0 |
-| Web chat / web tracking (hidden tab) | 7.5 / 12 per min | → 0 | → 0 |
+| Web chat / web tracking (hidden tab) | 7.5 / 18–24 per min | → 0 | → 0 |
 | Admin live ops / system health | 2 / 4 per min | → 0 | → 0 |
 | Worker job list | every 25 s | already 0 | unchanged (new offers must still alert) |
 
 - **Payload fields:** unchanged. Trimming them needs the server (below).
-- **Rebuilds:** tracking screen waiting for news, 30 s: 0 screen rebuilds. Worker dashboard with an offer
+- **Rebuilds:** tracking screen, 30 s of polls that bring nothing new: 0 rebuilds of the screen body. Worker dashboard with an offer
   countdown: 0 dashboard rebuilds (only the offer card ticks). Tracking sheet countdown: redraws the
   waiting card only, not the map. Web booking details: once a minute instead of every second.
 - **Long lists:** 500 worker jobs builds fewer than 20 rows. A 500-row admin report builds 50 rows with
@@ -48,6 +49,8 @@ Use one phone, mobile data only, set to "3G only" where the phone allows it.
 
 ## Still open
 
+- Booking tracking reads the booking twice per poll once an extra-work quote is approved
+  (booking_repository.dart and extra_work_quotes_card.dart).
 - Customer app start waits up to 8 s for Firebase and 3 s for the profile before the first screen
   (lib/main.dart:39-71).
 - Login and OTP countdowns redraw their own small screen every second.

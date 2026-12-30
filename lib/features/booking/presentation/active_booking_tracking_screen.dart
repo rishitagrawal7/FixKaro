@@ -112,6 +112,13 @@ class _ActiveBookingTrackingScreenState
     _poller.start();
   }
 
+  /// Back from a page that covered this one: catch up now, not one interval later.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled) _poller.wake();
+  }
+
   @override
   void dispose() {
     _poller.stop();

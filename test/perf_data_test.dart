@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fixkaro_app/core/utils/visible_poller.dart';
+import 'package:fixkaro_app/features/booking/data/booking_repository.dart';
 import 'package:fixkaro_app/features/admin/presentation/widgets/admin_report_table.dart';
 import 'package:fixkaro_app/features/booking/presentation/active_booking_tracking_screen.dart';
 import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
@@ -12,7 +13,10 @@ import 'package:fixkaro_app/features/worker/presentation/worker_tasks_view.dart'
 import 'package:fixkaro_app/features/worker/services/worker_photo_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+
+import 'support/fake_backend.dart';
 
 void main() {
   group('VisiblePoller', () {
@@ -71,6 +75,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 30));
       expect(polls, 1);
+
+      // Back: the missed poll runs at once, not one interval later
+      Navigator.of(context).pop();
+      await tester.pumpAndSettle();
+      expect(polls, 2);
     });
   });
 
@@ -118,18 +127,41 @@ void main() {
     expect(rebuilt['_UrgentTaskCard'], 5);
   });
 
-  testWidgets('booking tracking: waiting for news rebuilds nothing', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: ActiveBookingTrackingScreen(bookingId: 'bk-perf')));
-    await tester.pump(const Duration(seconds: 11)); // first read and first poll
+  testWidgets('booking tracking: polls that bring nothing new rebuild nothing', (tester) async {
+    final server = FakeBackend();
+    final booking = server.addBooking(assigned: true);
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(home: ActiveBookingTrackingScreen(bookingId: booking.id)));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(seconds: 1)); // first read and first poll
+      }
+      final polled = server.calls.length;
+      final repo = BookingRepository.instance;
+      expect(repo.bookingsNotifier.value.map((b) => b.id), contains(booking.id));
+      var notified = 0;
+      void count() => notified++;
+      repo.bookingsNotifier.addListener(count);
 
-    final rebuilt = await _rebuilds(tester, () async {
-      for (var i = 0; i < 30; i++) {
+      final rebuilt = await _rebuilds(tester, () async {
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+      });
+
+      expect(server.calls.length, greaterThan(polled)); // it did keep asking
+      expect(notified, 0);
+      // Scaffold is inside the screen's booking builder
+      expect(rebuilt['Scaffold'] ?? 0, 0);
+
+      // and news still gets through
+      booking.status = 'ON_THE_WAY';
+      for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(seconds: 1));
       }
-    });
-
-    expect(rebuilt['ActiveBookingTrackingScreen'] ?? 0, 0);
-    await tester.pumpWidget(const SizedBox());
+      expect(notified, 1);
+      repo.bookingsNotifier.removeListener(count);
+      await tester.pumpWidget(const SizedBox());
+    }, server.client);
   });
 
   testWidgets('500 jobs: only the rows on screen are built', (tester) async {
@@ -217,6 +249,12 @@ class _PollingState extends State<_Polling> {
   void initState() {
     super.initState();
     _poller.start();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled) _poller.wake();
   }
 
   @override

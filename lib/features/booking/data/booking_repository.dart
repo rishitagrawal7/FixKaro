@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import '../../../core/network/api_client.dart';
@@ -931,6 +932,7 @@ class BookingRepository {
       if (index >= 0) {
         // Entered on this phone only
         booking = booking.copyWith(recipient: list[index].recipient, instructions: list[index].instructions);
+        if (_snapshot(list[index]) == _snapshot(booking)) return tracking;
         list[index] = booking;
       } else {
         list.insert(0, booking);
@@ -942,6 +944,10 @@ class BookingRepository {
     }
     return tracking;
   }
+
+  /// Everything a screen can show of a booking; the photo lists are not part of [BookingModel.toJson].
+  /// createdAt never changes, and is filled with 'now' when a reply leaves it out.
+  static String _snapshot(BookingModel b) => jsonEncode([b.toJson()..remove('createdAt'), b.beforePhotos, b.afterPhotos]);
 
   Future<Map<String, dynamic>?> fetchBookingTracking(String bookingId, {void Function(Object error)? onError}) async {
     try {

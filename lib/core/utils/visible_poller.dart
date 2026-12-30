@@ -22,6 +22,7 @@ class VisiblePoller with WidgetsBindingObserver {
   bool _busy = false;
   bool _stopped = false;
   bool _foreground = true;
+  bool _missed = false;
 
   bool get isStopped => _stopped;
 
@@ -30,6 +31,14 @@ class VisiblePoller with WidgetsBindingObserver {
     _foreground = state == null || state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
     WidgetsBinding.instance.addObserver(this);
     _schedule();
+  }
+
+  /// Call when the screen may be visible again: a tick skipped while covered runs at once.
+  void wake() {
+    if (!_missed || _stopped || !_foreground) return;
+    _missed = false;
+    _timer?.cancel();
+    _timer = Timer(Duration.zero, _tick); // not inside the caller's build phase
   }
 
   /// Restart the wait, for example after [interval] got shorter.
@@ -51,7 +60,11 @@ class VisiblePoller with WidgetsBindingObserver {
 
   Future<void> _tick() async {
     if (_stopped || _busy) return; // the running poll schedules the next one
-    if (!(isVisible?.call() ?? true)) return _schedule();
+    if (!(isVisible?.call() ?? true)) {
+      _missed = true;
+      return _schedule();
+    }
+    _missed = false;
     _busy = true;
     try {
       await onPoll();
