@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:fixkaro_app/core/l10n/strings_admin_audit.dart';
 import 'package:fixkaro_app/core/l10n/strings_common.dart';
 import 'package:fixkaro_app/core/l10n/strings_customer.dart';
 import 'package:fixkaro_app/core/l10n/strings_customer_web.dart';
@@ -16,6 +17,7 @@ import 'support/ui_strings.dart';
 void main() {
   final parts = {
     'common': commonStrings,
+    'admin_audit': adminAuditStrings,
     'customer': customerStrings,
     'customer_web': customerWebStrings,
     'worker': workerStrings,
