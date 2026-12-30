@@ -1,3 +1,7 @@
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'support/fake_backend.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
 import 'package:fixkaro_app/features/worker/services/worker_offline_sync_service.dart';
@@ -76,8 +80,13 @@ void main() {
     });
 
     test('4. Task double-tap guard prevents duplicate rapid in-flight acceptance', () async {
-      final repo = WorkerRepository.instance;
-      final testTaskId = 'TASK-DOUBLE-TAP-999';
+      SharedPreferences.setMockInitialValues({});
+      await FixKaroStorageService.instance.init();
+      await FixKaroStorageService.instance.setString(WorkerApiClient.keyAccessToken, 'worker-token');
+      final backend = FakeBackend();
+      final repo = WorkerRepository.forTesting(WorkerApiClient(httpClient: backend.client()));
+      final job = backend.addBooking();
+      final testTaskId = job.id;
 
       repo.tasksNotifier.value = [
         WorkerTask(
