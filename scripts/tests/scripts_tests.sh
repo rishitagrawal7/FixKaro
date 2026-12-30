@@ -349,9 +349,9 @@ fi
 if want killswitch; then
   PORT=$(freeport); serve "${FIX}/fake_api.mjs" "${PORT}"
   cat > "${T}/ks.ps1" <<'EOF'
-param($Root, $Url, $Confirm, [switch]$NoConfirm, $Act = 'stop', $State, [switch]$KeepPaymentsOff)
+param($Root, $Url, $Confirm, [switch]$NoConfirm, $Act = 'stop', $State, [switch]$KeepPaymentsOff, [switch]$RestoreOnlinePayments)
 $t = ConvertTo-SecureString 'tok-test-zzSECRETzz' -AsPlainText -Force
-$a = @{ ApiBaseUrl = $Url; AllowHttpLocal = $true; Token = $t; Action = $Act; StateDir = $State; KeepPaymentsOff = $KeepPaymentsOff }
+$a = @{ ApiBaseUrl = $Url; AllowHttpLocal = $true; Token = $t; Action = $Act; StateDir = $State; KeepPaymentsOff = $KeepPaymentsOff; RestoreOnlinePayments = $RestoreOnlinePayments }
 if (-not $NoConfirm) { $a.ConfirmHost = $Confirm }
 & (Join-Path $Root 'scripts\ops\kill_switch.ps1') @a *>&1 | Out-String -Width 300
 exit $LASTEXITCODE
@@ -376,13 +376,19 @@ EOF
   start false false; act stop-payments; flag online_payments_enabled true; act resume-payments
   check 'kill_switch: resume-payments restores a pre-incident OFF' '[ "${RC}" = 0 ] && is online_payments_enabled false && is emergency_disable_payments false'
   start false true; act stop-payments; flag online_payments_enabled false; act resume-payments
-  check 'kill_switch: resume-payments restores a pre-incident ON (control)' '[ "${RC}" = 0 ] && is online_payments_enabled true && is emergency_disable_payments false'
+  check 'kill_switch: a recorded ON does not override a flag that reads off' '[ "${RC}" = 0 ] && is online_payments_enabled false && is emergency_disable_payments false && grep -q "reads off now" "${T}/out"'
+  start false true; act stop-payments; flag emergency_disable_payments false; flag online_payments_enabled false; flag emergency_disable_payments true; act resume
+  check 'kill_switch: an old ON record from a lifted kill cannot reopen payments' '[ "${RC}" = 0 ] && is online_payments_enabled false'
+  start false true; act stop-payments; act resume-payments
+  check 'kill_switch: resume-payments with payments on before and now stays on (control)' '[ "${RC}" = 0 ] && is online_payments_enabled true && is emergency_disable_payments false && [ ! -e "${REC}" ]'
+  start false true; act stop-payments; flag online_payments_enabled false; act resume-payments -RestoreOnlinePayments
+  check 'kill_switch: -RestoreOnlinePayments restores a recorded ON' '[ "${RC}" = 0 ] && is online_payments_enabled true && is emergency_disable_payments false'
   start false false; act stop-payments; flag online_payments_enabled true; act stop; act resume
   check 'kill_switch: a second kill keeps the first record' '[ "${RC}" = 0 ] && is online_payments_enabled false'
-  start false true; act stop-payments; flag emergency_disable_payments false; flag online_payments_enabled false; act stop-payments; act resume-payments
-  check 'kill_switch: a record left by a lifted kill is replaced' '[ "${RC}" = 0 ] && is online_payments_enabled false'
-  start false true; act stop-payments; flag emergency_disable_payments false; flag online_payments_enabled false; act resume
-  check 'kill_switch: a stale record is not restored' '[ "${RC}" = 0 ] && is online_payments_enabled false'
+  start false false; act stop-payments; flag emergency_disable_payments false; flag online_payments_enabled true; act stop-payments; act resume-payments
+  check 'kill_switch: a record left by a lifted kill is replaced' '[ "${RC}" = 0 ] && is online_payments_enabled true'
+  start false false; act stop-payments; flag emergency_disable_payments false; flag online_payments_enabled true; act resume
+  check 'kill_switch: a stale record is not restored' '[ "${RC}" = 0 ] && is online_payments_enabled true'
   start true false; : > "${T}/server.log"; act resume
   check 'kill_switch: no record, payments off: the flag is left alone' '[ "${RC}" = 0 ] && is emergency_disable_payments false && is online_payments_enabled false && ! grep -q "PATCH.*online_payments_enabled" "${T}/server.log" && grep -q "No pre-incident record" "${T}/out"'
   start true true; : > "${T}/server.log"; act resume-payments

@@ -14,7 +14,7 @@ Result: `build\pilot-release\<version>\` with the APKs and `SHA256SUMS.txt`, plu
 
 **Builds and payment flags.** The cash-only setting is `online_payments_enabled` OFF, which does not affect builds.
 While `emergency_disable_payments` is ON (an incident or the D9 drill) the release check refuses every build: end the
-incident first with `kill_switch.ps1 -Action resume-payments` (it does not turn online payments on).
+incident first with `kill_switch.ps1 -Action resume-payments` (it leaves `online_payments_enabled` OFF when it is OFF).
 
 If `git status` shows
 files the build rewrote (`pubspec.lock`, `windows/flutter/...`), restore them with `git checkout -- <file>`.

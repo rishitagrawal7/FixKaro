@@ -16,7 +16,8 @@
   -Action status           print the flags, change nothing, ask for nothing
 
   Neither resume turns online payments ON by itself. stop / stop-payments note the value of online_payments_enabled
-  (true/false only) in -StateDir\<host>.json, and resume restores it. With no such record online_payments_enabled is
+  (true/false only) in -StateDir\<host>.json, and resume restores it. A recorded ON is not applied to a flag that reads
+  OFF now (the record may be old) unless you add -RestoreOnlinePayments. With no record online_payments_enabled is
   not touched; if it is not OFF, emergency_disable_payments stays ON and you are told what to set (exit 1).
 
   The admin access token is typed hidden (Read-Host -AsSecureString) or obtained with -Login; it stays in memory,
@@ -33,6 +34,7 @@ param(
   [Parameter(Mandatory = $true)][ValidateSet('stop', 'resume', 'stop-payments', 'resume-payments', 'status')][string]$Action,
   [switch]$Maintenance,
   [switch]$KeepPaymentsOff,
+  [switch]$RestoreOnlinePayments,
   [switch]$Login,
   # For automation: the token as a SecureString (normally leave out and type it at the hidden prompt)
   [System.Security.SecureString]$Token,
@@ -102,7 +104,13 @@ if ($Action -eq 'resume-payments' -or ($Action -eq 'resume' -and -not $KeepPayme
   $killOn = [bool]$before['emergency_disable_payments']
   $record = if ($killOn) { Read-Record } else { $null }
   if ($record) {
-    $target['emergency_disable_payments'] = $false; $target['online_payments_enabled'] = $record.online_payments_enabled
+    $target['emergency_disable_payments'] = $false
+    if (-not $record.online_payments_enabled -or $before['online_payments_enabled'] -or $RestoreOnlinePayments) {
+      $target['online_payments_enabled'] = $record.online_payments_enabled
+    } else {
+      Write-Host 'The record says online payments were ON, but online_payments_enabled reads off now: it stays off.' -ForegroundColor Yellow
+      Write-Host '  Online payments wanted: set it ON in Admin web > Feature Flags.' -ForegroundColor Yellow
+    }
   } elseif ($before.ContainsKey('online_payments_enabled') -and -not $before['online_payments_enabled']) {
     $target['emergency_disable_payments'] = $false
     Write-Host 'No pre-incident record: online_payments_enabled stays off (cash only). For online payments, set it ON in Admin web > Feature Flags.' -ForegroundColor Yellow
@@ -157,6 +165,6 @@ Show-Flags $before $after
 $wrong = @($target.Keys | Where-Object { -not $after.ContainsKey($_) -or $after[$_] -ne $target[$_] })
 if ($failed -gt 0 -or $wrong.Count -gt 0) { Write-Host "NOT DONE: $failed request(s) failed; not in the wanted state: $($wrong -join ', ')" -ForegroundColor Red; exit 1 }
 if ($keptOff) { Write-Host 'PARTLY DONE: the flags above were applied; payments are still stopped (see the note before them).' -ForegroundColor Red; exit 1 }
-if ($target.Contains('online_payments_enabled')) { Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue }
+if ($target.Contains('emergency_disable_payments') -and -not $target['emergency_disable_payments']) { Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue }
 Write-Host "DONE: $Action applied. Apps follow within about a minute. Every change is in the admin audit log." -ForegroundColor Green
 exit 0
