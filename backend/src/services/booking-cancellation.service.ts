@@ -120,6 +120,16 @@ export async function sendRefunds(prisma: PrismaClient, ctx: RefundContext, pend
   return refundedPaise;
 }
 
+/** `unknown` outranks `failed`, which outranks `sent`: the answer is the one that still needs a person. */
+export async function cancellationRefundStatus(prisma: any, bookingId: string, refundIds: string[]): Promise<'none' | 'sent' | 'unknown' | 'failed'> {
+  const rows: Array<{ status: string }> = await prisma.paymentRefund?.findMany?.({
+    where: { bookingId, OR: [{ id: { in: refundIds } }, { status: 'PENDING' }] },
+    select: { status: true }
+  }) ?? [];
+  const has = (status: string) => rows.some((row) => row.status === status);
+  return has('PENDING') ? 'unknown' : has('FAILED') ? 'failed' : has('PROCESSED') ? 'sent' : 'none';
+}
+
 /**
  * Cancels a booking and refunds its online payments, less `feePaise`.
  * `cancelled` is false when someone else had already cancelled the booking.
@@ -152,7 +162,7 @@ export async function cancelBookingWithRefund(
     }
   );
   const refundedPaise = await sendRefunds(prisma, opts, pending);
-  return { cancelled, booking, refundedPaise };
+  return { cancelled, booking, refundedPaise, refundIds: pending.map((refund) => refund.id) };
 }
 
 export const NO_SHOW_WAIT_MINUTES = 10;

@@ -2,6 +2,8 @@
  * Office work for the pilot: complaints taken by phone, cash refunds and the daily numbers.
  * Registered inside the admin routes, so the admin sign-in and role checks apply.
  */
+import { checkIdempotency, linkIdempotencyKey, claimedEntityId } from '../services/money-idempotency.service.js';
+import { extractIdempotencyKey } from '../services/idempotency.service.js';
 import crypto from 'node:crypto';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -130,8 +132,9 @@ async function recordRefundOwed(prisma: any, request: FastifyRequest, reply: Fas
   const utr = statementUtr ? normaliseUtr(statementUtr) : null;
   if (statementUtr && !utr) return fail(reply, 400, 'VALIDATION_ERROR', 'That is not a UTR.');
   const refundId = crypto.randomUUID();
+  const key = extractIdempotencyKey(request);
 
-  const result = await prisma.$transaction(async (tx: any) => {
+  const record = async (tx: any): Promise<{ error?: string[]; refund?: any }> => {
     // The same lock a confirmation takes, so one credit cannot be refunded and used to pay at once
     if (utr) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'youpi_utr_' + utr}))`;
     // One change per booking at a time, so two requests cannot both fit under the cash taken
@@ -188,8 +191,22 @@ async function recordRefundOwed(prisma: any, request: FastifyRequest, reply: Fas
       }
     });
     return { refund };
+  };
+  const result = await prisma.$transaction(async (tx: any): Promise<{ error?: string[]; refund?: any }> => {
+    if (await checkIdempotency(tx, key, 'CASH_REFUND')) {
+      const first = await tx.cashRefund.findUnique({ where: { id: (await claimedEntityId(tx, key))! } });
+      if (!first || first.bookingId !== booking.id || Number(first.amountPaise) !== amountPaise) {
+        return { error: ['IDEMPOTENCY_KEY_REUSED', 'This key was already used for a different refund.'] };
+      }
+      return { refund: first };
+    }
+    const outcome = await record(tx);
+    // A refused request leaves its key free for the corrected one
+    if (key && outcome.refund) await linkIdempotencyKey(tx, key, outcome.refund.id);
+    else if (key) await tx.moneyIdempotencyKey.delete({ where: { idempotencyKey: key } });
+    return outcome;
   });
-  if (result.error) return fail(reply, 400, result.error[0], result.error[1]);
+  if (result.error) return fail(reply, result.error[0] === 'IDEMPOTENCY_KEY_REUSED' ? 409 : 400, result.error[0], result.error[1]);
   return reply.status(201).send({ success: true, data: refundView(result.refund) });
 }
 

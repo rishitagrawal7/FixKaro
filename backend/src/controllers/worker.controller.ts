@@ -1,3 +1,4 @@
+import { checkIdempotency, linkIdempotencyKey, claimedEntityId } from '../services/money-idempotency.service.js';
 import { paidTodayPaise, lockWorker as lockMoneyWorker } from '../services/daily-money-limit.service.js';
 import { payoutLimitPaise } from '../services/payout-status.service.js';
 import { isSuperAdmin } from '../services/platform-control.service.js';
@@ -3678,6 +3679,23 @@ export async function createWorkerJobExpenseHandler(request: FastifyRequest, rep
     });
   }
 
+  // A retry gets the expense its first attempt recorded, even if the job has moved on since
+  const key = extractIdempotencyKey(request);
+  const sendFirst = async () => {
+    const firstId = await claimedEntityId(prisma, key);
+    if (!firstId) return null;
+    const first = await prisma.workerJobExpense.findUnique({ where: { id: firstId } });
+    if (!first || first.bookingId !== jobId || Number(first.amountPaise) !== Number(amountPaise)) {
+      return reply.status(409).send({
+        success: false,
+        error: { code: 'IDEMPOTENCY_KEY_REUSED', message: 'This key was already used for a different expense.', requestId: request.id }
+      });
+    }
+    return reply.status(201).send({ success: true, message: 'Expense record created.', data: serializeExpense(first) });
+  };
+  const replayed = await sendFirst();
+  if (replayed) return replayed;
+
   const allowedStatuses = [BookingStatus.ASSIGNED, BookingStatus.WORKER_EN_ROUTE, BookingStatus.WORK_IN_PROGRESS];
   if (!allowedStatuses.includes(booking.status)) {
     return reply.status(400).send({
@@ -3686,7 +3704,7 @@ export async function createWorkerJobExpenseHandler(request: FastifyRequest, rep
     });
   }
 
-  const expense = await prisma.workerJobExpense.create({
+  const create = (db: any) => db.workerJobExpense.create({
     data: {
       bookingId: jobId,
       workerId: workerUserId,
@@ -3695,6 +3713,13 @@ export async function createWorkerJobExpenseHandler(request: FastifyRequest, rep
       category: category || 'MATERIAL',
     }
   });
+  const expense = !key ? await create(prisma) : await prisma.$transaction(async (tx: any) => {
+    if (await checkIdempotency(tx, key, 'JOB_EXPENSE')) return null;
+    const created = await create(tx);
+    await linkIdempotencyKey(tx, key, created.id);
+    return created;
+  });
+  if (!expense) return sendFirst();
 
   return reply.status(201).send({
     success: true,

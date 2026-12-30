@@ -1,5 +1,7 @@
 import { adminCancelDenial, wasReopened } from '../services/booking-admin-guard.service.js';
 import { adjustedTodayPaise, lockWorker } from '../services/daily-money-limit.service.js';
+import { checkIdempotency, linkIdempotencyKey, claimedEntityId, claimCompensation, compensationCredited } from '../services/money-idempotency.service.js';
+import { extractIdempotencyKey } from '../services/idempotency.service.js';
 import { changePayoutStatus } from '../services/payout-status.service.js';
 import { canEditPrice, priceNeedsFounder, requestServicePriceApproval, priceForbidden, priceFounderOnly, priceWaiting } from '../services/price-guard.service.js';
 import { bulkPriceDiffPaise } from '../services/bulk-price.service.js';
@@ -4922,6 +4924,39 @@ export async function getAdminFinancialAdjustmentsHandler(request: FastifyReques
   });
 }
 
+/** The answer a repeated request gets: what its first attempt did, never a second money movement. */
+async function firstAdjustmentResult(
+  prisma: any,
+  entityId: string,
+  wanted: { bookingId: string; type: string; amountPaise: number },
+  requestId: string
+): Promise<{ status: number; body: any }> {
+  const isApproval = entityId.startsWith('APR-');
+  const rule = isApproval ? await prisma.platformRuleDefinition.findFirst({ where: { ruleId: entityId } }) : null;
+  const log = isApproval ? null : await prisma.auditLog.findFirst({
+    where: { entityId, action: { in: ['ADMIN_FINANCIAL_ADJUSTMENT', 'ADMIN_FINANCIAL_ADJUSTMENT_PENDING'] } },
+    orderBy: { createdAt: 'desc' }
+  });
+  const details: any = isApproval ? (rule ? JSON.parse(rule.conditionJson) : null) : log?.newState;
+  if (!details || details.bookingId !== wanted.bookingId || details.type !== wanted.type || details.amountPaise !== wanted.amountPaise) {
+    return { status: 409, body: { success: false, error: { code: 'IDEMPOTENCY_KEY_REUSED', message: 'This key was already used for a different adjustment.', requestId } } };
+  }
+  if (isApproval) {
+    return { status: 202, body: { success: true, pendingApproval: true, approvalId: entityId, message: 'This adjustment is already with Tasks & Approvals.' } };
+  }
+  const refund = wanted.type.includes('REFUND') ? await prisma.paymentRefund.findUnique({ where: { id: entityId } }) : null;
+  if (refund?.status === 'PENDING') {
+    return { status: 409, body: { success: false, error: { code: 'REFUND_PENDING_RECONCILE', message: PENDING_RECONCILE_MESSAGE, requestId }, data: { refundId: refund.id, refundStatus: PENDING_RECONCILE } } };
+  }
+  if (refund?.status === 'FAILED') {
+    return { status: 502, body: { success: false, error: { code: 'GATEWAY_ERROR', message: refund.failureReason ?? 'Payment gateway refund failed', requestId } } };
+  }
+  return {
+    status: 201,
+    body: { success: true, message: 'Financial adjustment successfully executed.', data: { ...details, id: entityId, ...(refund ? { status: refund.status, gatewayRefundId: refund.gatewayRefundId } : {}) } }
+  };
+}
+
 export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequest, reply: FastifyReply) {
   if (!request.user || !['SUPER_ADMIN', 'ADMIN', 'STAFF', 'OPS', 'FINANCE'].includes(request.user.role)) {
     return reply.status(403).send({
@@ -4948,6 +4983,20 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
   const { bookingId, paymentId, workerId, type, amountPaise: amountPaiseNum, reason } = parsedInput.data;
 
   const prisma = getPrisma();
+  const key = extractIdempotencyKey(request);
+  const sendFirstResult = async () => {
+    const entityId = await claimedEntityId(prisma, key);
+    if (!entityId) return null;
+    const first = await firstAdjustmentResult(prisma, entityId, { bookingId, type, amountPaise: amountPaiseNum }, request.id);
+    return reply.status(first.status).send(first.body);
+  };
+  // A retry is answered before any check that its own first attempt would now trip
+  const replayed = await sendFirstResult();
+  if (replayed) return replayed;
+  const alreadyCompensated = () => reply.status(409).send({
+    success: false,
+    error: { code: 'COMPENSATION_ALREADY_CREDITED', message: 'Compensation for this cancelled booking is already in the worker\'s balance.', requestId: request.id }
+  });
   const threeMinsAgo = Date.now() - 3 * 60 * 1000;
   const recentAdjustments = await prisma.auditLog.findMany({
     where: {
@@ -4995,6 +5044,10 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       success: false,
       error: { code: 'WORKER_NOT_ON_BOOKING', message: 'This worker is not assigned to the booking.', requestId: request.id }
     });
+  }
+
+  if (type === 'WORKER_EARNING_ADJUSTMENT' && booking.status === 'CANCELLED' && await compensationCredited(prisma, bookingId)) {
+    return alreadyCompensated();
   }
 
   // Founder Control Layer: Approval limits & routing (Phase 2.5)
@@ -5061,7 +5114,8 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       createdAt: new Date().toISOString()
     };
 
-    await prisma.$transaction(async (tx) => {
+    const routed = await prisma.$transaction(async (tx) => {
+      if (await checkIdempotency(tx, key, 'FINANCIAL_ADJUSTMENT')) return false;
       await tx.platformRuleDefinition.create({
         data: {
           ruleId: approvalId,
@@ -5093,7 +5147,10 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
           newState: { ...approvalPayload, amountRupees: amountPaiseNum / 100 }
         }
       });
+      await linkIdempotencyKey(tx, key, approvalId);
+      return true;
     });
+    if (routed === false) return sendFirstResult();
 
     return reply.status(202).send({
       success: true,
@@ -5142,6 +5199,7 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     }
 
     const pendingRefund = await prisma.$transaction(async (tx) => {
+      if (await checkIdempotency(tx, key, 'FINANCIAL_ADJUSTMENT')) return 'REPLAY' as const;
       if (typeof (tx as any).$executeRaw === 'function') await tx.$executeRaw`SELECT id FROM payments WHERE id = ${payment.id}::uuid FOR UPDATE`;
       const activeRefunds = await tx.paymentRefund.findMany({
         where: { paymentId: payment.id, status: { in: ['PROCESSED', 'PENDING'] } }
@@ -5175,6 +5233,7 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
           newState: { ...adjustmentDetails, status: refund.status }
         }
       });
+      await linkIdempotencyKey(tx, key, refund.id);
       return refund;
     }).catch((error: unknown) => {
       if (error instanceof Error && error.message === 'OVER_REFUND_LIMIT') return null;
@@ -5182,6 +5241,7 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       throw error;
     });
 
+    if (pendingRefund === 'REPLAY') return sendFirstResult();
     if (pendingRefund === 'FOUNDER_LIMIT') return reply.status(409).send(founderLimitReached(request.id));
 
     if (!pendingRefund) {
@@ -5279,6 +5339,9 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
   }
 
   const adjustment = await prisma.$transaction(async (tx) => {
+    if (await checkIdempotency(tx, key, 'FINANCIAL_ADJUSTMENT')) throw new Error('REPLAY');
+    // Claimed in the same transaction as the credit, so two requests at once credit one
+    if (type === 'WORKER_EARNING_ADJUSTMENT' && !(await claimCompensation(tx, bookingId))) throw new Error('COMPENSATED');
     // Checked again under the worker's lock, so two requests cannot both fit under the daily limit
     if (type === 'WORKER_EARNING_ADJUSTMENT' && !userIsSuperAdmin) {
       const booked = await tx.booking.findUnique({ where: { id: bookingId }, select: { workerId: true } });
@@ -5369,6 +5432,7 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
       });
     }
 
+    await linkIdempotencyKey(tx, key, adjustmentId);
     return {
       ...adjustmentDetails,
       id: adjustmentId,
@@ -5376,8 +5440,11 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
     };
   }).catch((error: unknown) => {
     if (error instanceof Error && error.message === 'DAILY_LIMIT') return null;
+    if (error instanceof Error && (error.message === 'REPLAY' || error.message === 'COMPENSATED')) return error.message as 'REPLAY' | 'COMPENSATED';
     throw error;
   });
+  if (adjustment === 'REPLAY') return sendFirstResult();
+  if (adjustment === 'COMPENSATED') return alreadyCompensated();
   if (!adjustment) {
     return reply.status(409).send({ success: false, error: { code: 'FOUNDER_APPROVAL_REQUIRED', message: 'Today\'s earlier bonuses now put this over the founder limit. Send it again to ask the founder.', requestId: request.id } });
   }

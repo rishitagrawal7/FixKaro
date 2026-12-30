@@ -11,7 +11,7 @@ import { recordCashLateFee } from '../services/late-fee.service.js';
 import { watchDatabase } from '../utils/db-outage-guard.js';
 import { rethrowIfDatabaseError } from '../utils/prisma-error.util.js';
 import { CLEARED_JOB_CODES } from '../services/service-otp.service.js';
-import { cancelBookingWithRefund } from '../services/booking-cancellation.service.js';
+import { cancelBookingWithRefund, cancellationRefundStatus } from '../services/booking-cancellation.service.js';
 import { isCashConfirmed } from '../services/worker-balance.service.js';
 import { TRADE_NAMES } from '../services/worker-dispatch.service.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
@@ -813,7 +813,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         ? await prisma.customerFeeDue.findMany({ where: { appliedBookingId: id }, select: { id: true } })
         : [];
       // Refunds always go back to the original payment method
-      const { booking: updated, refundedPaise } = await cancelBookingWithRefund(prisma, {
+      const { booking: updated, refundedPaise, cancelled, refundIds } = await cancelBookingWithRefund(prisma, {
         bookingId: id,
         actorUserId: (req as any).user?.userId,
         reason,
@@ -827,7 +827,14 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           }
         },
       });
+      if (!cancelled) {
+        return reply.status(409).send({
+          success: false,
+          error: { code: 'ALREADY_CANCELLED', message: 'Someone else cancelled this booking first. Nothing was done by this request: check its refund.' },
+        });
+      }
       const refundAmountPaise = Number(refundedPaise);
+      const refundStatus = refundChoice === 'NONE' ? 'none' : await cancellationRefundStatus(prisma, id, refundIds);
 
       try {
         await (prisma as any).notificationDeliveryAttempt?.create?.({
@@ -879,6 +886,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
           cancellationFeePaise: Number(feePaise),
           cancellationFeeRupees: Number(feePaise) / 100,
           refundAmountPaise,
+          refundStatus,
           refundChoice,
           workerCompensationPaise,
         },
