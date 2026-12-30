@@ -17,6 +17,7 @@ void main() {
   // key -> placeholders the string must keep in both languages
   const keys = <String, Set<String>>{
     'cancel_notice_fee': {'fee', 'refund'},
+    'cancel_notice_cash_fee': {'fee'},
     'express_service': {},
     'pay_msg_verify_failed': {'contact'},
     'err_too_many_tries': {},
@@ -31,7 +32,6 @@ void main() {
     'home.express_repair_60_min_priority': {},
     'profile.tiers_99_dispatch_fee_refund': {},
     'refund_policy.partial_refund_99_dispatch_fee': {},
-    'refund_policy.when_you_cancel_after_the': {},
     'refund_policy.30_day_fixkaro_service_guarantee': {},
     'active_booking_tracking.matching_a_background_verified_specialist': {'locality'},
     'checkout.verify_failed': {},

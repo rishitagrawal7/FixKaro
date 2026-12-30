@@ -113,8 +113,9 @@ class CustomerSupportScreen extends StatelessWidget {
                     context,
                     title: tr('customer_support.cancellation_policy_support'),
                     items: [
-                      tr('customer_support.i_free_cancel'),
-                      tr('customer_support.i_fee_shown'),
+                      tr('cancel_rule.free'),
+                      tr('cancel_rule.on_the_way'),
+                      tr('cancel_rule.arrived'),
                       tr('customer_support.i_dispute')
                     ],
                   ),

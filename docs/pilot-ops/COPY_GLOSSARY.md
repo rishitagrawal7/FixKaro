@@ -26,6 +26,6 @@ For the customer, web and partner apps. New strings use these words. Hindi needs
 
 Style: short sentences, say what the button does next, never show an error code or exception text.
 
-Legal and policy text (terms, privacy, refund policy, late fee) was **not** edited, even where it uses an old word; see the `legal` and `money` rows in HINDI_NATIVE_CHECK.csv.
+Legal and policy text (privacy and most of terms) was **not** edited, even where it uses an old word. The cancellation rule (Terms section 3, refund policy tiers, late fee, FAQ, support) now comes from the `cancel_rule.*` strings and states only what the server enforces; [[DECIDE]] D12/D13; see the `legal` and `money` rows in HINDI_NATIVE_CHECK.csv.
 
 Admin panel: English only; it calls the person a **worker**. App notification titles and messages are English only for now.

@@ -212,7 +212,8 @@ void main() {
   test('prices say tax is extra, and Terms match the cancel rule, in both languages', () {
     expect(tr('home.starting_from'), contains('tax'));
     expect(tr('service_details.price', {'_quantity': 1}), contains('tax'));
-    expect(commonStrings['en']!['legal_terms_body'], contains('free until your professional arrives'));
+    expect(commonStrings['en']!['legal_terms_body'], contains('{cancel_rules}'));
+    expect(commonStrings['en']!['cancel_rule.free'], contains('free until your professional is on the way'));
     expect(commonStrings['hi']!['legal_terms_body'], isNot(contains('रास्ते में नहीं')));
   });
 

@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/l10n/cancellation_rules.dart';
 import '../../../home/presentation/service_content.dart';
 import '../../../../core/config/support_config.dart';
 import '../../../profile/presentation/legal_pages.dart';
@@ -1496,7 +1497,7 @@ class _CustomerWebHomeViewState extends State<CustomerWebHomeView> {
       },
       {
         'q': tr('web.home.can_i_reschedule_or_cancel'),
-        'a': tr('web.home.yes_from_my_bookings_free'),
+        'a': '${tr('web.home.yes_from_my_bookings_free')} ${cancellationRules()} ${tr('bookings_list.reschedule_rule')}',
       },
       {
         'q': tr('web.home.how_do_i_pay'),

@@ -80,7 +80,7 @@ class RefundPolicyScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        tr('refund_policy.if_you_cancel_your_booking'),
+                        tr('cancel_rule.free'),
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
@@ -130,7 +130,7 @@ class RefundPolicyScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        tr('refund_policy.when_you_cancel_after_the'),
+                        tr('cancel_rule.on_the_way'),
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
@@ -180,7 +180,7 @@ class RefundPolicyScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        tr('refund_policy.once_the_technician_has_arrived'),
+                        tr('cancel_rule.arrived'),
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
