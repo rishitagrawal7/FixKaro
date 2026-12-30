@@ -139,6 +139,7 @@ class WorkerOfflineSyncService {
 
   Future<void> purgeAll() async {
     if (!loaded) await ready;
+    generation++;
     _owner = null;
     needsRefresh = false;
     queueNotifier.value = [];
@@ -183,7 +184,9 @@ class WorkerOfflineSyncService {
     return failed.notice ? failed.message() : failed.errorMessage;
   }
 
-  late final Future<void> ready;
+  late Future<void> ready;
+  int generation = 0;
+  int revision = 0;
   bool loaded = false;
   String? _owner;
   bool needsRefresh = false;
@@ -200,13 +203,27 @@ class WorkerOfflineSyncService {
     _owner = null;
     queueNotifier.value = [];
     needsRefresh = false;
-    return _loadQueue();
+    loaded = false;
+    return ready = _loadQueue().whenComplete(() => loaded = true);
   }
 
   bool get loadingOldQueue => _storage.getString(_storageKey) != null;
 
-  void bindWorker(String? owner) {
+  Future<void> bindWorker(String owner) async {
+    if (!loaded) await ready;
+    _bind(owner);
+  }
+
+  Future<void> requireRefresh() async {
+    revision++;
+    needsRefresh = true;
+    queueNotifier.value = [...queueNotifier.value];
+    await _saveNotices();
+  }
+
+  void _bind(String? owner) {
     if (owner == _owner) return;
+    generation++;
     _owner = owner;
     final saved = owner == null || owner.isEmpty ? null : _storage.getJson(_noticeKey);
     needsRefresh = saved?['refresh'] == true;
@@ -254,7 +271,7 @@ class WorkerOfflineSyncService {
   }
 
   Future<void> _loadQueue() async {
-    bindWorker(_storage.getString(WorkerApiClient.keyUserId) ??
+    _bind(_storage.getString(WorkerApiClient.keyUserId) ??
         _storage.getJson('worker_profile_data')?['id'] as String?);
     final raw = _storage.getString(_storageKey);
     if (raw == null || raw.isEmpty) return;
@@ -267,19 +284,22 @@ class WorkerOfflineSyncService {
           final a = WorkerQueuedAction.fromJson(item);
           actions[a.id] = _sanitize(a,stored:true);
         } catch (_) {
-          debugPrint('[WorkerOfflineSync] Invalid queue entry');
+          needsRefresh = true;
         }
       }
       queueNotifier.value = actions.values.toList();
       await _saveNotices();
       await _persistQueue();
     } catch (_) {
-      debugPrint('[WorkerOfflineSync] Cannot load old queue');
+      // Unreadable credentials must never be retried or treated as confirmed.
+      await requireRefresh();
+      await _storage.remove(_storageKey);
     }
   }
 
   Future<void> _persistQueue() async {
     try {
+      final session = generation;
       final jsonList = queueNotifier.value.where((a)=> !a.notice).map((a) => a.toJson()).toList();
       if (jsonList.isEmpty) {
         await _storage.remove(_storageKey);
@@ -287,6 +307,7 @@ class WorkerOfflineSyncService {
       }
       final encoded = jsonEncode(jsonList);
       final key = await _getOrCreateKey();
+      if (session != generation) return;
       final cipher = _xorWithKey(utf8.encode(encoded), key);
       await _storage.setString(_storageKey, cipher);
     } catch (e) {
@@ -373,13 +394,14 @@ class WorkerOfflineSyncService {
   Future<void> processQueue({bool ignoreBackoff = false}) async {
     if (!loaded) await ready;
     if (_isSyncing) return;
+    final session = generation;
     final current = queueNotifier.value;
     final safe = current.map(_sanitize).toList();
     if (!listEquals(current,safe)) {
       queueNotifier.value = safe;
       await _saveNotices();
       await _persistQueue();
-      if (_isSyncing) return;
+      if (_isSyncing || session != generation) return;
     }
     if (!WorkerConnectivityService.instance.isOnlineNotifier.value) return;
 
@@ -397,6 +419,7 @@ class WorkerOfflineSyncService {
 
     try {
       for (final action in pending) {
+        if (session != generation) return;
         try {
           action.retryCount++;
           final success = await _executeAction(action);
@@ -429,6 +452,7 @@ class WorkerOfflineSyncService {
         }
       }
 
+      if (session != generation) return;
       // PJ-16: a status change the server refused (e.g. a complete without the right PIN) must not stay
       // shown as done and credited: put the job back as the server has it
       for (final a in pending) {

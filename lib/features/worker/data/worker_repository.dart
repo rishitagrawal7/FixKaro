@@ -98,6 +98,9 @@ class WorkerRepository {
     }).toList();
   }
 
+  String? get _workerId => _storage.getString(WorkerApiClient.keyUserId);
+  bool _sameWorker(String? owner) => isLoggedInNotifier.value && owner == _workerId;
+
   void _initData() {
     isLoggedInNotifier.value =
         _api.accessToken != null && _api.accessToken!.isNotEmpty;
@@ -213,7 +216,7 @@ class WorkerRepository {
         accessToken: tokensJson['accessToken'] as String,
         refreshToken: tokensJson['refreshToken'] as String,
       );
-      WorkerOfflineSyncService.instance.bindWorker(user.id);
+      await WorkerOfflineSyncService.instance.bindWorker(user.id);
       isLoggedInNotifier.value = true;
       // Register this device for job alerts now that we know whose it is
       unawaited(WorkerFcmService.instance.initialize());
@@ -265,7 +268,7 @@ class WorkerRepository {
         accessToken: tokensJson['accessToken'] as String,
         refreshToken: tokensJson['refreshToken'] as String,
       );
-      WorkerOfflineSyncService.instance.bindWorker(user.id);
+      await WorkerOfflineSyncService.instance.bindWorker(user.id);
       isLoggedInNotifier.value = true;
       unawaited(WorkerFcmService.instance.initialize());
       if (user.role == 'WORKER') {
@@ -287,7 +290,9 @@ class WorkerRepository {
     if (!isLoggedInNotifier.value) return;
 
     try {
+      final owner = _workerId;
       final data = await _api.fetchProfile();
+      if (!_sameWorker(owner)) return;
       final phone = _api.getStoredUser()?.phone ?? profileNotifier.value.phone;
       final merged = _mergeBackendProfile(data, phone: phone);
       await _persistProfile(merged);
@@ -343,7 +348,7 @@ class WorkerRepository {
       cashLimit: limitPaise != null ? limitPaise / 100.0 : local.cashLimit,
       pendingJobCount: (data['pendingJobCount'] as num?)?.toInt() ?? local.pendingJobCount,
       unreadNotifCount: (data['unreadNotifCount'] as num?)?.toInt() ?? local.unreadNotifCount,
-      monthEarnings: WorkerOfflineSyncService.instance.needsRefresh || local.ledgerConfirmed
+      monthEarnings: WorkerOfflineSyncService.instance.needsRefresh
           ? local.monthEarnings : (data['monthEarnings'] as num?)?.toDouble() ?? local.monthEarnings,
       verificationStatus: data['verificationStatus'] as String? ?? local.verificationStatus,
       serviceAreaCount: (data['serviceAreaCount'] as num?)?.toInt() ?? local.serviceAreaCount,
@@ -652,7 +657,9 @@ class WorkerRepository {
   Future<WorkerTask?> fetchActiveJobFromBackend() async {
     if (!isLoggedInNotifier.value) return null;
     try {
+      final owner = _workerId;
       final res = await _api.fetchActiveJob();
+      if (!_sameWorker(owner)) return null;
       final data = res['data'] as Map<String, dynamic>?;
       if (data != null) {
         final activeTask = WorkerTask.fromBackendJson(data);
@@ -771,6 +778,9 @@ class WorkerRepository {
   // Recover only from a complete ledger snapshot. Payouts and referrals
   // are separate accounts, and a missing page is not zero earnings.
   Future<void> _restoreEarnings(String owner) async {
+    final sync = WorkerOfflineSyncService.instance;
+    final session = sync.generation;
+    final revision = sync.revision;
     final now = WorkerProfile.clock();
     final day = DateTime(now.year, now.month, now.day);
     final week = DateTime(now.year, now.month, now.day - now.weekday + 1);
@@ -779,7 +789,7 @@ class WorkerRepository {
     final ids = <String>{};
     int? records;
     var todayTotal = 0, weekTotal = 0, monthTotal = 0;
-    bool active() => isLoggedInNotifier.value &&
+    bool active() => sync.generation == session && sync.revision == revision && isLoggedInNotifier.value &&
         _storage.getString(WorkerApiClient.keyUserId) == owner &&
         WorkerOfflineSyncService.instance.needsRefresh;
     try {
@@ -819,7 +829,9 @@ class WorkerRepository {
 
   /// Finished and cancelled jobs, for the Completed tab, receipts and cash collection.
   Future<void> _mergeHistory() async {
+    final owner = _workerId;
     final history = await fetchJobHistoryFromBackend();
+    if (!_sameWorker(owner)) return;
     if (history.isEmpty) return;
     final ids = history.map((t) => t.id).toSet();
     tasksNotifier.value = [...tasksNotifier.value.where((t) => !ids.contains(t.id)), ...history];
@@ -829,7 +841,9 @@ class WorkerRepository {
   Future<List<WorkerTask>> fetchAssignedJobsFromBackend() async {
     if (!isLoggedInNotifier.value) return tasksNotifier.value;
     try {
+      final owner = _workerId;
       final res = await _api.fetchAssignedJobs();
+      if (!_sameWorker(owner)) return tasksNotifier.value;
       if (WorkerOfflineSyncService.instance.needsRefresh && (res['success'] != true || res['data'] is! List)) {
         throw const FormatException();
       }
@@ -851,7 +865,9 @@ class WorkerRepository {
   Future<List<WorkerTask>> fetchEligibleJobsFromBackend() async {
     if (!isLoggedInNotifier.value) return tasksNotifier.value;
     try {
+      final owner = _workerId;
       final res = await _api.fetchEligibleJobs();
+      if (!_sameWorker(owner)) return tasksNotifier.value;
       final data = res['data'] as List<dynamic>? ?? [];
       final fetchedTasks = data
           .map((item) => WorkerTask.fromBackendJson(item as Map<String, dynamic>))
@@ -1255,11 +1271,20 @@ class WorkerRepository {
 
       if (!isAlreadyCompletedLocally && earnedAmount > 0) {
         final current = profileNotifier.value;
-        final updatedProfile = current.addEarnings(earnedAmount).copyWith(
+        final sync = WorkerOfflineSyncService.instance;
+        final owner = _workerId;
+        final reconcile = owner != null && (current.ledgerConfirmed || sync.needsRefresh);
+        final updatedProfile = (reconcile
+            ? current.copyWith(ledgerConfirmed:false, todayEarnings:0, weekEarnings:0, monthEarnings:0)
+            : current.addEarnings(earnedAmount)).copyWith(
           totalJobsCompleted: current.totalJobsCompleted + 1,
         );
         profileNotifier.value = updatedProfile;
         _storage.setJson(_keyProfile, updatedProfile.toJson());
+        if (reconcile) {
+          await sync.requireRefresh();
+          if (_sameWorker(owner)) unawaited(refreshTasksFromBackend());
+        }
       }
 
       // Sync completion with customer booking repository

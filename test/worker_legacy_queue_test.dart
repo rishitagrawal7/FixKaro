@@ -139,11 +139,11 @@ void main() {
       await sync.acknowledge(sync.queueNotifier.value.first.id);
       await repo.purgeOfflineData();
       await storage.remove(WorkerApiClient.keyUserId);
-      sync.bindWorker('different-worker');
+      await sync.bindWorker('different-worker');
       expect(sync.queueNotifier.value, isEmpty);
       expect(sync.needsRefresh, isFalse);
       await storage.setString(WorkerApiClient.keyUserId, workerUserId);
-      sync.bindWorker(workerUserId);
+      await sync.bindWorker(workerUserId);
       await sync.restart();
       expect(sync.queueNotifier.value, hasLength(2));
       if (!online) {
@@ -174,6 +174,44 @@ void main() {
       expect(sent, isEmpty);
     });
   }
+
+  test('a switch during encrypted startup leaves the notice with the original worker', () async {
+    final sync = WorkerOfflineSyncService.instance;
+    await sync.seedOldQueue([
+      WorkerQueuedAction(
+        id: 'old',
+        actionType: 'UPDATE_JOB_STATUS',
+        targetId: 'only-worker-a',
+        payload: {'completionPin': '729502'},
+        createdAt: DateTime.now(),
+      ),
+    ]);
+    final loading = sync.restart();
+    await sync.bindWorker('worker-b');
+    await loading;
+    expect(sync.queueNotifier.value, isEmpty);
+    expect(sync.needsRefresh, isFalse);
+    await sync.bindWorker(workerUserId);
+    expect(sync.queueNotifier.value.single.targetId, 'only-worker-a');
+    await sync.acknowledge('old');
+    await sync.confirmed(workerUserId);
+  });
+
+  test('unreadable queue cannot restore optimistic earnings', () async {
+    final sync = WorkerOfflineSyncService.instance;
+    await storage.setString(queueKey, '[invalid');
+    await sync.restart();
+    expect(storage.getString(queueKey), isNull);
+    await sync.restart();
+    expect(sync.needsRefresh, isTrue);
+    expect(
+      WorkerRepository.forTesting(
+        WorkerApiClient(httpClient: FakeBackend().client()),
+      ).profileNotifier.value.earnedToday,
+      isNull,
+    );
+    await sync.confirmed(workerUserId);
+  });
 
   testWidgets('failed notice remains on the dashboard until OK', (tester) async {
     final sync = WorkerOfflineSyncService.instance;
