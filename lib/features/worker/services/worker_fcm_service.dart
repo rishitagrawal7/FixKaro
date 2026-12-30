@@ -1,3 +1,4 @@
+import '../../../core/utils/push_route.dart';
 import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -97,7 +98,7 @@ class WorkerFcmService {
       // 6. Token handling & sync with backend
       final token = await _fcm.getToken();
       if (token != null && token.isNotEmpty) {
-        debugPrint('[FCM] Token retrieved: ${token.substring(0, 10)}...');
+        debugPrint('[FCM] Token retrieved.');
         await _registerTokenWithBackend(token);
       }
 
@@ -129,8 +130,7 @@ class WorkerFcmService {
 
   static WorkerNotificationRoute resolveRouteForPayload(Map<String, dynamic> data) {
     final type = (data['type'] ?? '').toString().toUpperCase();
-    final rawJobId = data['jobId'] ?? data['bookingId'] ?? data['taskId'] ?? data['id'];
-    final jobId = rawJobId?.toString().trim();
+    final jobId = pushBookingId(data);
 
     final isCancel = type.contains('CANCEL');
     final channelId = isCancel
@@ -219,6 +219,8 @@ class WorkerFcmService {
   /// If task data isn't loaded locally yet, it fetches/refreshes it first.
   Future<void> navigateToJob(String jobId) async {
     final repo = WorkerRepository.instance;
+    // Signed out: the app is on sign-in, and stays there
+    if (!repo.isLoggedInNotifier.value) return;
 
     // Check if task exists locally; if not, fetch details from backend
     var task = repo.getTaskById(jobId);

@@ -182,6 +182,49 @@ class CartRepository {
     _saveToStorage();
   }
 
+  static const String _ownerStorage = 'fixkaro_cart_owner';
+
+  /// The cart and the checkout key outlive an ended session, so a booking whose answer was lost is
+  /// retried with the same key. Someone else signing in starts empty.
+  void claimFor(String userId) {
+    try {
+      final owner = FixKaroStorageService.instance.getString(_ownerStorage);
+      if (owner != null && owner.isNotEmpty && owner != userId) {
+        clearCart();
+        unansweredBookingKey = null;
+      }
+      FixKaroStorageService.instance.setString(_ownerStorage, userId);
+    } catch (_) {}
+  }
+
+  /// Logout: nothing is kept, and whoever comes next is not compared with this person.
+  void forgetOwner() {
+    clearCart();
+    unansweredBookingKey = null;
+    try {
+      FixKaroStorageService.instance.setString(_ownerStorage, '');
+    } catch (_) {}
+  }
+
+  static const String _unansweredStorage = 'fixkaro_unanswered_booking_key';
+
+  /// The key of a booking that was sent and not answered: that booking may exist. Unlike the checkout
+  /// key, emptying the cart or starting another checkout does not forget it.
+  String? get unansweredBookingKey {
+    try {
+      final key = FixKaroStorageService.instance.getString(_unansweredStorage);
+      return key == null || key.isEmpty ? null : key;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  set unansweredBookingKey(String? key) {
+    try {
+      FixKaroStorageService.instance.setString(_unansweredStorage, key ?? '');
+    } catch (_) {}
+  }
+
   static const String _checkoutKeyStorage = 'fixkaro_checkout_key';
   static int _checkoutKeySeq = 0;
 

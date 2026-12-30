@@ -1,3 +1,4 @@
+import 'core/widgets/friendly_error.dart';
 import 'core/network/step_up_coordinator.dart';
 import 'features/auth/step_up/step_up_dialog.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -24,6 +25,8 @@ import 'firebase_options.dart';
 import 'worker_main.dart' as worker;
 import 'core/services/pricing_config_service.dart';
 import 'core/services/startup_guard.dart';
+import 'core/widgets/session_ended.dart';
+import 'features/profile/presentation/customer_login_screen.dart';
 
 /// Restores existing customer authentication session on app launch if tokens are present.
 Future<void> restoreCustomerSession() async {
@@ -109,5 +112,7 @@ Future<void> _startCustomerApp() async {
   };
 
   StepUpCoordinator.prompt = promptStepUp;
+  SessionEnded.watch(FixKaroApp.navigatorKey, signInRoute: CustomerLoginScreen.routeName);
+  FriendlyErrorView.install();
   runApp(const FixKaroApp(showIntro: true));
 }

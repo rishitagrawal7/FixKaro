@@ -1,3 +1,4 @@
+import '../utils/redact_pii.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -65,7 +66,7 @@ Future<void> _runOnce(
 /// What went wrong at start-up, in words a founder can act on. Never includes keys or tokens:
 /// only the error type and the first line of its message.
 String describeStartupError(Object error) {
-  final text = error.toString().split('\n').first;
+  final text = redactPii(error.toString().split('\n').first);
   final short = text.length > 160 ? '${text.substring(0, 160)}…' : text;
   if (text.contains('FirebaseException') || text.contains('[core/') || text.contains('google-services')) {
     return 'Firebase is not set up for this build (check google-services.json and firebase_options.dart). $short';

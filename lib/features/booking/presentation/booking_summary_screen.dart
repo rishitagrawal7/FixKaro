@@ -28,6 +28,7 @@ import '../../profile/presentation/customer_auth_gate.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/l10n/status_labels.dart';
 import 'package:fixkaro_app/features/booking/presentation/late_fee_notice.dart';
+import 'package:fixkaro_app/features/cart/data/cart_repository.dart';
 
 /// What the customer is told when a booking request fails.
 String bookingFailureMessage(ApiException e) {
@@ -69,10 +70,6 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
   final TextEditingController _couponController = TextEditingController();
   bool _isSubmitting = false;
 
-  // Idempotency key: generated once per booking attempt; reset after success/explicit retry.
-  // Prevents duplicate booking creation if the user taps Confirm multiple times or retries
-  // after a timeout where the server may have already processed the request.
-  String? _bookingIdempotencyKey;
 
   CouponModel? _appliedCoupon;
   double _discountAmount = 0.0;
@@ -81,12 +78,19 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
   bool _isValidatingCoupon = false;
   PaymentMethodType _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
 
-  String _generateIdempotencyKey() {
-    final ts = DateTime.now().microsecondsSinceEpoch;
-    final svcId = widget.service.id.hashCode;
-    final addrId = widget.address.id.hashCode;
-    return 'bk-${ts ^ svcId ^ addrId}';
-  }
+  /// Kept on the phone (not on this screen), so it survives a sign-out in the middle: the same booking
+  /// confirmed again carries the same key and the server does not make a second one.
+  String get _idempotencyKey => CartRepository.instance.checkoutKeyFor([
+        'direct',
+        widget.service.id,
+        widget.quantity,
+        widget.address.id,
+        _buildScheduledStart(widget.date, widget.timeSlot).toIso8601String(),
+        _appliedCoupon?.code ?? '',
+        _selectedPaymentMethod.name,
+        _isExpress,
+        bookingNotes(widget.recipient, widget.instructions, landmark: widget.address.landmark),
+      ].join(';'));
 
   @override
   void dispose() {
@@ -242,11 +246,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
     final authed = await ensureCustomerAuthenticated(context);
     if (!authed || !mounted) return;
 
-    // Generate idempotency key for this booking attempt (once per tap sequence).
-    // Same key is reused on timeout-retry; a new key is generated next time the
-    // user deliberately taps Confirm fresh (after a hard error reset).
-    _bookingIdempotencyKey ??= _generateIdempotencyKey();
-    var idempotencyKey = _bookingIdempotencyKey!;
+    var idempotencyKey = _idempotencyKey;
 
     setState(() => _isSubmitting = true);
 
@@ -282,7 +282,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         if (mounted) {
           setState(() => _isSubmitting = false);
           // Reset key so next attempt generates a fresh one.
-          _bookingIdempotencyKey = null;
+          CartRepository.instance.clearCheckoutKey();
           scaffoldMessenger.showSnackBar(
             SnackBar(
               content: Text(
@@ -302,7 +302,8 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         final old = _unpaidBooking!['data'] as Map<String, dynamic>? ?? _unpaidBooking!;
         await _repository.cancelBookingOnBackend('${old['id']}', reason: 'Customer changed the booking before paying');
         _unpaidBooking = null;
-        _bookingIdempotencyKey = idempotencyKey = _generateIdempotencyKey();
+        CartRepository.instance.clearCheckoutKey();
+        idempotencyKey = _idempotencyKey;
       }
 
       // A booking kept from a failed payment may have been cancelled since: never pay for it again
@@ -398,11 +399,11 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         BookingCreatedEvent(backendBooking.id, widget.service.name),
       );
 
-      if (!mounted) return;
-
       // Booking succeeded — clear key so any future booking from this screen
       // gets a fresh idempotency key rather than replaying the old one.
-      _bookingIdempotencyKey = null;
+      CartRepository.instance.clearCheckoutKey();
+
+      if (!mounted) return;
 
       navigator.pushAndRemoveUntil(
         MaterialPageRoute(
@@ -411,7 +412,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         (route) => route.isFirst,
       );
     } on TimeoutException catch (e) {
-      // On timeout: keep _bookingIdempotencyKey so a retry reuses the same key
+      // On timeout: keep the key so a retry reuses the same key
       // (the server may have already processed it and will return the same result).
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -424,7 +425,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
     } catch (e) {
       // The earlier attempt's booking is cancelled or failed: say so; the next tap makes a new one
       if (e is ApiException && e.code == BookingRepository.replayClosedCode) {
-        _bookingIdempotencyKey = null;
+        CartRepository.instance.clearCheckoutKey();
         _unpaidBooking = null;
         if (mounted) {
           setState(() => _isSubmitting = false);
@@ -464,7 +465,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         );
         if (!mounted) return;
         // Clear key so a future booking attempt from this screen gets a new key.
-        _bookingIdempotencyKey = null;
+        CartRepository.instance.clearCheckoutKey();
         if (isDevBypass) {
           scaffoldMessenger.showSnackBar(
             SnackBar(
@@ -490,7 +491,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         if (e is ApiException) {
           // A key is dropped only on a definite refusal (400 bad request, 401 signed out, 403 blocked,
           // 409 already handled); with no clear answer it is kept, so a retry cannot book twice
-          if (!e.outcomeUnknown && const [400, 401, 403, 409].contains(e.statusCode)) _bookingIdempotencyKey = null;
+          if (!e.outcomeUnknown && const [400, 403, 409].contains(e.statusCode)) CartRepository.instance.clearCheckoutKey();
           errorMessage = bookingFailureMessage(e);
         } else {
           errorMessage = tr('booking_summary.booking_failed');

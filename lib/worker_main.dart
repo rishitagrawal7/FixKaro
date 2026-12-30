@@ -1,4 +1,7 @@
-﻿import 'dart:async';
+﻿import 'core/widgets/friendly_error.dart';
+import 'core/widgets/offline_host.dart';
+import 'core/widgets/session_ended.dart';
+import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'core/network/step_up_coordinator.dart';
 import 'features/auth/step_up/step_up_dialog.dart';
@@ -55,6 +58,8 @@ Future<void> _startWorkerApp() async {
   };
 
   StepUpCoordinator.prompt = promptStepUp;
+  SessionEnded.watch(FixKaroApp.navigatorKey);
+  FriendlyErrorView.install();
   runApp(const WorkerApp());
   // After the first frame: nothing below may keep a worker on a blank screen (slow network, a permission
   // dialog, Firebase). Each step has its own time limit.
@@ -104,7 +109,10 @@ class WorkerApp extends StatelessWidget {
                     minVersion: minVer,
                   );
                 }
-                return UpdateAvailableHost(child: child ?? const SizedBox.shrink());
+                return OfflineHost(
+                  isOnline: WorkerConnectivityService.instance.isOnlineNotifier,
+                  child: UpdateAvailableHost(child: child ?? const SizedBox.shrink()),
+                );
               },
             );
           },

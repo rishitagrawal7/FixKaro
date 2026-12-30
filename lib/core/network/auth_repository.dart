@@ -156,15 +156,21 @@ class AuthRepository {
     } catch (e) {
       debugPrint('AuthRepository: Logout API call exception: $e');
     } finally {
-      await _storage.clearAuthSession();
-      await _storage.remove(FixKaroStorageService.keyCustomerWebActiveRoute);
-      CartRepository.instance.clearCart();
-      SavedServicesRepository.instance.clearSaved();
-      BookingRepository.instance.clearAll();
-      PaymentRepository.instance.clearTransactions();
-      NotificationRepository.instance.clearAll();
-      currentUserNotifier.value = null;
-      ProfileRepository.instance.logout();
+      await clearLocalSession();
     }
+  }
+
+  /// Forgets everything this device holds about the account. No server call: also used when
+  /// the server has already ended the session, which keeps the cart and checkout key (see CartRepository).
+  Future<void> clearLocalSession({bool keepCheckout = false}) async {
+    await _storage.clearAuthSession();
+    await _storage.remove(FixKaroStorageService.keyCustomerWebActiveRoute);
+    if (!keepCheckout) CartRepository.instance.forgetOwner();
+    SavedServicesRepository.instance.clearSaved();
+    BookingRepository.instance.clearAll();
+    PaymentRepository.instance.clearTransactions();
+    NotificationRepository.instance.clearAll();
+    currentUserNotifier.value = null;
+    ProfileRepository.instance.logout();
   }
 }
