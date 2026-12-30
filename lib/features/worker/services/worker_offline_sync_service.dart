@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/storage_service.dart';
 import '../data/worker_repository.dart';
+import '../data/worker_api_client.dart';
 import 'worker_connectivity_service.dart';
 
 enum WorkerSyncState {
@@ -28,6 +29,16 @@ class WorkerQueuedAction {
 
   /// The server answered with a refusal (4xx) in this pass, not a network or server error
   bool refusedByServer = false;
+
+  bool get notice => actionType == 'NOTICE_START' ||
+      actionType == 'NOTICE_COMPLETE' || actionType == 'NOTICE_AVAILABILITY';
+
+  String message([String? ref]) => switch (actionType) {
+    'NOTICE_START' => tr('worker.sync.start_again', {'ref': ref ?? targetId}),
+    'NOTICE_COMPLETE' => tr('worker.sync.complete_again', {'ref': ref ?? targetId}),
+    'NOTICE_AVAILABILITY' => tr('worker.sync.available_again'),
+    _ => errorMessage ?? tr('worker.pending_sync_banner.sync_conflict_detected'),
+  };
 
   WorkerQueuedAction({
     required this.id,
@@ -74,7 +85,7 @@ class WorkerQueuedAction {
 
 class WorkerOfflineSyncService {
   WorkerOfflineSyncService._() {
-    _loadQueue();
+    ready = _loadQueue().whenComplete(() => loaded = true);
     // Auto-listen to connectivity changes
     WorkerConnectivityService.instance.isOnlineNotifier.addListener(() {
       if (WorkerConnectivityService.instance.isOnlineNotifier.value) {
@@ -127,6 +138,9 @@ class WorkerOfflineSyncService {
   }
 
   Future<void> purgeAll() async {
+    if (!loaded) await ready;
+    _owner = null;
+    needsRefresh = false;
     queueNotifier.value = [];
     await _storage.remove(_storageKey);
     await _storage.removeSecureValue(_cipherKeyName);
@@ -166,35 +180,111 @@ class WorkerOfflineSyncService {
         createdAt: DateTime.now(),
       ),
     );
-    return failed.errorMessage;
+    return failed.notice ? failed.message() : failed.errorMessage;
+  }
+
+  late final Future<void> ready;
+  bool loaded = false;
+  String? _owner;
+  bool needsRefresh = false;
+  String get _noticeKey => 'worker_recovery_v1_$_owner';
+
+  @visibleForTesting
+  Future<void> seedOldQueue(List<WorkerQueuedAction> actions) async {
+    queueNotifier.value = actions;
+    await _persistQueue();
+  }
+
+  @visibleForTesting
+  Future<void> restart() {
+    _owner = null;
+    queueNotifier.value = [];
+    needsRefresh = false;
+    return _loadQueue();
+  }
+
+  bool get loadingOldQueue => _storage.getString(_storageKey) != null;
+
+  void bindWorker(String? owner) {
+    if (owner == _owner) return;
+    _owner = owner;
+    final saved = owner == null || owner.isEmpty ? null : _storage.getJson(_noticeKey);
+    needsRefresh = saved?['refresh'] == true;
+    queueNotifier.value = [
+      for (final item in saved?['notices'] as List? ?? const [])
+        WorkerQueuedAction.fromJson(item)..syncStatus = WorkerSyncState.failed,
+    ];
+  }
+
+  Future<void> _saveNotices() async {
+    if (_owner == null || _owner!.isEmpty) return;
+    final notices = queueNotifier.value.where((a) => a.notice).toList();
+    if (!needsRefresh && notices.isEmpty) {
+      await _storage.remove(_noticeKey);
+    } else {
+      await _storage.setJson(_noticeKey, {'refresh':needsRefresh,
+        'notices':notices.map((a)=>a.toJson()).toList()});
+    }
+  }
+
+  Future<void> acknowledge(String id) async {
+    queueNotifier.value = queueNotifier.value.where((a)=> !a.notice || a.id != id).toList();
+    await _saveNotices();
+  }
+
+  Future<void> confirmed(String owner) async {
+    if (owner != _owner) return;
+    needsRefresh = false;
+    queueNotifier.value = [...queueNotifier.value];
+    await _saveNotices();
+  }
+
+  WorkerQueuedAction _sanitize(WorkerQueuedAction a, {bool stored=false}) {
+    if (a.notice && a.payload.isEmpty) return a;
+    final availability = a.actionType == 'UPDATE_AVAILABILITY' || a.actionType == 'NOTICE_AVAILABILITY';
+    final status = stored && a.actionType == 'UPDATE_JOB_STATUS' ? a.payload['status'] : null;
+    final completion = a.payload['completionPin'] != null || status == 'COMPLETED' ||
+        (a.payload.containsKey('completionPin') && !a.payload.containsKey('startJobOtp'));
+    if (!availability && !completion && status != 'WORK_IN_PROGRESS' &&
+        !a.payload.containsKey('startJobOtp') && !a.payload.containsKey('completionPin')) return a;
+    if (!availability) needsRefresh = true;
+    return WorkerQueuedAction(id:a.id, targetId:availability ? 'availability' : a.targetId, createdAt:a.createdAt,
+      actionType: availability ? 'NOTICE_AVAILABILITY' : completion ? 'NOTICE_COMPLETE' : 'NOTICE_START',
+      payload: const {}, syncStatus:WorkerSyncState.failed);
   }
 
   Future<void> _loadQueue() async {
+    bindWorker(_storage.getString(WorkerApiClient.keyUserId) ??
+        _storage.getJson('worker_profile_data')?['id'] as String?);
+    final raw = _storage.getString(_storageKey);
+    if (raw == null || raw.isEmpty) return;
     try {
-      final rawStr = _storage.getString(_storageKey);
-      if (rawStr != null && rawStr.isNotEmpty) {
-        final key = await _getOrCreateKey();
-        final decodedJson = utf8.decode(_unxorWithKey(rawStr, key));
-        final list = jsonDecode(decodedJson) as List<dynamic>;
-        queueNotifier.value = list
-            .map((item) => WorkerQueuedAction.fromJson(Map<String, dynamic>.from(item as Map)))
-            .toList();
-        return;
+      final decoded = raw.trimLeft().startsWith('[') ? raw :
+        utf8.decode(_unxorWithKey(raw, await _getOrCreateKey()));
+      final actions = {for (final a in queueNotifier.value) a.id:a};
+      for (final item in jsonDecode(decoded) as List) {
+        try {
+          final a = WorkerQueuedAction.fromJson(item);
+          actions[a.id] = _sanitize(a,stored:true);
+        } catch (_) {
+          debugPrint('[WorkerOfflineSync] Invalid queue entry');
+        }
       }
-      final legacyList = _storage.getJsonList(_storageKey);
-      if (legacyList != null) {
-        queueNotifier.value = legacyList
-            .map((item) => WorkerQueuedAction.fromJson(Map<String, dynamic>.from(item as Map)))
-            .toList();
-      }
-    } catch (e) {
-      debugPrint('[WorkerOfflineSync] Error loading queue: $e');
+      queueNotifier.value = actions.values.toList();
+      await _saveNotices();
+      await _persistQueue();
+    } catch (_) {
+      debugPrint('[WorkerOfflineSync] Cannot load old queue');
     }
   }
 
   Future<void> _persistQueue() async {
     try {
-      final jsonList = queueNotifier.value.map((a) => a.toJson()).toList();
+      final jsonList = queueNotifier.value.where((a)=> !a.notice).map((a) => a.toJson()).toList();
+      if (jsonList.isEmpty) {
+        await _storage.remove(_storageKey);
+        return;
+      }
       final encoded = jsonEncode(jsonList);
       final key = await _getOrCreateKey();
       final cipher = _xorWithKey(utf8.encode(encoded), key);
@@ -206,6 +296,7 @@ class WorkerOfflineSyncService {
 
   /// Forgets queued actions of one type: a newer one has already reached the server.
   Future<void> dropQueued(String actionType) async {
+    if (!loaded) await ready;
     final kept = queueNotifier.value.where((a) => a.actionType != actionType).toList();
     if (kept.length == queueNotifier.value.length) return;
     queueNotifier.value = kept;
@@ -217,6 +308,13 @@ class WorkerOfflineSyncService {
     required String targetId,
     required Map<String, dynamic> payload,
   }) async {
+    if (!loaded) await ready;
+    final notice = _sanitize(WorkerQueuedAction(id:'notice_${DateTime.now().microsecondsSinceEpoch}',actionType:actionType,targetId:targetId,payload:payload,createdAt:DateTime.now()));
+    if (notice.notice) {
+      queueNotifier.value = [...queueNotifier.value,notice];
+      await _saveNotices();
+      return notice;
+    }
     final safePayload = _minimizePayload(payload);
     final current = List<WorkerQueuedAction>.from(queueNotifier.value);
 
@@ -273,7 +371,16 @@ class WorkerOfflineSyncService {
   }
 
   Future<void> processQueue({bool ignoreBackoff = false}) async {
+    if (!loaded) await ready;
     if (_isSyncing) return;
+    final current = queueNotifier.value;
+    final safe = current.map(_sanitize).toList();
+    if (!listEquals(current,safe)) {
+      queueNotifier.value = safe;
+      await _saveNotices();
+      await _persistQueue();
+      if (_isSyncing) return;
+    }
     if (!WorkerConnectivityService.instance.isOnlineNotifier.value) return;
 
     final now = DateTime.now();
@@ -290,15 +397,6 @@ class WorkerOfflineSyncService {
 
     try {
       for (final action in pending) {
-        final oldVerification = action.actionType == 'UPDATE_JOB_STATUS' &&
-            (action.payload.containsKey('startJobOtp') ||
-                action.payload.containsKey('completionPin'));
-        if (action.actionType == 'UPDATE_AVAILABILITY' || oldVerification) {
-          // Current availability and job codes need an active request. Never
-          // replay a choice or code previously queued by an older app.
-          action.syncStatus = WorkerSyncState.synced;
-          continue;
-        }
         try {
           action.retryCount++;
           final success = await _executeAction(action);
@@ -369,12 +467,9 @@ class WorkerOfflineSyncService {
     switch (action.actionType) {
       case 'UPDATE_JOB_STATUS':
         final status = action.payload['status'] as String;
-        final startOtp = action.payload['startJobOtp'] as String?;
         await repo.api.updateJobStatus(
           action.targetId,
           status,
-          startJobOtp: startOtp,
-          completionPin: action.payload['completionPin'] as String?,
         );
         return true;
 
@@ -433,13 +528,13 @@ class WorkerOfflineSyncService {
   }
 
   void clearFailedAction(String actionId) {
-    queueNotifier.value = queueNotifier.value.where((a) => a.id != actionId).toList();
+    queueNotifier.value = queueNotifier.value.where((a) => a.notice || a.id != actionId).toList();
     _persistQueue();
   }
 
   void retryFailedAction(String actionId) {
     for (final a in queueNotifier.value) {
-      if (a.id == actionId) {
+      if (!a.notice && a.id == actionId) {
         a.syncStatus = WorkerSyncState.pendingSync;
         a.errorMessage = null;
       }

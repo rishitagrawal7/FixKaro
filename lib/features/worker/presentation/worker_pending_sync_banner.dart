@@ -1,3 +1,4 @@
+import '../data/worker_repository.dart';
 import 'package:flutter/material.dart';
 import '../services/worker_offline_sync_service.dart';
 import '../../../core/services/localization_service.dart';
@@ -12,6 +13,41 @@ class WorkerPendingSyncBanner extends StatelessWidget {
       builder: (context, queue, _) {
         final pending = queue.where((a) => a.syncStatus == WorkerSyncState.pendingSync).toList();
         final failed = queue.where((a) => a.syncStatus == WorkerSyncState.failed).toList();
+        final sync = WorkerOfflineSyncService.instance;
+        final notice = failed.where((a) => a.notice).firstOrNull;
+        if (notice != null || sync.needsRefresh) {
+          final ref = notice == null ? null : WorkerRepository.instance.getTaskById(notice.targetId)?.taskNumber;
+          return Material(
+            color: const Color(0xFFFFF3E0),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.3),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        [
+                          if (notice != null) notice.message(ref == '' ? null : ref),
+                          if (sync.needsRefresh) tr('worker.sync.unconfirmed'),
+                        ].join('\n'),
+                        style: const TextStyle(color: Color(0xFF702B00)),
+                      ),
+                    ),
+                    if (notice != null)
+                      TextButton(onPressed: () => sync.acknowledge(notice.id), child: Text(tr('worker.sync.ack')))
+                    else
+                      IconButton(
+                        tooltip: tr('worker.pending_sync_banner.retry_now'),
+                        icon: const Icon(Icons.refresh),
+                        onPressed: WorkerRepository.instance.refreshTasksFromBackend,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         if (pending.isEmpty && failed.isEmpty) {
           return const SizedBox.shrink();
         }
@@ -32,11 +68,7 @@ class WorkerPendingSyncBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(
-                hasConflict ? Icons.sync_problem_rounded : Icons.cloud_upload_outlined,
-                color: textColor,
-                size: 20,
-              ),
+              Icon(hasConflict ? Icons.sync_problem_rounded : Icons.cloud_upload_outlined, color: textColor, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -46,20 +78,12 @@ class WorkerPendingSyncBanner extends StatelessWidget {
                     if (pending.isNotEmpty)
                       Text(
                         tr('worker.pending_sync_banner.pending_sync_pending', {'pending': pending.length}),
-                        style: TextStyle(
-                          color: textColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
+                        style: TextStyle(color: textColor, fontWeight: FontWeight.w700, fontSize: 13),
                       ),
                     if (hasConflict)
                       Text(
                         failed.first.errorMessage ?? tr('worker.pending_sync_banner.sync_conflict_detected'),
-                        style: TextStyle(
-                          color: textColor,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: textColor, fontWeight: FontWeight.w600, fontSize: 12),
                       ),
                   ],
                 ),
@@ -73,11 +97,7 @@ class WorkerPendingSyncBanner extends StatelessWidget {
                 },
                 child: Text(
                   tr('worker.pending_sync_banner.retry_now'),
-                  style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: textColor, fontWeight: FontWeight.w700, fontSize: 12),
                 ),
               ),
             ],

@@ -45,6 +45,14 @@ Customer support and tap-through work belongs to Agent 5 (#138 and #142). Admin 
 - [[DECIDE]] Founder to define how to resolve cash discrepancies and failed proof uploads. Keep exact cash and proof requirements meanwhile.
 - [[DECIDE]] Confirm a permission-free SMS grant with Truecaller or review phone permissions separately. No permissions added. Keep login_truecaller_fallback_enabled OFF. The shipped adapter returns unavailable and offers normal OTP. Agent 2 needs the state and proof endpoints in #143's TRUECALLER_FALLBACK_PLAN.md. Require provider validation and server-issued login before activation.
 
+## Worker upgrade recovery
+
+[Worker recovery PR](https://github.com/rishitagrawal7/FixKaro/pulls?q=head%3Acodex-worker-queue-recovery) includes #149. Review before upgrading a phone with an older queue. Check the offline start, completion and availability notices, OK, sign-out and same-worker login. Compare job state and ledger after reconnect. CI NOT run.
+
+```powershell
+"review codex-worker-queue-recovery at $(git rev-parse origin/codex-worker-queue-recovery)"
+```
+
 ## Real phone checks
 
 - Cheap Android at 360 dp and 1.3 text scale, both languages. Test OTP delivery, one-tap decline, normal OTP recovery and KYC camera uploads on a slow connection.

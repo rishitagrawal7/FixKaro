@@ -997,6 +997,11 @@ const workerStrings = <String, Map<String, String>>{
     'worker.gps.notification_text': 'Sharing real-time navigation updates with customer',
     'worker.gps.permission_revoked': 'Location permission was revoked.',
     'worker.gps.hardware_off': 'Device GPS hardware was turned off.',
+    'worker.sync.start_again': 'Not sent: {ref} start. Open the job and enter the code again.',
+    'worker.sync.complete_again': 'Not sent: {ref} completion. Open the job and enter the code again.',
+    'worker.sync.available_again': 'Set your availability again.',
+    'worker.sync.unconfirmed': 'Job status and earnings not confirmed.',
+    'worker.sync.ack': 'OK',
     'worker.sync.conflict': 'Your change did not match, so the saved details were kept.',
     'worker.earnings.payout_data_failed': 'Could not load your balance and payouts.',
   },
@@ -1994,6 +1999,11 @@ const workerStrings = <String, Map<String, String>>{
     'worker.gps.notification_text': 'आपकी लाइव लोकेशन ग्राहक के साथ साझा की जा रही है', // native check
     'worker.gps.permission_revoked': 'लोकेशन की अनुमति हटा दी गई है।',
     'worker.gps.hardware_off': 'फ़ोन का GPS बंद कर दिया गया है।',
+    'worker.sync.start_again': 'नहीं भेजा गया: काम {ref} शुरू करने की जानकारी। काम खोलें और कोड फिर डालें।',
+    'worker.sync.complete_again': 'नहीं भेजा गया: काम {ref} पूरा करने की जानकारी। काम खोलें और कोड फिर डालें।',
+    'worker.sync.available_again': 'आप काम के लिए उपलब्ध हैं या नहीं, फिर से चुनें।',
+    'worker.sync.unconfirmed': 'काम की स्थिति और कमाई की पुष्टि नहीं हुई है।',
+    'worker.sync.ack': 'ठीक है',
     'worker.sync.conflict': 'आपका बदलाव सर्वर से मेल नहीं खाया, इसलिए सर्वर की जानकारी रखी गई', // native check
     'worker.earnings.payout_data_failed': 'आपका बैलेंस और पेआउट लोड नहीं हो पाए।',
   },

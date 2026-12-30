@@ -102,10 +102,11 @@ class WorkerRepository {
     isLoggedInNotifier.value =
         _api.accessToken != null && _api.accessToken!.isNotEmpty;
 
+    unawaited(WorkerOfflineSyncService.instance.ready);
     _loadProfileFromStorage();
 
     if (isLoggedInNotifier.value && isRegistered) {
-      refreshProfileFromBackend();
+      WorkerOfflineSyncService.instance.ready.then((_) => refreshProfileFromBackend());
     }
 
     notificationsNotifier.value = [];
@@ -116,7 +117,19 @@ class WorkerRepository {
   void _loadProfileFromStorage() {
     final profileJson = _storage.getJson(_keyProfile);
     if (profileJson != null) {
-      profileNotifier.value = WorkerProfile.fromJson(profileJson);
+      final sync = WorkerOfflineSyncService.instance;
+      final cached = WorkerProfile.fromJson(profileJson);
+      if (sync.needsRefresh || sync.loadingOldQueue) {
+        final hidden = cached.copyWith(todayEarnings:0, weekEarnings:0, monthEarnings:0,ledgerConfirmed:false);
+        profileNotifier.value = hidden;
+        sync.ready.then((_) {
+          if (!sync.needsRefresh && identical(profileNotifier.value,hidden)) {
+            profileNotifier.value = cached;
+          }
+        });
+      } else {
+        profileNotifier.value = cached;
+      }
     }
   }
 
@@ -200,6 +213,7 @@ class WorkerRepository {
         accessToken: tokensJson['accessToken'] as String,
         refreshToken: tokensJson['refreshToken'] as String,
       );
+      WorkerOfflineSyncService.instance.bindWorker(user.id);
       isLoggedInNotifier.value = true;
       // Register this device for job alerts now that we know whose it is
       unawaited(WorkerFcmService.instance.initialize());
@@ -251,6 +265,7 @@ class WorkerRepository {
         accessToken: tokensJson['accessToken'] as String,
         refreshToken: tokensJson['refreshToken'] as String,
       );
+      WorkerOfflineSyncService.instance.bindWorker(user.id);
       isLoggedInNotifier.value = true;
       unawaited(WorkerFcmService.instance.initialize());
       if (user.role == 'WORKER') {
@@ -328,7 +343,8 @@ class WorkerRepository {
       cashLimit: limitPaise != null ? limitPaise / 100.0 : local.cashLimit,
       pendingJobCount: (data['pendingJobCount'] as num?)?.toInt() ?? local.pendingJobCount,
       unreadNotifCount: (data['unreadNotifCount'] as num?)?.toInt() ?? local.unreadNotifCount,
-      monthEarnings: (data['monthEarnings'] as num?)?.toDouble() ?? local.monthEarnings,
+      monthEarnings: WorkerOfflineSyncService.instance.needsRefresh || local.ledgerConfirmed
+          ? local.monthEarnings : (data['monthEarnings'] as num?)?.toDouble() ?? local.monthEarnings,
       verificationStatus: data['verificationStatus'] as String? ?? local.verificationStatus,
       serviceAreaCount: (data['serviceAreaCount'] as num?)?.toInt() ?? local.serviceAreaCount,
       lastCacheUpdatedAt: DateTime.now(),
@@ -697,6 +713,9 @@ class WorkerRepository {
     if (!isLoggedInNotifier.value) return [];
     try {
       final res = await _api.fetchJobHistory(status: statusFilter);
+      if (WorkerOfflineSyncService.instance.needsRefresh && (res['success'] != true || res['data'] is! List)) {
+        throw const FormatException();
+      }
       final data = res['data'] as List<dynamic>? ?? [];
       return data
           .map((item) => WorkerTask.fromBackendJson(item as Map<String, dynamic>))
@@ -722,6 +741,10 @@ class WorkerRepository {
 
   Future<void> refreshTasksFromBackend() async {
     if (!isLoggedInNotifier.value) return;
+    final recovery = WorkerOfflineSyncService.instance;
+    final owner = _storage.getString(WorkerApiClient.keyUserId);
+    if (!recovery.loaded) await recovery.ready;
+    if (!isLoggedInNotifier.value || owner != _storage.getString(WorkerApiClient.keyUserId)) return;
     if (_refreshesRunning++ == 0) {
       _taskFetchFailed = false;
       _historyFetchFailed = false;
@@ -739,7 +762,59 @@ class WorkerRepository {
     await _mergeHistory();
     if (--_refreshesRunning > 0) return;
     if (!_taskFetchFailed) _tasksLoaded = true;
+    if (!_taskFetchFailed && !_historyFetchFailed && recovery.needsRefresh && owner != null) {
+      await _restoreEarnings(owner);
+    }
     tasksLoadNotifier.value = (loading: false, failed: _taskFetchFailed, historyFailed: _historyFetchFailed);
+  }
+
+  // Recover only from a complete ledger snapshot. Payouts and referrals
+  // are separate accounts, and a missing page is not zero earnings.
+  Future<void> _restoreEarnings(String owner) async {
+    final now = WorkerProfile.clock();
+    final day = DateTime(now.year, now.month, now.day);
+    final week = DateTime(now.year, now.month, now.day - now.weekday + 1);
+    final month = DateTime(now.year, now.month);
+    final start = week.isBefore(month) ? week : month;
+    final ids = <String>{};
+    int? records;
+    var todayTotal = 0, weekTotal = 0, monthTotal = 0;
+    bool active() => isLoggedInNotifier.value &&
+        _storage.getString(WorkerApiClient.keyUserId) == owner &&
+        WorkerOfflineSyncService.instance.needsRefresh;
+    try {
+      for (var page = 1; active(); page++) {
+        final res = await _api.fetchEarningsTransactions(
+          startDate:start.toUtc().toIso8601String(),endDate:now.toUtc().toIso8601String(),page:page);
+        if (!active() || res['success'] != true) return;
+        final data = res['data'] as Map;
+        final pagination = data['pagination'] as Map;
+        records ??= pagination['totalRecords'] as int;
+        final pages = pagination['totalPages'] as int;
+        if (pagination['page'] != page || pages < page || pagination['totalRecords'] != records) return;
+        final rows = data['transactions'] as List;
+        if (rows.isEmpty && records != 0) return;
+        for (final row in rows) {
+          if (!ids.add(row['id'] as String) || ids.length > records) return;
+          if (row['accountType'] == 'PAYOUT' || row['accountType'] == 'REFERRAL_REWARD') continue;
+          if (row['accountType'] != 'WORKER_EARNING') return;
+          final amount = row['workerEarningPaise'] as int;
+          final date = DateTime.parse(row['createdAt'] as String).toLocal();
+          if (date.isBefore(start) || date.isAfter(now)) return;
+          if (!date.isBefore(day)) todayTotal += amount;
+          if (!date.isBefore(week)) weekTotal += amount;
+          if (!date.isBefore(month)) monthTotal += amount;
+        }
+        if (page == pages) break;
+      }
+      if (!active() || ids.length != records) return;
+      await _persistProfile(profileNotifier.value.copyWith(ledgerConfirmed:true,
+        todayEarnings:todayTotal/100, weekEarnings:weekTotal/100,
+        monthEarnings:monthTotal/100, earningsDate:now));
+      if (active()) await WorkerOfflineSyncService.instance.confirmed(owner);
+    } catch (_) {
+      // The persistent banner stays until a complete refresh succeeds.
+    }
   }
 
   /// Finished and cancelled jobs, for the Completed tab, receipts and cash collection.
@@ -755,6 +830,9 @@ class WorkerRepository {
     if (!isLoggedInNotifier.value) return tasksNotifier.value;
     try {
       final res = await _api.fetchAssignedJobs();
+      if (WorkerOfflineSyncService.instance.needsRefresh && (res['success'] != true || res['data'] is! List)) {
+        throw const FormatException();
+      }
       final assigned = (res['data'] as List<dynamic>? ?? [])
           .map((item) => WorkerTask.fromBackendJson(item as Map<String, dynamic>))
           .toList();

@@ -1,3 +1,4 @@
+import '../../../core/utils/money_text.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -784,7 +785,7 @@ class WorkerDashboardView extends StatelessWidget {
               context,
               title: l10n?.todaysEarnings ?? "Today's Earnings",
               // The server sends no figure for today: only what this phone has counted is shown, never a made-up ₹0
-              value: profile.earnedToday != null ? '₹${profile.earnedToday!.toStringAsFixed(0)}' : '—',
+              value: profile.earnedToday != null ? rupeeText(profile.earnedToday!) : '—',
               subtitle: l10n?.todaysEarnings ?? "Today's job earnings",
               icon: Icons.currency_rupee_rounded,
               color: FixKaroDesignSystem.successGreen,
