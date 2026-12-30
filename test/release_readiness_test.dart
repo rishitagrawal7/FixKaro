@@ -408,6 +408,7 @@ void main() {
       expect(find.textContaining('Firebase is not set up'), findsOneWidget);
       await tester.tap(find.byKey(const Key('startup_retry')));
       await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       expect(attempts, greaterThanOrEqualTo(2));
       expect(src('lib/main.dart'), contains('runGuardedStartup(_startCustomerApp)'));
       expect(src('lib/worker_main.dart'), contains('runGuardedStartup(_startWorkerApp'));
