@@ -561,6 +561,7 @@ class BookingRepository {
     // even if that booking was cancelled since (its stored answer still says CREATED)
     final isRetry = idempotencyKey != null && _wasKeySent(idempotencyKey);
     final cart = CartRepository.instance;
+    var wasUnanswered = false; // this key was already sent once and got no answer
     if (idempotencyKey != null) {
       // An earlier booking got no answer and this is not a retry of it: it may exist, so ask first
       final earlier = cart.unansweredBookingKey;
@@ -571,6 +572,7 @@ class BookingRepository {
         } catch (_) {}
         throw ApiException(code: bookingMayExistCode, message: 'An earlier booking may have gone through', statusCode: 409);
       }
+      wasUnanswered = earlier == idempotencyKey;
       cart.unansweredBookingKey = idempotencyKey;
       _rememberKeySent(idempotencyKey);
     }
@@ -582,8 +584,9 @@ class BookingRepository {
         headers: headers,
       );
     } on ApiException catch (e) {
-      // A refusal means nothing was booked. A 401 says nothing about an earlier try
-      if (!e.outcomeUnknown && e.statusCode != 401) cart.unansweredBookingKey = null;
+      // A refused first send booked nothing. A refused retry (offline, 429, paused, signed out) says
+      // nothing about the earlier send, so that one stays unanswered
+      if (!e.outcomeUnknown && e.statusCode != 401 && !wasUnanswered) cart.unansweredBookingKey = null;
       rethrow;
     }
     cart.unansweredBookingKey = null;

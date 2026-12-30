@@ -199,6 +199,24 @@ void main() {
         expect(await book('second', notes: 'other gate'), isNull);
         expect(posts(), 2);
 
+        // A retry that is refused says nothing about the lost send
+        backend.lost.add('/bookings');
+        await book('fourth');
+        backend.lost.clear();
+        backend.sessionRefused = null;
+        final refused = ApiClient(httpClient: MockClient((request) async =>
+            http.Response('{"success":false,"error":{"code":"RATE_LIMITED","message":"x"}}', 429, headers: {'content-type': 'application/json'})));
+        await pumped(tester, BookingRepository.instance.createBookingFromApi(
+          items: [
+            {'serviceId': testServices.first.id, 'quantity': 1},
+          ],
+          addressId: addressId,
+          scheduledStartTime: DateTime.now().add(const Duration(days: 2)),
+          idempotencyKey: 'fourth',
+          apiClient: refused,
+        ).then((_) {}, onError: (Object e) {}));
+        expect((await book('fifth') as ApiException).code, BookingRepository.bookingMayExistCode);
+
         // A retry with the same key is never held back
         backend.lost.add('/bookings');
         await book('third');
