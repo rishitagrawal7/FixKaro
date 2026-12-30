@@ -54,7 +54,7 @@ import crypto from 'node:crypto';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-import { checkPreBookingServiceAvailability } from '../services/location-distance.service.js';
+import { checkPreBookingServiceAvailability, isAreaBookable } from '../services/location-distance.service.js';
 
 let prismaClient: PrismaClient | null = null;
 
@@ -395,7 +395,7 @@ export async function getServiceAreaByPincodeHandler(request: FastifyRequest, re
     data: {
       pincode: area.pincode,
       cityName: area.cityName,
-      isServiceable: area.isServiceable
+      isServiceable: isAreaBookable(area)
     }
   });
 }
