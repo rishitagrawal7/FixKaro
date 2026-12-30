@@ -634,6 +634,10 @@ class BookingModel {
       _ => 0.0,
     };
     final isPaid = paid > 0;
+    // Pay after service: the server may add the fee to the next booking, so "free" would be untrue.
+    if (statusEnum == BookingStatus.onTheWay && cancellationFee > 0 && !isPaid) {
+      return tr('cancel_notice_cash_may', {'fee': cancellationFee.toStringAsFixed(2)});
+    }
     if (statusEnum != BookingStatus.onTheWay || cancellationFee <= 0 || !isPaid) {
       return isPaid
           ? tr('cancel_notice_free_refund', {'amount': paid.toStringAsFixed(2)})

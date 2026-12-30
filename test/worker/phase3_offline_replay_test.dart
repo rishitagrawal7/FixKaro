@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fixkaro_app/core/network/api_client.dart';
+import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:fixkaro_app/features/worker/services/worker_connectivity_service.dart';
 import 'package:fixkaro_app/features/worker/services/worker_offline_sync_service.dart';
 
@@ -61,6 +62,29 @@ void main() {
       expect(failed.syncStatus, WorkerSyncState.failed);
       expect(failed.errorMessage, contains('Your change did not match, so the saved details were kept'));
 
+      sync.testActionExecutor = null;
+      sync.queueNotifier.value = [];
+    });
+
+    test('a refused or crashed action never shows the partner the server or exception text', () async {
+      SharedPreferences.setMockInitialValues({});
+      final sync = WorkerOfflineSyncService.instance;
+      final connectivity = WorkerConnectivityService.instance;
+      for (final Object thrown in [
+        const ApiException(code: 'X', statusCode: 400, message: 'PrismaClientKnownRequestError P2002'),
+        StateError('secret internal detail'),
+      ]) {
+        sync.queueNotifier.value = [];
+        connectivity.isOnlineNotifier.value = false;
+        sync.testActionExecutor = (action) async => throw thrown;
+        await sync.enqueueAction(actionType: 'UPDATE_CHECKLIST', targetId: 'job_raw', payload: {'itemId': 'tools'});
+        connectivity.isOnlineNotifier.value = true;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await sync.processQueue(ignoreBackoff: true);
+
+        final shown = sync.queueNotifier.value.single.errorMessage;
+        expect(shown, tr('err_generic'));
+      }
       sync.testActionExecutor = null;
       sync.queueNotifier.value = [];
     });

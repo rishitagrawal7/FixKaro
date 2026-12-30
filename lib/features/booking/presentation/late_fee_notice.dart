@@ -1,5 +1,5 @@
-/// Tells the customer about the late-cancellation fee before they book, when it is charged on
-/// pay-after-service bookings. Shows nothing while that is switched off.
+/// The cancellation rule shown before booking. The fee amount appears only when the server says
+/// it is charged on pay-after-service bookings.
 library;
 
 import 'package:flutter/material.dart';
@@ -33,22 +33,11 @@ class _LateFeeNoticeState extends State<LateFeeNotice> {
     return FutureBuilder<dynamic>(
       future: _fee,
       builder: (context, snapshot) {
-        final data = snapshot.data;
-        if (data is! Map) return const SizedBox.shrink();
-        if (data['enabled'] != true) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(tr('late_fee.none'), style: Theme.of(context).textTheme.bodySmall),
-                Text(tr('bookings_list.reschedule_rule'), style: Theme.of(context).textTheme.bodySmall),
-              ],
-            ),
-          );
-        }
-        final due = ((data['duePaise'] as num?) ?? 0) / 100;
-        final fee = ((data['feePaise'] as num?) ?? 0) / 100;
+        if (snapshot.connectionState != ConnectionState.done) return const SizedBox.shrink();
+        final data = snapshot.data is Map ? snapshot.data as Map : const {};
+        final charged = data['enabled'] == true;
+        final due = charged ? ((data['duePaise'] as num?) ?? 0) / 100 : 0;
+        final fee = charged ? ((data['feePaise'] as num?) ?? 0) / 100 : 0;
         final style = Theme.of(context).textTheme.bodySmall;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -60,7 +49,12 @@ class _LateFeeNoticeState extends State<LateFeeNotice> {
                   tr('late_fee.due', {'amount': due.toStringAsFixed(0)}),
                   style: style?.copyWith(fontWeight: FontWeight.bold),
                 ),
-              Text(tr('late_fee.policy', {'amount': fee.toStringAsFixed(0)}), style: style),
+              Text(tr('cancel_rule.free'), style: style),
+              Text(
+                fee > 0 ? tr('late_fee.policy', {'amount': fee.toStringAsFixed(0)}) : tr('cancel_rule.on_the_way'),
+                style: style,
+              ),
+              Text(tr('cancel_rule.arrived'), style: style),
               Text(tr('bookings_list.reschedule_rule'), style: style),
             ],
           ),

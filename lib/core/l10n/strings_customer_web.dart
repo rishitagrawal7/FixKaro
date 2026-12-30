@@ -546,7 +546,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.view_all': 'View All',
     'web.home.view_deals': 'View Deals',
     'web.home.yes_from_my_bookings_free':
-        'Yes, from My Bookings, free of charge until your professional is on the way. After that a cancellation fee applies, which you see before confirming.',
+        'Yes, from My Bookings.',
     'web.home.yes_if_the_same_problem':
         'Yes. If the same problem comes back within 30 days, request a free redo from My Bookings.',
     'web.location.apply': 'Apply',
@@ -1465,7 +1465,7 @@ const customerWebStrings = <String, Map<String, String>>{
     'web.home.view_all': 'सभी देखें',
     'web.home.view_deals': 'डील देखें',
     'web.home.yes_from_my_bookings_free':
-        'हां, \'मेरी बुकिंग\' से, आपका प्रोफ़ेशनल रास्ते में आने तक मुफ्त। उसके बाद रद्द करने का शुल्क लगता है, जो पक्का करने से पहले आपको दिखता है।',
+        'हां, \'मेरी बुकिंग\' से।',
     'web.home.yes_if_the_same_problem':
         'हां। अगर वही समस्या 30 दिन के अंदर दोबारा आए, तो मेरी बुकिंग से मुफ्त दोबारा काम करवाएं।',
     'web.location.apply': 'लगाएं',

@@ -88,7 +88,7 @@ class _AdminLiveDispatchBoardViewState extends State<AdminLiveDispatchBoardView>
                     return DropdownMenuItem(
                       value: wid,
                       child: Text(
-                        '${w['fullName'] ?? 'Technician'} • ${busy ? 'has a job • ' : ''}${w['currentJobs'] ?? w['activeJobCount'] ?? 0}/${w['maxConcurrentJobs']} jobs • ${w['isOnline'] == true ? 'online' : 'offline'} • ★ ${w['ratingAvg'] ?? 0}$distance',
+                        '${w['fullName'] ?? 'Worker'} • ${busy ? 'has a job • ' : ''}${w['currentJobs'] ?? w['activeJobCount'] ?? 0}/${w['maxConcurrentJobs']} jobs • ${w['isOnline'] == true ? 'online' : 'offline'} • ★ ${w['ratingAvg'] ?? 0}$distance',
                         overflow: TextOverflow.ellipsis,
                       ),
                     );
