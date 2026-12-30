@@ -131,10 +131,8 @@ void main() {
     'default off and enabled production choice returns to normal OTP',
     (tester) async {
       final flags = FeatureFlagService.instance;
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
       addTearDown(() {
         flags.setForTesting({});
-        debugDefaultTargetPlatformOverride = null;
       });
 
       var signedIn = false;
@@ -171,6 +169,7 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(signedIn, isFalse);
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
   for (final status in [
@@ -185,10 +184,8 @@ void main() {
           truecallerFlagKey: true,
           truecallerFallbackFlagKey: true,
         });
-        debugDefaultTargetPlatformOverride = TargetPlatform.android;
         addTearDown(() {
           flags.setForTesting({});
-          debugDefaultTargetPlatformOverride = null;
         });
         await tester.pumpWidget(
           MaterialApp(
@@ -223,6 +220,7 @@ void main() {
         }
         expect(choice, findsOneWidget);
       },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
     );
   }
 
