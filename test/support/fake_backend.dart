@@ -70,7 +70,13 @@ class FakeBackend {
   /// What an admin cancel refunds, when it is less than what was paid.
   int? refundPaise;
 
+  /// The financial adjustment log, and whether reading it is refused.
+  final List<Map<String, dynamic>> adjustments = [];
+  bool adjustmentsUnreadable = false;
+
   void reset() {
+    adjustments.clear();
+    adjustmentsUnreadable = false;
     sent.clear();
     lostReply.clear();
     refundPaise = null;
@@ -598,6 +604,10 @@ class FakeBackend {
       }
       return null;
     }
+    // admin.controller.ts:4890-4925
+    if (path == '/admin/financial-adjustments' && method == 'GET') {
+      return adjustmentsUnreadable ? _no(403, 'FORBIDDEN', 'Finance only') : _ok(adjustments);
+    }
     if (path == '/admin/financial-adjustments' && method == 'POST') {
       // admin.controller.ts:4925-5390
       final b = bookings[body['bookingId']];
@@ -611,6 +621,7 @@ class FakeBackend {
       workerCreditPaise += paise;
       return _ok({'id': 'adj-1', ...body}, 201);
     }
+    if (path == '/admin/money-hub/refunds' && method == 'GET') return _ok(<Object>[]);
     // money-hub.controller.ts:340-430
     if (path == '/admin/money-hub/refunds/request' && method == 'POST') return _ok({'id': 'refund-1', ...body}, 201);
     // admin.routes.ts:1404-1580

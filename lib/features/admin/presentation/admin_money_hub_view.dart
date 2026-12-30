@@ -683,7 +683,12 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     final status = _refundStatusFilter == 'ALL' ? null : _refundStatusFilter;
     try {
       final res = await _hubRepo.fetchRefunds(status: status);
-      if (mounted) setState(() => _refunds = res);
+      if (mounted) {
+        setState(() {
+          _refunds = res;
+          _failed.remove('refunds');
+        });
+      }
     } catch (e) {
       // Keep the rows: an emptied list would read as "nothing there"
       _showError('Refunds not reloaded', e);
@@ -2012,10 +2017,14 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                           });
                           if (ctx.mounted) Navigator.pop(ctx, true);
                         } catch (e) {
-                          if (!ctx.mounted) return _showError('Refund not requested', e);
+                          // No answer is not a refusal; NO_INTERNET means the request never left
+                          final what = isResultUnknown(e) && !(e is ApiException && e.code == 'NO_INTERNET')
+                              ? 'Refund request status unknown, check the list before retrying'
+                              : 'Refund not requested';
+                          if (!ctx.mounted) return _showError(what, e);
                           setD(() {
                             saving = false;
-                            err = 'Refund not requested: ${adminErrorText(e)}';
+                            err = '$what: ${adminErrorText(e)}';
                           });
                         }
                       },

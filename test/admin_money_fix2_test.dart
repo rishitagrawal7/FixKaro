@@ -105,6 +105,36 @@ void main() {
       expect(find.byType(AlertDialog), findsOneWidget); // only the booking details are left
     });
 
+    Future<void> loseThenRetry(WidgetTester tester, void Function(FakeBooking b) between) async {
+      backend.lostReply.add('/cancel');
+      final b = await openCancel(tester, compensation: '150');
+      await tap(tester, find.text('Confirm Cancel'));
+      backend.lostReply.clear();
+      between(b);
+      await tap(tester, find.text('Confirm Cancel'));
+    }
+
+    scenario('retry does not credit when the log already has this booking\'s compensation', (tester) async {
+      await loseThenRetry(tester, (b) => backend.adjustments.add({'id': 'adj-9', 'bookingId': b.id, 'type': 'WORKER_EARNING_ADJUSTMENT', 'amountPaise': 15000}));
+      expect(posts('/financial-adjustments'), 0);
+      expect(find.textContaining("check the worker's balance"), findsOneWidget);
+    });
+
+    scenario('retry does not credit when the adjustment log cannot be read', (tester) async {
+      await loseThenRetry(tester, (_) => backend.adjustmentsUnreadable = true);
+      expect(posts('/financial-adjustments'), 0);
+      expect(find.textContaining("check the worker's balance"), findsOneWidget);
+    });
+
+    scenario('another booking\'s or a refund entry does not stop the retry credit', (tester) async {
+      await loseThenRetry(tester, (b) => backend.adjustments.addAll([
+            {'id': 'adj-1', 'bookingId': 'another', 'type': 'WORKER_EARNING_ADJUSTMENT'},
+            {'id': 'adj-2', 'bookingId': b.id, 'type': 'PARTIAL_REFUND'},
+          ]));
+      expect(posts('/financial-adjustments'), 1);
+      expect(backend.workerCreditPaise, 15000);
+    });
+
     scenario('a booking somebody else cancelled is not credited', (tester) async {
       final b = await openCancel(tester, compensation: '150');
       b.status = 'CANCELLED';
@@ -142,6 +172,8 @@ void main() {
       await tap(tester, find.text('Submit Request'));
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(find.textContaining('It may still have gone through'), findsOneWidget);
+      expect(find.textContaining('Refund request status unknown, check the list before retrying'), findsOneWidget);
+      expect(find.textContaining('Refund not requested'), findsNothing);
       await tap(tester, find.text('Submit Request'));
       await fill(tester, '90');
       backend.lostReply.clear();
@@ -156,6 +188,15 @@ void main() {
   });
 
   group('a failed load is an error with Retry, not an empty list', () {
+    scenario('a later refunds reload that works clears the error', (tester) async {
+      backend.down.add('/money-hub/refunds');
+      await show(tester, AdminMoneyHubView(initialTab: 2, repository: AdminMoneyHubRepository()));
+      expect(find.textContaining('Could not load'), findsOneWidget);
+      backend.down.clear();
+      await tap(tester, find.widgetWithText(FilterChip, 'All'));
+      expect(find.textContaining('Could not load'), findsNothing);
+    });
+
     for (final (path, tab, empty) in [
       ('/money-hub/payments', 1, 'No payments found'),
       ('/money-hub/payout-batches', 3, null),

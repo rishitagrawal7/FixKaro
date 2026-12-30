@@ -8777,7 +8777,7 @@ class AdminRepository {
       debugPrint('AdminRepository: fetchFinancialAdjustments failed: $e');
       rethrow; // an empty result would read as "nothing there"
     }
-    return [];
+    throw Exception('The server did not send the adjustment log');
   }
 
   /// Why the last adjustment was refused, in the server's words.
