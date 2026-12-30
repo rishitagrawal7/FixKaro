@@ -15,7 +15,7 @@
        same versionCode from being built again: do not delete it.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\release\make_pilot_release.ps1 -ApiBaseUrl https://staging-api.example.in -RazorpayKeyId rzp_test_xxxxxxxx -ExpectMode staging -ServerEnvChecked
+  powershell -ExecutionPolicy Bypass -File scripts\release\make_pilot_release.ps1 -ApiBaseUrl https://staging-api.example.in -RazorpayKeyId rzp_test_xxxxxxxx -ServerEnvChecked
 #>
 [CmdletBinding()]
 param(
