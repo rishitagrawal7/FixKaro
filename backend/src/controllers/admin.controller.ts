@@ -5015,6 +5015,8 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
   });
 
   if (duplicate) {
+    const first = await sendFirstResult();
+    if (first) return first;
     return reply.status(409).send({
       success: false,
       error: { code: 'DUPLICATE_ADJUSTMENT', message: 'An identical adjustment was already recorded recently.', requestId: request.id }
@@ -5047,7 +5049,7 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
   }
 
   if (type === 'WORKER_EARNING_ADJUSTMENT' && booking.status === 'CANCELLED' && await compensationCredited(prisma, bookingId)) {
-    return alreadyCompensated();
+    return (await sendFirstResult()) ?? alreadyCompensated();
   }
 
   // Founder Control Layer: Approval limits & routing (Phase 2.5)
@@ -5340,6 +5342,9 @@ export async function adminCreateFinancialAdjustmentHandler(request: FastifyRequ
 
   const adjustment = await prisma.$transaction(async (tx) => {
     if (await checkIdempotency(tx, key, 'FINANCIAL_ADJUSTMENT')) throw new Error('REPLAY');
+    if (type === 'WORKER_EARNING_ADJUSTMENT' && typeof (tx as any).$executeRaw === 'function') {
+      await tx.$executeRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    }
     // Claimed in the same transaction as the credit, so two requests at once credit one
     if (type === 'WORKER_EARNING_ADJUSTMENT' && !(await claimCompensation(tx, bookingId))) throw new Error('COMPENSATED');
     // Checked again under the worker's lock, so two requests cannot both fit under the daily limit

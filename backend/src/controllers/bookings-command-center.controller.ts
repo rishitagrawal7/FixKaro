@@ -834,7 +834,7 @@ export function registerBookingsCommandCenterRoutes(fastify: FastifyInstance) {
         });
       }
       const refundAmountPaise = Number(refundedPaise);
-      const refundStatus = refundChoice === 'NONE' ? 'none' : await cancellationRefundStatus(prisma, id, refundIds);
+      const refundStatus = refundChoice === 'NONE' ? 'none' : await cancellationRefundStatus(prisma, id, refundIds, feePaise);
 
       try {
         await (prisma as any).notificationDeliveryAttempt?.create?.({

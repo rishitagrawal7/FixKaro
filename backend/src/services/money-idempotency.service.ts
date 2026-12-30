@@ -29,7 +29,7 @@ export async function compensationCredited(db: any, bookingId: string): Promise<
   const row = await db.financialLedger?.findFirst?.({
     where: {
       bookingId, accountType: 'WORKER_EARNING', entryType: 'CREDIT',
-      OR: [{ description: { startsWith: 'Admin worker earning adjustment' } }, { description: { startsWith: 'Approved Financial Adjustment' } }]
+      OR: [{ description: { startsWith: 'Admin worker earning adjustment' } }, { description: { startsWith: 'Approved Financial Adjustment' } }, { description: { contains: '[noshow:' } }]
     }
   });
   return !!row;

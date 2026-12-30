@@ -121,13 +121,26 @@ export async function sendRefunds(prisma: PrismaClient, ctx: RefundContext, pend
 }
 
 /** `unknown` outranks `failed`, which outranks `sent`: the answer is the one that still needs a person. */
-export async function cancellationRefundStatus(prisma: any, bookingId: string, refundIds: string[]): Promise<'none' | 'sent' | 'unknown' | 'failed'> {
+export async function cancellationRefundStatus(
+  prisma: any, bookingId: string, refundIds: string[], feePaise: bigint = 0n
+): Promise<'none' | 'sent' | 'unknown' | 'failed'> {
   const rows: Array<{ status: string }> = await prisma.paymentRefund?.findMany?.({
     where: { bookingId, OR: [{ id: { in: refundIds } }, { status: 'PENDING' }] },
     select: { status: true }
   }) ?? [];
   const has = (status: string) => rows.some((row) => row.status === status);
-  return has('PENDING') ? 'unknown' : has('FAILED') ? 'failed' : has('PROCESSED') ? 'sent' : 'none';
+  if (has('PENDING')) return 'unknown';
+  if (has('FAILED')) return 'failed';
+  // Money taken online, above the fee, that no refund has returned: a UPI refund owed by bank transfer,
+  // a payment the gateway cannot refund, or a reopened job. Someone has to check it
+  const paid: any[] = await prisma.payment?.findMany?.({
+    where: { bookingId, status: { in: ['CAPTURED', 'REFUNDED'] } }, include: { refunds: true }
+  }) ?? [];
+  const unrefunded = paid.reduce((left, payment) => left + payment.amountPaise - (payment.refunds ?? [])
+    .filter((refund: any) => refund.status === 'PROCESSED')
+    .reduce((sum: bigint, refund: any) => sum + refund.amountPaise, 0n), 0n);
+  if (unrefunded > feePaise) return 'unknown';
+  return has('PROCESSED') ? 'sent' : 'none';
 }
 
 /**
