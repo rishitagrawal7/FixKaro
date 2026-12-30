@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/features/booking/presentation/late_fee_notice.dart';
 import 'package:fixkaro_app/features/booking/presentation/help_cards.dart';
 import 'package:fixkaro_app/core/services/feature_flag_service.dart';
 import 'dart:async';
@@ -408,7 +409,10 @@ class _ActiveBookingTrackingScreenState
                                           context: context,
                                           builder: (ctx) => AlertDialog(
                                             title: Text(tr('active_booking_tracking.cancel_booking')),
-                                            content: Text(tr('active_booking_tracking.are_you_sure_you_want', {'cancellationNotice': booking.cancellationNotice})),
+                                            content: CancellationNoticeText(
+                                              booking: booking,
+                                              sentence: (notice) => tr('active_booking_tracking.are_you_sure_you_want', {'cancellationNotice': notice}),
+                                            ),
                                             actions: [
                                               TextButton(
                                                 onPressed: () => Navigator.of(ctx).pop(false),

@@ -809,7 +809,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'How to claim free rework if repair issue recurs',
     'web.support.how_to_download_official_gst': 'How to get your receipt',
     'web.support.how_to_reschedule_a_booking':
-        'How to reschedule a booking before professional arrival',
+        'How to reschedule a booking before your professional is on the way',
     'web.support.issue_category': 'Issue Category',
     'web.support.link_booking_optional': 'Link Booking (Optional)',
     'web.support.money_debited_but_booking_status':
@@ -1726,7 +1726,7 @@ const customerWebStrings = <String, Map<String, String>>{
         'रिपेयर की दिक्कत दोबारा आए तो मुफ्त रीवर्क कैसे लें',
     'web.support.how_to_download_official_gst': 'रसीद कैसे मिलेगी',
     'web.support.how_to_reschedule_a_booking':
-        'प्रोफ़ेशनल के आने से पहले बुकिंग का समय कैसे बदलें',
+        'प्रोफ़ेशनल के निकलने से पहले बुकिंग का समय कैसे बदलें',
     'web.support.issue_category': 'समस्या की श्रेणी',
     'web.support.link_booking_optional': 'बुकिंग जोड़ें (वैकल्पिक)',
     'web.support.money_debited_but_booking_status':

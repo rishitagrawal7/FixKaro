@@ -17,7 +17,7 @@ void main() {
   // key -> placeholders the string must keep in both languages
   const keys = <String, Set<String>>{
     'cancel_notice_fee': {'fee', 'refund'},
-    'cancel_notice_cash_may': {'fee'},
+    'cancel_notice_cash_fee': {'fee'},
     'express_service': {},
     'pay_msg_verify_failed': {'contact'},
     'err_too_many_tries': {},

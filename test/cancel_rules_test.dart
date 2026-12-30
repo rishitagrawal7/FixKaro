@@ -17,10 +17,27 @@ void main() {
         'cancellationFeePaise': 9900,
       });
 
-  test('on the way and not paid: never says cancelling is free', () {
+  test('on the way and not paid: the charge follows the server switch', () {
     final cash = booking('WORKER_EN_ROUTE', 'Pending');
-    expect(cash.cancellationNotice, tr('cancel_notice_cash_may', {'fee': '99.00'}));
+    expect(cash.cancellationNoticeFor(cashFeeCharged: true), tr('cancel_notice_cash_fee', {'fee': '99.00'}));
+    expect(cash.cancellationNoticeFor(cashFeeCharged: false), tr('cancel_notice_free'));
+    expect(cash.cancellationNotice, tr('cancel_notice_unknown'));
     expect(booking('CONFIRMED', 'Pending').cancellationNotice, tr('cancel_notice_free'));
+  });
+
+  testWidgets('the cancel dialog asks the server before naming a charge', (tester) async {
+    for (final (answer, expected) in [
+      ({'enabled': true}, tr('cancel_notice_cash_fee', {'fee': '99.00'})),
+      ({'enabled': false}, tr('cancel_notice_free')),
+      (null, tr('cancel_notice_unknown')),
+    ]) {
+      await tester.pumpWidget(MaterialApp(
+        key: UniqueKey(),
+        home: CancellationNoticeText(booking: booking('WORKER_EN_ROUTE', 'Pending'), load: () async => answer),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text(expected), findsOneWidget);
+    }
   });
 
   testWidgets('Terms show the shared rule', (tester) async {

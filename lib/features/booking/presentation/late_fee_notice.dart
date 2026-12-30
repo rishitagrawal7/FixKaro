@@ -6,6 +6,49 @@ import 'package:flutter/material.dart';
 import 'package:fixkaro_app/core/network/api_client.dart';
 import 'package:fixkaro_app/core/network/api_config.dart';
 import 'package:fixkaro_app/core/services/localization_service.dart';
+import 'package:fixkaro_app/features/booking/domain/booking_model.dart';
+
+Future<dynamic> _fetchLateFee() async {
+  try {
+    return await ApiClient().get('${ApiConfig.baseUrl}/api/v1/customer/late-fee');
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The cancel dialog's charge line. Asks the server only when the answer depends on its switch.
+class CancellationNoticeText extends StatefulWidget {
+  const CancellationNoticeText({super.key, required this.booking, this.style, this.sentence, this.load = _fetchLateFee});
+
+  final BookingModel booking;
+  final TextStyle? style;
+
+  /// Puts the notice inside a longer sentence.
+  final String Function(String notice)? sentence;
+
+  /// Replaced in tests.
+  final Future<dynamic> Function() load;
+
+  @override
+  State<CancellationNoticeText> createState() => _CancellationNoticeTextState();
+}
+
+class _CancellationNoticeTextState extends State<CancellationNoticeText> {
+  late final Future<dynamic>? _fee = widget.booking.cancelFeeNeedsServer ? widget.load() : null;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<dynamic>(
+      future: _fee,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        final notice = widget.booking.cancellationNoticeFor(
+            cashFeeCharged: data is Map && data['enabled'] is bool ? data['enabled'] as bool : null);
+        return Text(widget.sentence?.call(notice) ?? notice, style: widget.style);
+      },
+    );
+  }
+}
 
 class LateFeeNotice extends StatefulWidget {
   const LateFeeNotice({super.key, this.load});
