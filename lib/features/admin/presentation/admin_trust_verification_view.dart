@@ -136,7 +136,7 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Platform Trust & Verification Center', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                    Text('Unified trust profiles for technicians, partners, vendors, and business accounts.', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+                    Text('Unified trust profiles for workers, partners, vendors, and business accounts.', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
                   ],
                 ),
                 ElevatedButton.icon(
@@ -156,7 +156,7 @@ class _AdminTrustVerificationViewState extends State<AdminTrustVerificationView>
                     child: Column(
                       children: [
                         Text('$wVerified', style: const TextStyle(color: Color(0xFF10B981), fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text('Technicians Verified', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
+                        const Text('Workers Verified', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                       ],
                     ),
                   ),

@@ -140,7 +140,7 @@ class _AdminWorkerRecruitmentViewState extends State<AdminWorkerRecruitmentView>
               children: [
                 Text('Worker Recruitment & Onboarding Center', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
                 SizedBox(height: 4),
-                Text('Technician candidate funnel, interview scoring, stage progression & worker conversion', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+                Text('Worker candidate funnel, interview scoring, stage progression & worker conversion', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
               ],
             ),
             ElevatedButton.icon(
@@ -154,7 +154,7 @@ class _AdminWorkerRecruitmentViewState extends State<AdminWorkerRecruitmentView>
         const SizedBox(height: 24),
 
         _candidates.isEmpty
-            ? const FixKaroEmptyState(title: 'No Candidates', description: 'No technician recruitment candidates.')
+            ? const FixKaroEmptyState(title: 'No Candidates', description: 'No worker recruitment candidates.')
             : ListView.separated(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),

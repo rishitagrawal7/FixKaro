@@ -245,7 +245,7 @@ void main() {
     expect(find.text('4. Booking Review & Quote'), findsOneWidget);
 
     // Confirm booking
-    await tester.tap(find.text('Confirm & Request Specialist'));
+    await tester.tap(find.text('Confirm & Request Professional'));
     await tester.pumpAndSettle();
 
     expect(find.text('Booking Confirmed!'), findsOneWidget);
@@ -398,7 +398,7 @@ void main() {
     expect(find.text('Taxes & GST'), findsOneWidget);
 
     // 8. Confirm Booking
-    await tester.tap(find.text('Confirm & Request Specialist'));
+    await tester.tap(find.text('Confirm & Request Professional'));
     await tester.pumpAndSettle();
     expect(find.text('Booking Confirmed!'), findsOneWidget);
 
@@ -592,7 +592,7 @@ void main() {
     expect(find.text('-₹50'), findsOneWidget);
 
     // Confirm booking
-    await tester.tap(find.text('Confirm & Request Specialist'));
+    await tester.tap(find.text('Confirm & Request Professional'));
     await tester.pumpAndSettle();
 
     expect(find.text('Booking Confirmed!'), findsOneWidget);
@@ -769,7 +769,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Modal closes and tracking view opens
-    expect(find.text('Your Specialist is Assigned'), findsOneWidget);
+    expect(find.text('Your Professional is Assigned'), findsOneWidget);
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();

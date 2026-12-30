@@ -1,3 +1,4 @@
+import '../../../core/l10n/strings_common.dart';
 import '../../../core/network/api_client.dart';
 
 class WorkerErrorHelper {
@@ -6,9 +7,7 @@ class WorkerErrorHelper {
   static String friendlyMessage(Object error, {bool isHindi = false}) {
     if (error is ApiException) {
       if (error.outcomeUnknown) {
-        return isHindi
-            ? 'पता नहीं चल सका कि काम हुआ या नहीं। दोबारा कोशिश करने से पहले जांच लें।'
-            : 'We could not confirm if this went through. Please check before trying again.';
+        return commonStrings[isHindi ? 'hi' : 'en']!['err_result_unknown']!;
       }
       if (error.statusCode == 409) {
         return isHindi

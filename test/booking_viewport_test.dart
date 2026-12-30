@@ -97,9 +97,9 @@ void main() {
     expect(find.text('4. Booking Review & Quote'), findsOneWidget);
 
     // Confirm booking
-    await tester.ensureVisible(find.text('Confirm & Request Specialist'));
+    await tester.ensureVisible(find.text('Confirm & Request Professional'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Confirm & Request Specialist'));
+    await tester.tap(find.text('Confirm & Request Professional'));
     await tester.pumpAndSettle();
     expect(find.text('Booking Confirmed!'), findsOneWidget);
 
@@ -160,9 +160,9 @@ void main() {
     expect(find.text('4. Booking Review & Quote'), findsOneWidget);
 
     // Confirm booking
-    await tester.ensureVisible(find.text('Confirm & Request Specialist'));
+    await tester.ensureVisible(find.text('Confirm & Request Professional'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Confirm & Request Specialist'));
+    await tester.tap(find.text('Confirm & Request Professional'));
     await tester.pumpAndSettle();
     expect(find.text('Booking Confirmed!'), findsOneWidget);
 

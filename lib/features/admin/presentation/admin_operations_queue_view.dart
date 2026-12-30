@@ -115,7 +115,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'Centralized work queue requiring manual ops decision, approval, or technician assignment.',
+                        'Centralized work queue requiring manual ops decision, approval, or worker assignment.',
                         style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
                       ),
                     ],
@@ -140,7 +140,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
           ),
           const SizedBox(height: 12),
           if (_unassignedBookings.isEmpty)
-            _buildEmptyQueueCard('All confirmed customer bookings are currently assigned to technicians.')
+            _buildEmptyQueueCard('All confirmed customer bookings are currently assigned to workers.')
           else
             ListView.separated(
               shrinkWrap: true,

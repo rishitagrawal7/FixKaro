@@ -87,8 +87,8 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Review Order'), findsOneWidget);
-      expect(find.text('Final Order Review'), findsOneWidget);
+      expect(find.text('Review Booking'), findsOneWidget);
+      expect(find.text('Final Booking Review'), findsOneWidget);
       expect(find.text('Ceiling Fan Repair'), findsOneWidget);
       expect(find.text('Payment & Bill Details'), findsOneWidget);
       expect(find.text('Item Subtotal'), findsOneWidget);

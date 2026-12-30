@@ -79,7 +79,7 @@ class _AdminQualityIntelligenceViewState
                   ),
                   DropdownMenuItem(
                     value: 'WORKER_BEHAVIOR',
-                    child: Text('Technician Misbehavior'),
+                    child: Text('Worker Misbehavior'),
                   ),
                   DropdownMenuItem(
                     value: 'DELAY',
@@ -409,7 +409,7 @@ class _AdminQualityIntelligenceViewState
                   final severity = inc['severity']?.toString() ?? 'MEDIUM';
                   final desc = inc['description']?.toString() ?? '';
                   final status = inc['status']?.toString() ?? 'OPEN';
-                  final tech = inc['workerName']?.toString() ?? 'Technician';
+                  final tech = inc['workerName']?.toString() ?? 'Worker';
 
                   Color sevColor = Colors.amber;
                   if (severity == 'HIGH' || severity == 'CRITICAL') {
@@ -430,7 +430,7 @@ class _AdminQualityIntelligenceViewState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '$category — Technician: $tech',
+                              '$category — Worker: $tech',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,

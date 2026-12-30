@@ -327,7 +327,7 @@ class BookingRepository {
           NotificationRepository.instance.emitEvent(
             WorkerEnRouteEvent(
               existing.id,
-              existing.assignedProfessional?.name ?? 'Your service specialist',
+              existing.assignedProfessional?.name ?? 'Your service professional',
             ),
           );
         } else if (newStatus == BookingStatus.serviceStarted) {
@@ -1456,7 +1456,7 @@ class BookingRepository {
         return {
           'isAvailable': false,
           'hasConflict': true,
-          'conflictReason': 'Technician has an active overlapping booking ($conflictRef) during $slot.',
+          'conflictReason': 'Professional has an active overlapping booking ($conflictRef) during $slot.',
           'conflictingBookingReference': conflictRef,
           'suggestedSlots': suggested,
         };
