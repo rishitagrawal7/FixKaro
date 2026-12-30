@@ -372,7 +372,6 @@ class _AdminShellState extends State<AdminShell> {
   void initState() {
     super.initState();
     _repository.adminContextNotifier.addListener(_onAdminCtxChanged);
-    AdminBaseRepository.onSessionExpired = _endSession;
     ApiClient.sessionExpired.addListener(_endSession);
     _checkFragment();
     if (kIsWeb) {

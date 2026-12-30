@@ -182,6 +182,26 @@ class CartRepository {
     _saveToStorage();
   }
 
+  static const String _ownerStorage = 'fixkaro_cart_owner';
+
+  /// The cart and the checkout key outlive an ended session, so a booking whose answer was lost is
+  /// retried with the same key. Someone else signing in starts empty.
+  void claimFor(String userId) {
+    try {
+      final owner = FixKaroStorageService.instance.getString(_ownerStorage);
+      if (owner != null && owner.isNotEmpty && owner != userId) clearCart();
+      FixKaroStorageService.instance.setString(_ownerStorage, userId);
+    } catch (_) {}
+  }
+
+  /// Logout: nothing is kept, and whoever comes next is not compared with this person.
+  void forgetOwner() {
+    clearCart();
+    try {
+      FixKaroStorageService.instance.setString(_ownerStorage, '');
+    } catch (_) {}
+  }
+
   static const String _checkoutKeyStorage = 'fixkaro_checkout_key';
   static int _checkoutKeySeq = 0;
 

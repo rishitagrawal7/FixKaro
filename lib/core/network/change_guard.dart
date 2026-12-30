@@ -6,8 +6,9 @@ import 'api_client.dart';
 /// One rule for every request that changes something (pay, refund, book, complete, ...), used by
 /// both API clients, so no screen has to remember it:
 /// * a second identical request while the first is on its way (a double tap) shares its answer;
-/// * a repeat after an unanswered request carries the same idempotency key, so the server replays
-///   what it already did instead of doing it again (backend request-idempotency.service.ts).
+/// * a repeat after an unanswered request carries the same key in the x-idempotency-key header. Only the
+///   routes that read that header (bookings, payments, cash, payouts, warranty) replay instead of doing
+///   it again; a route that reads a key from the body needs the screen to send one.
 /// Nothing is ever re-sent on its own.
 class ChangeGuard {
   ChangeGuard._();

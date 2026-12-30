@@ -161,11 +161,11 @@ class AuthRepository {
   }
 
   /// Forgets everything this device holds about the account. No server call: also used when
-  /// the server has already ended the session.
-  Future<void> clearLocalSession() async {
+  /// the server has already ended the session, which keeps the cart and checkout key (see CartRepository).
+  Future<void> clearLocalSession({bool keepCheckout = false}) async {
     await _storage.clearAuthSession();
     await _storage.remove(FixKaroStorageService.keyCustomerWebActiveRoute);
-    CartRepository.instance.clearCart();
+    if (!keepCheckout) CartRepository.instance.forgetOwner();
     SavedServicesRepository.instance.clearSaved();
     BookingRepository.instance.clearAll();
     PaymentRepository.instance.clearTransactions();
