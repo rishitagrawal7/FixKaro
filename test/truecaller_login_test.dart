@@ -71,9 +71,13 @@ void main() {
   }
 
   /// The real gateway talks to a plugin that is not there in tests; its refusal arrives on the real clock.
-  Future<void> settleRealPlatformCall(WidgetTester tester) async {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await tester.pumpAndSettle();
+  /// [until] waits for that widget, up to 5 seconds, so a loaded machine does not fail the test.
+  Future<void> settleRealPlatformCall(WidgetTester tester, {Finder? until}) async {
+    for (var i = 0; i < 50; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+      if (until == null || until.evaluate().isNotEmpty) return;
+    }
   }
 
   final button = find.byKey(const Key('continue_with_truecaller_btn'));
@@ -226,7 +230,7 @@ void main() {
   group('on the real login screens', () {
     testWidgets('customer: flag on and no working Truecaller: a message, and the OTP button is still there', (tester) async {
       await tester.pumpWidget(const MaterialApp(home: CustomerLoginScreen()));
-      await settleRealPlatformCall(tester);
+      await settleRealPlatformCall(tester, until: find.byKey(const Key('truecaller_unavailable_message')));
       expect(find.text(tr('customer_login.send_otp')), findsOneWidget);
       expect(find.byKey(const Key('truecaller_unavailable_message')), findsOneWidget);
     });
@@ -242,7 +246,7 @@ void main() {
 
     testWidgets('worker: flag on and no working Truecaller: a message, and the OTP button is still there', (tester) async {
       await tester.pumpWidget(const MaterialApp(home: WorkerLoginScreen()));
-      await settleRealPlatformCall(tester);
+      await settleRealPlatformCall(tester, until: find.byKey(const Key('truecaller_unavailable_message')));
       expect(find.text(tr('worker.login.get_otp')), findsOneWidget);
       expect(find.byKey(const Key('truecaller_unavailable_message')), findsOneWidget);
     });
