@@ -211,7 +211,11 @@ class WorkerOfflineSyncService {
 
   Future<void> bindWorker(String owner) async {
     if (!loaded) await ready;
-    _bind(owner);
+    if (_owner != owner) {
+      _bind(owner);
+      // Old executable work is device-scoped. Never let another login inherit it.
+      await _storage.remove(_storageKey);
+    }
   }
 
   Future<void> requireRefresh() async {
@@ -420,6 +424,12 @@ class WorkerOfflineSyncService {
     try {
       for (final action in pending) {
         if (session != generation) return;
+        if (testActionExecutor == null && action.actionType != 'TRIGGER_SOS' &&
+            (_owner == null || _owner!.isEmpty ||
+             _owner != _storage.getString(WorkerApiClient.keyUserId) ||
+             (_storage.getString(WorkerApiClient.keyAccessToken) ?? '').isEmpty)) {
+          return;
+        }
         try {
           action.retryCount++;
           final success = await _executeAction(action);

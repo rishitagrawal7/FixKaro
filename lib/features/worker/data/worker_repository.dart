@@ -211,12 +211,12 @@ class WorkerRepository {
       final tokensJson = data['tokens'] as Map<String, dynamic>;
       final user = WorkerAuthUser.fromJson(userJson);
 
+      await WorkerOfflineSyncService.instance.bindWorker(user.id);
       await _api.saveAuthSession(
         user: user,
         accessToken: tokensJson['accessToken'] as String,
         refreshToken: tokensJson['refreshToken'] as String,
       );
-      await WorkerOfflineSyncService.instance.bindWorker(user.id);
       isLoggedInNotifier.value = true;
       // Register this device for job alerts now that we know whose it is
       unawaited(WorkerFcmService.instance.initialize());
@@ -263,12 +263,12 @@ class WorkerRepository {
       final data = await _api.truecallerVerify(authorizationCode: authorizationCode, state: state, codeVerifier: codeVerifier);
       final tokensJson = data['tokens'] as Map<String, dynamic>;
       final user = WorkerAuthUser.fromJson(data['user'] as Map<String, dynamic>);
+      await WorkerOfflineSyncService.instance.bindWorker(user.id);
       await _api.saveAuthSession(
         user: user,
         accessToken: tokensJson['accessToken'] as String,
         refreshToken: tokensJson['refreshToken'] as String,
       );
-      await WorkerOfflineSyncService.instance.bindWorker(user.id);
       isLoggedInNotifier.value = true;
       unawaited(WorkerFcmService.instance.initialize());
       if (user.role == 'WORKER') {
@@ -1234,6 +1234,7 @@ class WorkerRepository {
     if (!_inFlightActions.add(lockKey)) return false;
     try {
       if (!_signedInForAction()) return false;
+      final owner = _workerId;
       final now = WorkerProfile.clock();
       double earnedAmount = 0.0;
       try {
@@ -1242,7 +1243,7 @@ class WorkerRepository {
         lastActionError = _jobActionError(e, 'worker.task_details.not_accepted_check_the');
         return false;
       }
-      if (!isLoggedInNotifier.value) return false;
+      if (!_sameWorker(owner)) return false;
 
       final existingTask = getTaskById(taskId);
       final isAlreadyCompletedLocally = existingTask?.status == WorkerTaskStatus.completed;
@@ -1272,7 +1273,6 @@ class WorkerRepository {
       if (!isAlreadyCompletedLocally && earnedAmount > 0) {
         final current = profileNotifier.value;
         final sync = WorkerOfflineSyncService.instance;
-        final owner = _workerId;
         final reconcile = owner != null && (current.ledgerConfirmed || sync.needsRefresh);
         final updatedProfile = (reconcile
             ? current.copyWith(ledgerConfirmed:false, todayEarnings:0, weekEarnings:0, monthEarnings:0)

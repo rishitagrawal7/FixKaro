@@ -197,6 +197,31 @@ void main() {
     await sync.confirmed(workerUserId);
   });
 
+  test('an account switch stops the remaining replay pass', () async {
+    final sync = WorkerOfflineSyncService.instance;
+    final sent = <String>[];
+    sync.testActionExecutor = (a) async {
+      sent.add(a.id);
+      await sync.bindWorker('worker-b');
+      return true;
+    };
+    addTearDown(() => sync.testActionExecutor = null);
+    sync.queueNotifier.value = [
+      for (final id in ['first', 'second'])
+        WorkerQueuedAction(
+          id: id,
+          actionType: 'UPDATE_CHECKLIST',
+          targetId: id,
+          payload: const {},
+          createdAt: DateTime.now(),
+        ),
+    ];
+    await sync.processQueue();
+    expect(sent, ['first']);
+    expect(sync.queueNotifier.value, isEmpty);
+    await sync.bindWorker(workerUserId);
+  });
+
   test('unreadable queue cannot restore optimistic earnings', () async {
     final sync = WorkerOfflineSyncService.instance;
     await storage.setString(queueKey, '[invalid');
