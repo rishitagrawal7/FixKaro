@@ -89,6 +89,7 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         _appliedCoupon?.code ?? '',
         _selectedPaymentMethod.name,
         _isExpress,
+        bookingNotes(widget.recipient, widget.instructions, landmark: widget.address.landmark),
       ].join(';'));
 
   @override
@@ -398,11 +399,11 @@ class _BookingSummaryScreenState extends State<BookingSummaryScreen> {
         BookingCreatedEvent(backendBooking.id, widget.service.name),
       );
 
-      if (!mounted) return;
-
       // Booking succeeded — clear key so any future booking from this screen
       // gets a fresh idempotency key rather than replaying the old one.
       CartRepository.instance.clearCheckoutKey();
+
+      if (!mounted) return;
 
       navigator.pushAndRemoveUntil(
         MaterialPageRoute(

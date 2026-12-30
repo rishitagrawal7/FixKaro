@@ -173,6 +173,7 @@ class ProfileRepository {
   Future<Map<String, dynamic>> deleteAccount() async {
     try {
       await ApiClient().delete(ApiConfig.customerProfile);
+      CartRepository.instance.forgetOwner(); // a deleted account leaves nothing on the phone
       logout();
       return {'success': true, 'message': tr('profile.account_deleted')};
     } catch (e) {

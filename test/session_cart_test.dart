@@ -168,6 +168,44 @@ void main() {
         await tester.pumpAndSettle(const Duration(seconds: 1));
       }));
 
+  testWidgets('after an unanswered booking, a changed one asks to check My Bookings first', (tester) => backend.run(() async {
+        await signIn(tester, 'u1');
+        Future<Object?> book(String key, {String? notes}) async {
+          Object? error;
+          await pumped(tester, BookingRepository.instance.createBookingFromApi(
+            items: [
+              {'serviceId': testServices.first.id, 'quantity': 1},
+            ],
+            addressId: addressId,
+            scheduledStartTime: DateTime.now().add(const Duration(days: 2)),
+            idempotencyKey: key,
+            notes: notes,
+          ).then((_) {}, onError: (Object e) {
+            error = e;
+          }));
+          return error;
+        }
+
+        int posts() => backend.calls.where((c) => c == 'POST /bookings').length;
+
+        backend.lost.add('/bookings');
+        expect(await book('first'), isA<ApiException>());
+        backend.lost.clear();
+        cart.clearCart(); // emptying the cart must not forget it
+
+        final asked = await book('second', notes: 'other gate');
+        expect((asked as ApiException).code, BookingRepository.bookingMayExistCode);
+        expect(posts(), 1);
+        expect(await book('second', notes: 'other gate'), isNull);
+        expect(posts(), 2);
+
+        // A retry with the same key is never held back
+        backend.lost.add('/bookings');
+        await book('third');
+        backend.lost.clear();
+        expect(await book('third'), isNull);
+      }));
+
   testWidgets('the first-run intro and the session-ended screen both work', (tester) => backend.run(() async {
         await signIn(tester, 'u1');
         SessionEnded.watch(FixKaroApp.navigatorKey);

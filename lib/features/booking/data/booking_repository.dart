@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../cart/data/cart_repository.dart';
 import 'package:flutter/widgets.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/localization_service.dart';
@@ -559,12 +560,33 @@ class BookingRepository {
     // A key sent before is a retry: the server may answer with the booking it made the first time,
     // even if that booking was cancelled since (its stored answer still says CREATED)
     final isRetry = idempotencyKey != null && _wasKeySent(idempotencyKey);
-    if (idempotencyKey != null) _rememberKeySent(idempotencyKey);
-    final data = await client.post(
-      ApiConfig.bookings,
-      body: body,
-      headers: headers,
-    );
+    final cart = CartRepository.instance;
+    if (idempotencyKey != null) {
+      // An earlier booking got no answer and this is not a retry of it: it may exist, so ask first
+      final earlier = cart.unansweredBookingKey;
+      if (earlier != null && earlier != idempotencyKey) {
+        cart.unansweredBookingKey = null; // asked once: the next Confirm goes through
+        try {
+          await syncBookingsFromBackend();
+        } catch (_) {}
+        throw ApiException(code: bookingMayExistCode, message: 'An earlier booking may have gone through', statusCode: 409);
+      }
+      cart.unansweredBookingKey = idempotencyKey;
+      _rememberKeySent(idempotencyKey);
+    }
+    final Object? data;
+    try {
+      data = await client.post(
+        ApiConfig.bookings,
+        body: body,
+        headers: headers,
+      );
+    } on ApiException catch (e) {
+      // A refusal means nothing was booked. A 401 says nothing about an earlier try
+      if (!e.outcomeUnknown && e.statusCode != 401) cart.unansweredBookingKey = null;
+      rethrow;
+    }
+    cart.unansweredBookingKey = null;
     final map = data as Map<String, dynamic>;
     await _refuseClosedReplay(map, isRetry: isRetry, client: client);
     // From a browser the server only holds the request: nothing is booked until the phone app confirms it
@@ -583,6 +605,9 @@ class BookingRepository {
     } catch (_) {}
     return map;
   }
+
+  /// Error code when an earlier, unanswered booking may already exist.
+  static const bookingMayExistCode = 'BOOKING_MAY_EXIST';
 
   /// Error code when a retried checkout got back a booking that is already cancelled or failed.
   static const replayClosedCode = 'REPLAYED_BOOKING_CLOSED';
