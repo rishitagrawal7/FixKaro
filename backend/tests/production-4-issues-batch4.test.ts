@@ -148,7 +148,7 @@ describe('Production 4 Issues Batch 4 Verification Suite', () => {
     expect(body.error?.code).toBe('FORBIDDEN');
   });
 
-  it('Issue 1: allows assigned worker to post into dispute thread', async () => {
+  it('G01: rejects the assigned worker posting into a customer dispute thread with 403', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/bookings/booking-dispute-1/disputes/ticket-valid-1/messages',
@@ -156,8 +156,7 @@ describe('Production 4 Issues Batch 4 Verification Suite', () => {
       payload: { messageText: 'Legitimate update from assigned worker' }
     });
 
-    expect(res.statusCode).toBe(201);
-    expect(res.json().success).toBe(true);
+    expect(res.statusCode).toBe(403);
   });
 
   // ── ISSUE 2: resolveCustomerDisputeHandler ──────────────────────────────────
