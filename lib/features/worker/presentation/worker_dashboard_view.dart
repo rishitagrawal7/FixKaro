@@ -784,8 +784,8 @@ class WorkerDashboardView extends StatelessWidget {
             _buildStatCard(
               context,
               title: l10n?.todaysEarnings ?? "Today's Earnings",
-              // The server sends no figure for today: only what this phone has counted is shown, never a made-up ₹0
-              value: profile.earnedToday != null ? rupeeText(profile.earnedToday!) : '—',
+              // Unknown until dated earnings or a confirmed ledger total is available.
+              value: profile.earnedToday != null ? '₹${rupeeText(profile.earnedToday!)}' : '—',
               subtitle: l10n?.todaysEarnings ?? "Today's job earnings",
               icon: Icons.currency_rupee_rounded,
               color: FixKaroDesignSystem.successGreen,
