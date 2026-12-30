@@ -1,20 +1,36 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_kyc_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_support_screen.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_profile_view.dart';
 import 'package:fixkaro_app/core/theme/fixkaro_theme.dart';
 
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
+import 'package:fixkaro_app/features/worker/data/worker_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fake_backend.dart';
+
 void main() {
   testWidgets('WorkerKycScreen renders header and document submission form', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: WorkerKycScreen(),
-      ),
+    SharedPreferences.setMockInitialValues({});
+    await tester.runAsync(() async {
+      await FixKaroStorageService.instance.init();
+      await FixKaroStorageService.instance.setString(
+        WorkerApiClient.keyAccessToken, 'worker-token',
+      );
+    });
+    addTearDown(() => FixKaroStorageService.instance.remove(WorkerApiClient.keyAccessToken));
+    final backend = FakeBackend();
+    final worker = WorkerRepository.forTesting(
+      WorkerApiClient(httpClient: backend.client()),
     );
+    await tester.pumpWidget(MaterialApp(home: WorkerKycScreen(repository: worker)));
     await tester.pumpAndSettle();
 
     expect(find.text('Partner Identity & KYC'), findsOneWidget);
+    expect(backend.calls, contains('GET /worker/kyc/status'));
     expect(find.text('Verification Status'), findsOneWidget);
     expect(find.text('Document Type'), findsOneWidget);
     expect(find.text('Document Number'), findsOneWidget);

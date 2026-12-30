@@ -7,16 +7,24 @@ import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/services/feature_flag_service.dart';
 import '../../../core/services/localization_service.dart';
 import '../../../core/theme/fixkaro_theme.dart';
+import 'truecaller_fallback_dialog.dart';
 import 'truecaller_login.dart';
 
 /// "Continue with Truecaller", shown above or below the OTP login, which always stays.
 /// Hidden only on web and iOS or while the flag is off. On Android with the flag on it is never hidden
 /// silently: if Truecaller cannot be used the person is told, and the OTP option stays on the screen.
 class TruecallerLoginSection extends StatefulWidget {
-  const TruecallerLoginSection({super.key, required this.flow, required this.onSignedIn, this.showConsent = false});
+  const TruecallerLoginSection({
+    super.key,
+    required this.flow,
+    required this.onSignedIn,
+    this.showConsent = false,
+    this.fallback = const UnavailableTruecallerFallback(),
+  });
 
   final TruecallerLoginFlow flow;
   final VoidCallback onSignedIn;
+  final TruecallerFallbackGateway fallback;
 
   /// Shows the terms line under the button, for screens whose own terms line only mentions the OTP.
   final bool showConsent;
@@ -28,6 +36,7 @@ class TruecallerLoginSection extends StatefulWidget {
 class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
   TruecallerSdkStatus? _status;
   bool _busy = false;
+  bool _oneTapDeclined = false;
   String? _messageKey;
 
   /// After a 503 TRUECALLER_UNAVAILABLE the button waits this long (the server's Retry-After) before it can be tapped.
@@ -57,6 +66,21 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
 
   bool get _supportedPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   bool get _flagOn => FeatureFlagService.instance.isEnabled(truecallerFlagKey, defaultValue: false);
+  bool get _fallbackOn => FeatureFlagService.instance
+      .isEnabled(truecallerFallbackFlagKey, defaultValue: false);
+
+  Widget _fallbackChoice() => TextButton(
+    key: const Key('choose_truecaller_fallback'),
+    onPressed: _busy ? null : () async {
+      if (!_fallbackOn) return;
+      final signedIn = await showDialog<bool>(
+        context: context,
+        builder: (_) => TruecallerFallbackDialog(gateway: widget.fallback),
+      );
+      if (mounted && signedIn == true) widget.onSignedIn();
+    },
+    child: Text(tr('truecaller.fallback.choice')),
+  );
 
   @override
   void initState() {
@@ -95,12 +119,15 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
         widget.onSignedIn();
         return;
       case TruecallerCancelled():
+        _oneTapDeclined = true;
         _messageKey = 'truecaller.cancelled';
       case TruecallerNoNetwork():
         _messageKey = 'truecaller.no_network';
       case TruecallerSdkFailed():
+        _oneTapDeclined = true;
         _messageKey = 'truecaller.sdk_failure';
       case TruecallerNotInstalled():
+        _oneTapDeclined = true;
         _messageKey = 'truecaller.not_available';
       case TruecallerRejected():
         _messageKey = 'truecaller.rejected';
@@ -128,15 +155,22 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_supportedPlatform || !_flagOn) return const SizedBox.shrink();
+    if (!_supportedPlatform) return const SizedBox.shrink();
+    if (!_flagOn) return _fallbackOn ? _fallbackChoice() : const SizedBox.shrink();
     final status = _status;
     if (status == null) return const SizedBox.shrink(); // still asking the SDK; nothing is claimed yet
     // Truecaller is not on this phone, or not usable: say so, and the OTP login is right there
-    if (status == TruecallerSdkStatus.notUsable) {
-      return _note('truecaller.not_available', widgetKey: 'truecaller_unavailable_message');
-    }
-    if (status == TruecallerSdkStatus.error) {
-      return _note('truecaller.sdk_failure', widgetKey: 'truecaller_unavailable_message');
+    if (status != TruecallerSdkStatus.usable) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _note(
+            status == TruecallerSdkStatus.error ? 'truecaller.sdk_failure' : 'truecaller.not_available',
+            widgetKey: 'truecaller_unavailable_message',
+          ),
+          if (_fallbackOn) _fallbackChoice(),
+        ],
+      );
     }
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -151,6 +185,7 @@ class _TruecallerLoginSectionState extends State<TruecallerLoginSection> {
               : Icon(_waitSeconds > 0 ? Icons.hourglass_top_rounded : Icons.verified_user_outlined, size: 18),
           label: Text(_waitSeconds > 0 ? tr('truecaller.retry_in', {'seconds': _waitSeconds}) : tr('truecaller.button')),
         ),
+        if (_fallbackOn && _oneTapDeclined) _fallbackChoice(),
         if (widget.showConsent) _note('truecaller.consent', widgetKey: 'truecaller_consent'),
         if (_messageKey != null) _note(_messageKey!, widgetKey: 'truecaller_error_message', color: FixKaroDesignSystem.errorRose),
       ],

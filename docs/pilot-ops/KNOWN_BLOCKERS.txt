@@ -1,0 +1,7 @@
+# Printed by scripts/release/go_nogo.ps1 as its first section. One blocker per line. A line that starts with "# " (hash
+# and a space) is a comment and is not printed; "#135 ..." is printed.
+# The script does NOT check these (it works offline): the founder deletes a line when that blocker is closed.
+# Keep it ASCII. Same list: LAUNCH_DAY_CHECKLIST.md "DO NOT DEPLOY IF". Written 2026-12-29 (#113, #131 and #135 are merged).
+#133 offline start OTP / finish PIN fix not merged (the worker app accepts ANY code when offline)
+#129 database roles + backend image not merged (needs the Config Lifecycle fix, branch backend-config-lifecycle, first)
+Review 11 (#136) Flutter findings still OPEN: #127 items 2-4, #128 items 1-5, #124 items 1-4

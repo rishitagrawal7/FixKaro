@@ -101,7 +101,7 @@ class PdfReceiptService {
 
     contentStream.writeln('0 -14 Td');
     contentStream.writeln('/F1 8.5 Tf');
-    contentStream.writeln('(Every completed service includes a 30-day warranty. Free technician rework if issue recurs.) Tj');
+    contentStream.writeln('(Every completed service includes a 30-day warranty. Free professional rework if issue recurs.) Tj');
 
     contentStream.writeln('0 -14 Td');
     contentStream.writeln('(Authorized Digital Computer-Generated Receipt. No physical signature required.) Tj');

@@ -149,8 +149,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('report_problem')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).at(1), 'App problem');
-      await tester.enterText(find.byType(TextField).at(2), 'Screen is blank');
+      await tester.enterText(find.byKey(const Key('worker_ticket_subject')), 'App problem');
+      await tester.enterText(find.byKey(const Key('worker_ticket_description')), 'Screen is blank');
       await tester.ensureVisible(find.byKey(const Key('worker_ticket_submit')));
       await tester.tap(find.byKey(const Key('worker_ticket_submit')));
       await tester.pumpAndSettle();

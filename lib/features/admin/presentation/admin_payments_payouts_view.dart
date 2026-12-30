@@ -348,7 +348,7 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
                                       ),
                                       SizedBox(height: 4),
                                       Text(
-                                        'No pending technician withdrawal requests.',
+                                        'No pending worker withdrawal requests.',
                                         textAlign: TextAlign.center,
                                         style: TextStyle(color: Color(0xFF71717A), fontSize: 12),
                                       ),

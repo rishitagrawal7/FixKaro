@@ -198,7 +198,7 @@ class _AdminReportExportViewState extends State<AdminReportExportView> {
                           ),
                           DropdownMenuItem(
                             value: 'WORKERS',
-                            child: Text('Technicians & Partner Directory'),
+                            child: Text('Worker & Partner Directory'),
                           ),
                           DropdownMenuItem(
                             value: 'PAYMENTS',

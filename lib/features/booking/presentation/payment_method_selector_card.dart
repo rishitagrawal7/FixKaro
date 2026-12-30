@@ -94,7 +94,9 @@ class PaymentMethodSelectorCard extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             method == PaymentMethodType.payOnCompletion
-                                ? tr('payment_method_selector.pay_after_desc')
+                                ? tr(FeatureFlagService.instance.offerOnlinePayment
+                                    ? 'payment_method_selector.pay_after_desc'
+                                    : 'booking_summary.pay_cash_after')
                                 : tr('payment_method_selector.online_desc'),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),

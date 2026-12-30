@@ -27,7 +27,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Live Worker Tracking'), findsOneWidget);
+      expect(find.text('Live Professional Tracking'), findsOneWidget);
       expect(find.text('Ref: FXK-BK-1101'), findsOneWidget);
       expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
       expect(find.byIcon(Icons.close_rounded), findsOneWidget);

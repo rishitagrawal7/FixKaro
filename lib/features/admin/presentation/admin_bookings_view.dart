@@ -419,14 +419,14 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
         content: SizedBox(
           width: 400,
           child: verifiedWorkers.isEmpty
-              ? const Text('No verified technicians available.')
+              ? const Text('No verified workers available.')
               : ListView.builder(
                   shrinkWrap: true,
                   itemCount: verifiedWorkers.length,
                   itemBuilder: (context, idx) {
                     final w = verifiedWorkers[idx];
                     return ListTile(
-                      title: Text(w['fullName'] ?? 'Technician'),
+                      title: Text(w['fullName'] ?? 'Worker'),
                       subtitle: Text('Rating: ${w['ratingAvg'] ?? '5.0'} • Jobs: ${w['totalJobs'] ?? 0}'),
                       trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
                       onTap: () => Navigator.of(ctx).pop(w['id']?.toString()),
@@ -465,7 +465,7 @@ class _AdminBookingsViewState extends State<AdminBookingsView> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Unassign & Re-dispatch'),
-        content: Text('Unassign technician from $bookingRef and return booking to dispatch queue?'),
+        content: Text('Unassign worker from $bookingRef and return booking to dispatch queue?'),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(

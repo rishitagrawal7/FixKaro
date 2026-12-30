@@ -5,9 +5,21 @@ import 'package:fixkaro_app/features/worker/data/worker_api_client.dart';
 import 'package:fixkaro_app/features/worker/presentation/worker_profile_view.dart';
 import 'package:fixkaro_app/features/worker/services/worker_location_service.dart';
 
+import 'package:fixkaro_app/core/services/storage_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_backend.dart';
+
 void main() {
   group('Batch 8 Field Readiness (F4, H4, H6, H8)', () {
-    testWidgets('F4: WorkerProfileView renders Request Account Deletion button and dialog', (tester) async {
+    testWidgets('F4: WorkerProfileView renders Request Account Deletion button and dialog', (tester) => FakeBackend().run(() async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.runAsync(() async {
+        await FixKaroStorageService.instance.init();
+        await FixKaroStorageService.instance.setString(
+          WorkerApiClient.keyAccessToken, 'worker-token',
+        );
+      });
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -27,7 +39,7 @@ void main() {
       await tester.tap(find.text('Delete Account'));
       await tester.pumpAndSettle();
       expect(find.text('Delete my account'), findsOneWidget);
-    });
+    }));
 
     testWidgets('H8: FixKaroListSkeleton is non-blocking and fits 360x640 at 1.3 text scale', (tester) async {
       tester.view.physicalSize = const Size(360, 640);

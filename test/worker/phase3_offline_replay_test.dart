@@ -15,14 +15,14 @@ void main() {
       connectivity.isOnlineNotifier.value = false;
 
       await sync.enqueueAction(
-        actionType: 'UPDATE_JOB_STATUS',
+        actionType: 'UPDATE_CHECKLIST',
         targetId: 'job_p2_1',
-        payload: {'status': 'ON_THE_WAY'},
+        payload: {'itemId': 'tools', 'completed': false},
       );
       await sync.enqueueAction(
-        actionType: 'UPDATE_JOB_STATUS',
+        actionType: 'UPDATE_CHECKLIST',
         targetId: 'job_p2_1',
-        payload: {'status': 'IN_PROGRESS', 'startJobOtp': '1234'},
+        payload: {'itemId': 'tools', 'completed': true},
       );
       await sync.enqueueAction(
         actionType: 'UPDATE_JOB_STATUS',
@@ -33,8 +33,12 @@ void main() {
       expect(sync.queueNotifier.value.length, 2);
 
       final executedTargets = <String>[];
+      final checklistValues = <bool>[];
       sync.testActionExecutor = (action) async {
         executedTargets.add(action.targetId);
+        if (action.actionType == 'UPDATE_CHECKLIST') {
+          checklistValues.add(action.payload['completed'] as bool);
+        }
         if (action.targetId == 'job_p2_conflict') {
           throw const ApiException(
             code: 'INVALID_TRANSITION',
@@ -50,11 +54,12 @@ void main() {
       await sync.processQueue(ignoreBackoff: true);
 
       expect(executedTargets, ['job_p2_1', 'job_p2_conflict']);
+      expect(checklistValues, [true]);
       expect(sync.queueNotifier.value.length, 1);
       final failed = sync.queueNotifier.value.first;
       expect(failed.targetId, 'job_p2_conflict');
       expect(failed.syncStatus, WorkerSyncState.failed);
-      expect(failed.errorMessage, contains('Conflict: server state wins'));
+      expect(failed.errorMessage, contains('Your change did not match, so the saved details were kept'));
 
       sync.testActionExecutor = null;
       sync.queueNotifier.value = [];

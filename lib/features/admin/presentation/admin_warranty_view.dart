@@ -56,17 +56,17 @@ class _AdminWarrantyViewState extends State<AdminWarrantyView> {
     final selectedWorkerId = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Approve Rework & Assign Specialist'),
+        title: const Text('Approve Rework & Assign Worker'),
         content: SizedBox(
           width: 400,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Select a technician to handle post-service rework:'),
+              const Text('Select a worker to handle post-service rework:'),
               const SizedBox(height: 12),
               if (verifiedWorkers.isEmpty)
-                const Text('No verified technicians available.')
+                const Text('No verified workers available.')
               else
                 SizedBox(
                   height: 200,
@@ -75,7 +75,7 @@ class _AdminWarrantyViewState extends State<AdminWarrantyView> {
                     itemBuilder: (context, idx) {
                       final w = verifiedWorkers[idx];
                       return ListTile(
-                        title: Text(w['fullName'] ?? 'Technician'),
+                        title: Text(w['fullName'] ?? 'Worker'),
                         subtitle: Text('Rating: ${w['ratingAvg'] ?? '5.0'} • Jobs: ${w['totalJobs'] ?? 0}'),
                         trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
                         onTap: () => Navigator.of(ctx).pop(w['id']?.toString()),
@@ -181,7 +181,7 @@ class _AdminWarrantyViewState extends State<AdminWarrantyView> {
                     Text('Service Warranty & Rework Desk', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
                     SizedBox(height: 4),
                     Text(
-                      'Manage 30-day post-service warranty rework claims, inspect issues, and assign specialists.',
+                      'Manage 30-day post-service warranty rework claims, inspect issues, and assign workers.',
                       style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
                     ),
                   ],

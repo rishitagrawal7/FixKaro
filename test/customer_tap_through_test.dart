@@ -12,6 +12,9 @@ import 'package:fixkaro_app/features/booking/presentation/service_details_screen
 import 'package:fixkaro_app/features/profile/data/profile_repository.dart';
 import 'package:fixkaro_app/features/profile/presentation/customer_login_screen.dart';
 import 'package:fixkaro_app/features/profile/presentation/report_problem_sheet.dart';
+import 'package:fixkaro_app/features/booking/presentation/booking_extras.dart';
+import 'package:fixkaro_app/features/booking/presentation/select_schedule_screen.dart';
+import 'package:fixkaro_app/features/onboarding/first_run_intro.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +91,11 @@ void main() {
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
 
+        // First open: the introduction, skipped, and the app behind it
+        await show(tester, const FirstRunGate(child: Text('app')));
+        await tapOn(tester, find.byKey(const Key('intro_skip')));
+        expect(find.text('app'), findsOneWidget);
+
         // Sign in: with no connection the code is not accepted
         await show(tester, const CustomerLoginScreen());
         await tester.enterText(find.byType(TextField).first, '9000000001');
@@ -125,6 +133,8 @@ void main() {
         // History, with the cancel rule readable before confirming a change
         await show(tester, const Scaffold(body: BookingsListView()));
         expect(find.textContaining(job.title), findsWidgets);
+        expect(find.text(tr('status_hint.waiting')), findsOneWidget);
+        expect(find.byKey(const Key('share_booking')), findsOneWidget);
 
         // Reschedule: opens with the rules, then moves
         await tapOn(tester, find.text(tr('bookings_list.reschedule')));
@@ -189,6 +199,16 @@ void main() {
         backend.down.clear();
         await tapOn(tester, find.text(tr('rating_review.retry')).evaluate().isNotEmpty ? find.text(tr('rating_review.retry')) : find.text(tr('rating_review.submit_review')));
         expect(job.review?['rating'], isNotNull);
+
+        // After a restart the list is read again: rated stays rated, and booking again is one tap
+        bookings.bookingsNotifier.value = [];
+        await show(tester, const Scaffold(body: BookingsListView()));
+        await tapOn(tester, find.text(tr('bookings_list.completed', {'b': 1})));
+        expect(find.text(tr('bookings_list.rate_service')), findsNothing);
+        await show(tester, Scaffold(body: RebookLastCard(services: [testServices.first.copyWith(id: bookings.bookingsNotifier.value.first.service.id)])));
+        backend.addresses.add({'id': addressId, 'label': 'HOME', 'houseFlat': '12A', 'streetArea': 'Green Avenue', 'city': 'Gwalior', 'pincode': '474001'});
+        await tapOn(tester, find.byKey(const Key('rebook_button')));
+        expect(find.byType(SelectScheduleScreen), findsOneWidget);
       }, () => MockClient(handle)));
 
   testWidgets('a problem report and account deletion only succeed when the server answers', (tester) => http.runWithClient(() async {

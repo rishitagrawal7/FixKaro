@@ -164,17 +164,25 @@ class WorkerFcmService {
     );
   }
 
+  static bool refreshesJobsForPayload(Map<String, dynamic> data) {
+    final type = (data['type'] ?? '').toString().toUpperCase();
+    return const {
+      'JOB_ASSIGNED',
+      'NEW_TASK',
+      'BOOKING_ASSIGNED',
+      'JOB_CANCELLED',
+      'BOOKING_CANCELLED',
+      'JOB_REMOVED',
+      'JOB_RESCHEDULED',
+    }.contains(type);
+  }
+
   void handleForegroundPayload(
     Map<String, dynamic> data, {
     String? title,
     String? body,
   }) {
-    final type = (data['type'] ?? '').toString().toUpperCase();
-    if (type == 'JOB_ASSIGNED' ||
-        type == 'NEW_TASK' ||
-        type == 'BOOKING_ASSIGNED' ||
-        type == 'JOB_CANCELLED' ||
-        type == 'BOOKING_CANCELLED') {
+    if (refreshesJobsForPayload(data)) {
       WorkerRepository.instance.refreshTasksFromBackend();
       WorkerRepository.instance.fetchNotificationsFromBackend();
     }

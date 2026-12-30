@@ -38,7 +38,13 @@ class _LateFeeNoticeState extends State<LateFeeNotice> {
         if (data['enabled'] != true) {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(tr('late_fee.none'), style: Theme.of(context).textTheme.bodySmall),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('late_fee.none'), style: Theme.of(context).textTheme.bodySmall),
+                Text(tr('bookings_list.reschedule_rule'), style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
           );
         }
         final due = ((data['duePaise'] as num?) ?? 0) / 100;
@@ -55,6 +61,7 @@ class _LateFeeNoticeState extends State<LateFeeNotice> {
                   style: style?.copyWith(fontWeight: FontWeight.bold),
                 ),
               Text(tr('late_fee.policy', {'amount': fee.toStringAsFixed(0)}), style: style),
+              Text(tr('bookings_list.reschedule_rule'), style: style),
             ],
           ),
         );

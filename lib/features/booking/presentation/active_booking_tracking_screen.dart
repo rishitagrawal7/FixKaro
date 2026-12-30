@@ -318,13 +318,15 @@ class _ActiveBookingTrackingScreenState
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                FixKaroStatusBadge(
-                                  label: statusEnum.label,
-                                  color: statusEnum == BookingStatus.serviceCompleted
-                                      ? FixKaroDesignSystem.successGreen
-                                      : isExceptional
-                                          ? FixKaroDesignSystem.errorRose
-                                          : FixKaroTheme.softFawn,
+                                Flexible(
+                                  child: FixKaroStatusBadge(
+                                    label: statusEnum.label,
+                                    color: statusEnum == BookingStatus.serviceCompleted
+                                        ? FixKaroDesignSystem.successGreen
+                                        : isExceptional
+                                            ? FixKaroDesignSystem.errorRose
+                                            : FixKaroTheme.softFawn,
+                                  ),
                                 ),
                               ],
                             ),
@@ -466,11 +468,11 @@ class _ActiveBookingTrackingScreenState
                                     size: 20,
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(
+                                  Flexible(child: Text(
                                     tr('active_booking_tracking.security_verification_codes'),
                                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                           fontWeight: FontWeight.bold,
-                                        ),
+                                        )),
                                   ),
                                 ],
                               ),
@@ -733,6 +735,9 @@ class _ActiveBookingTrackingScreenState
                                             ],
                                           ],
                                         ),
+                                        // Only when the server says so
+                                        if (pro.isVerified)
+                                          Text(tr('worker_card.verified'), key: const Key('worker_verified'), style: Theme.of(context).textTheme.labelMedium),
                                         Text(
                                           pro.category,
                                           style: Theme.of(context)
@@ -1452,7 +1457,7 @@ class _GoogleMapsBoundaryWidgetState extends State<_GoogleMapsBoundaryWidget> {
             ),
           ] else ...[
             Container(
-              height: 180,
+              constraints: const BoxConstraints(minHeight: 180),
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(

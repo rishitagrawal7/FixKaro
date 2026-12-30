@@ -78,7 +78,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Partner Referral Program'), findsOneWidget);
-    expect(find.text('Invite Partner Technicians'), findsOneWidget);
+    expect(find.text('Invite Partners'), findsOneWidget);
     expect(find.text('YOUR REFERRAL CODE'), findsOneWidget);
     expect(find.text('Copy'), findsOneWidget);
     expect(find.text('Total Referred'), findsOneWidget);

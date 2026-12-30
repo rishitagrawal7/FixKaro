@@ -114,5 +114,5 @@ Future<void> _startCustomerApp() async {
   StepUpCoordinator.prompt = promptStepUp;
   SessionEnded.watch(FixKaroApp.navigatorKey, signInRoute: CustomerLoginScreen.routeName);
   FriendlyErrorView.install();
-  runApp(const FixKaroApp());
+  runApp(const FixKaroApp(showIntro: true));
 }

@@ -1016,56 +1016,17 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
     );
   }
 
-  void _confirmAccountDeletion(BuildContext context, WorkerRepository repository) {
-    final reasonController = TextEditingController();
-    showDialog(
+  Future<void> _confirmAccountDeletion(BuildContext context, WorkerRepository repository) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final deleted = await showDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Text(tr('worker.profile.request_account_deletion')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr('worker.profile.account_deletion_is_blocked'),
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: reasonController,
-              decoration: InputDecoration(
-                labelText: tr('worker.profile.reason_optional'),
-                hintText: tr('worker.profile.tell_us_why_you'),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: Text(tr('worker.common.cancel')),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
-            onPressed: () async {
-              Navigator.of(dialogCtx).pop();
-              final messenger = ScaffoldMessenger.of(context);
-              final problem = await repository.requestAccountDeletion(reason: reasonController.text.trim());
-              messenger.showSnackBar(
-                SnackBar(
-                  content: Text(
-                    problem == null
-                        ? tr('worker.profile.account_deletion_request_submitted')
-                        : (problem.isEmpty ? tr('worker.profile.could_not_submit_deletion') : problem),
-                  ),
-                ),
-              );
-            },
-            child: Text(tr('worker.profile.submit_request')),
-          ),
-        ],
-      ),
+      builder: (_) => WorkerAccountDeletionDialog(repository: repository),
     );
+    if (deleted == true && messenger.mounted) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(tr('worker.profile.account_deletion_request_submitted'))),
+      );
+    }
   }
 
   void _confirmLogout(BuildContext context, WorkerRepository repository) {
@@ -1099,3 +1060,155 @@ class _WorkerProfileViewState extends State<WorkerProfileView> {
   }
 }
 
+
+
+enum _WorkerDeletionStatus {
+  none,
+  pending,
+  cancelled,
+  completed;
+
+  static _WorkerDeletionStatus? fromServer(Object? status) => switch (status) {
+    'NONE' => none,
+    'PENDING' => pending,
+    'CANCELLED' => cancelled,
+    'COMPLETED' => completed,
+    _ => null,
+  };
+}
+
+class WorkerAccountDeletionDialog extends StatefulWidget {
+  const WorkerAccountDeletionDialog({super.key, required this.repository});
+
+  final WorkerRepository repository;
+
+  @override
+  State<WorkerAccountDeletionDialog> createState() => _WorkerAccountDeletionDialogState();
+}
+
+class _WorkerAccountDeletionDialogState extends State<WorkerAccountDeletionDialog> {
+  final _reason = TextEditingController();
+  _WorkerDeletionStatus? _status;
+  String? _error;
+  bool _loading = true;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStatus();
+  }
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadStatus() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final response = await widget.repository.fetchAccountDeletionStatus();
+    if (!mounted) return;
+    setState(() {
+      _status = _WorkerDeletionStatus.fromServer(response?['status']);
+      _loading = false;
+    });
+  }
+
+  Future<void> _cancelRequest() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final cancelled = await widget.repository.cancelAccountDeletion();
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (cancelled) {
+        _status = _WorkerDeletionStatus.cancelled;
+      } else {
+        _error = tr('worker.profile.deletion_cancel_failed');
+      }
+    });
+  }
+
+  Future<void> _deleteAccount() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final problem = await widget.repository.requestAccountDeletion(reason: _reason.text.trim());
+    if (!mounted) return;
+    if (problem == null) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _error = problem.isEmpty ? tr('worker.profile.could_not_submit_deletion') : problem;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canDelete = _status == _WorkerDeletionStatus.none || _status == _WorkerDeletionStatus.cancelled;
+    final statusText = switch (_status) {
+      _WorkerDeletionStatus.pending => tr('worker.profile.deletion_pending'),
+      _WorkerDeletionStatus.cancelled => tr('worker.profile.deletion_cancelled'),
+      _WorkerDeletionStatus.completed => tr('worker.profile.account_deletion_request_submitted'),
+      _ => null,
+    };
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Text(tr('worker.profile.request_account_deletion')),
+        scrollable: true,
+        content: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_status == null) Text(tr('worker.profile.deletion_status_unavailable')),
+                  if (statusText != null) Text(statusText),
+                  if (canDelete) ...[
+                    Text(tr('worker.profile.account_deletion_is_blocked')),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _reason,
+                      enabled: !_saving,
+                      decoration: InputDecoration(labelText: tr('worker.profile.reason_optional')),
+                    ),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(_error!, style: const TextStyle(color: FixKaroDesignSystem.errorRose)),
+                  ],
+                ],
+              ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            child: Text(tr('worker.common.cancel')),
+          ),
+          if (!_loading && _status == null)
+            TextButton(onPressed: _loadStatus, child: Text(tr('worker.common.retry'))),
+          if (!_loading && _status == _WorkerDeletionStatus.pending)
+            TextButton(
+              onPressed: _saving ? null : _cancelRequest,
+              child: Text(tr('worker.profile.cancel_deletion_request')),
+            ),
+          if (!_loading && canDelete)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: FixKaroDesignSystem.errorRose),
+              onPressed: _saving ? null : _deleteAccount,
+              child: Text(tr('worker.profile.submit_request')),
+            ),
+        ],
+      ),
+    );
+  }
+}
