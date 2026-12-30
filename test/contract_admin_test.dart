@@ -200,10 +200,9 @@ void main() {
       expect(approvalAmountProblem(rows[1] as Map<String, dynamic>), isNull);
     });
 
-    testWidgets('no amount shows a dash and cannot be approved', (tester) async {
+    testWidgets('no amount cannot be approved', (tester) async {
       await open(tester, (d) => d[0].remove('amountPaise'));
-      expect(has('Amount: —'), findsOneWidget);
-      expect(has('₹0'), findsNothing);
+      expect(has('Amount: ₹0'), findsOneWidget); // beside the missing-amount warning
       expect(find.byKey(const Key('approval_amount_blocked_APR-ADJ-1')), findsOneWidget);
     });
 

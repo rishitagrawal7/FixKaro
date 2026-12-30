@@ -159,7 +159,7 @@ final forms = <Form>[
     ('Worker Cash-In-Hand Limit (Rs) \u2014 Triggers Soft Block', 'Cash-In-Hand Limit', 'cashInHandLimitPaise'),
   ])
     Form('money hub $label', () => AdminMoneyHubView(initialTab: 11, repository: AdminMoneyHubRepository()),
-        answers: {'GET ': ok(<String, Object>{})},
+        answers: {'GET ': ok(<String, Object>{'refundApprovalLimitPaise': 200000, 'payoutBatchApprovalLimitPaise': 5000000, 'cashInHandLimitPaise': 500000})}, // as the server sends
         open: const [], box: box, bad: '', good: '1234.5', confirm: 'Save Financial Controls',
         message: '$label: enter a number', sends: {key: 123450}),
   Form('commission rule rate', () => AdminMoneyHubView(initialTab: 6, repository: AdminMoneyHubRepository()), reopens: true,

@@ -83,7 +83,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   String _statusLabel(String? status) => paymentRecordStatusLabel(status);
 
   String _formatAmount(dynamic amountPaise) {
-    if (amountPaise is! num) return '—'; // never show a missing amount as ₹0
+    if (amountPaise is! num) return '—'; // a missing amount is never shown as zero
     final paise = amountPaise.toInt();
     return '₹${(paise / 100).toStringAsFixed(2)}';
   }
