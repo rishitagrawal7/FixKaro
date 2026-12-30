@@ -18,6 +18,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
   List<Map<String, dynamic>> _unassignedBookings = [];
   List<Map<String, dynamic>> _pendingKycDocs = [];
   bool _kycFailed = false;
+  bool _payoutsFailed = false;
   List<Map<String, dynamic>> _pendingPayouts = [];
 
   @override
@@ -42,7 +43,13 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
       } catch (_) {
         kycFailed = true;
       }
-      final payouts = await _repository.fetchPayouts();
+      var payouts = <Map<String, dynamic>>[];
+      var payoutsFailed = false;
+      try {
+        payouts = await _repository.fetchPayouts();
+      } catch (_) {
+        payoutsFailed = true;
+      }
 
       if (!mounted) return;
       setState(() {
@@ -50,6 +57,7 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
         _unassignedBookings = bookings;
         _pendingKycDocs = kycDocs;
         _kycFailed = kycFailed;
+        _payoutsFailed = payoutsFailed;
         _pendingPayouts = payouts.where((p) => p['status'] == 'REQUESTED' || p['status'] == 'PROCESSING').toList();
       });
     } catch (_) {
@@ -240,7 +248,10 @@ class _AdminOperationsQueueViewState extends State<AdminOperationsQueueView> {
             icon: Icons.account_balance_wallet_rounded,
           ),
           const SizedBox(height: 12),
-          if (_pendingPayouts.isEmpty)
+          if (_payoutsFailed) ...[
+            _buildEmptyQueueCard('Payouts not loaded: your role may not allow it, or the server did not answer.'),
+            TextButton(onPressed: _loadQueueData, child: const Text('Retry')),
+          ] else if (_pendingPayouts.isEmpty)
             _buildEmptyQueueCard('No pending worker withdrawal payouts awaiting approval.')
           else
             ListView.separated(

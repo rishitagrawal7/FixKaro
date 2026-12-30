@@ -94,10 +94,11 @@ void main() {
     expect(b.status, 'CONFIRMED');
   });
 
-  scenario('a cancel whose refund was not sent says so', (tester) async {
+  scenario('a cancel whose refund was not confirmed says the status is unknown', (tester) async {
     backend.refundFails = true;
     await cancelWithCompensation(tester, '0', paid: true);
-    expect(find.textContaining('No refund was sent'), findsOneWidget);
+    expect(find.textContaining('Refund status unknown, check before retrying'), findsOneWidget);
+    expect(find.textContaining('No refund was sent'), findsNothing);
   });
 
   scenario('an over-limit request shows Founder only and no Approve', (tester) async {
