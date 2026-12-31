@@ -1,0 +1,25 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000920",
+      "paymentId": "00000000-0000-4000-8000-000000000001",
+      "gatewayOrderId": "order_1",
+      "gatewayPaymentId": null,
+      "expectedAmountPaise": 49900,
+      "capturedAmountPaise": 39900,
+      "refundedAmountPaise": 0,
+      "netAmountPaise": 39900,
+      "status": "DISCREPANCY",
+      "discrepancyReason": "Short capture",
+      "lastCheckedAt": "2026-12-20T09:30:00.000Z",
+      "createdAt": "2026-12-20T09:30:00.000Z",
+      "updatedAt": "2026-12-20T09:30:00.000Z"
+    }
+  ],
+  "summary": {
+    "totalChecked": 1,
+    "matchedCount": 0,
+    "discrepancyCount": 1
+  }
+}

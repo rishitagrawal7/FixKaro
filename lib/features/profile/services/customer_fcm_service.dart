@@ -1,3 +1,5 @@
+import '../data/profile_repository.dart';
+import '../../../core/utils/push_route.dart';
 import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -19,7 +21,8 @@ class CustomerFcmService {
   CustomerFcmService._();
   static final CustomerFcmService instance = CustomerFcmService._();
 
-  final FirebaseMessaging _fcm = FirebaseMessaging.instance;
+  // Read on use, so tap routing works (and can be tested) before Firebase is up
+  FirebaseMessaging get _fcm => FirebaseMessaging.instance;
   bool _listening = false;
   StreamSubscription<String>? _tokenRefreshSub;
   StreamSubscription<RemoteMessage>? _foregroundSub;
@@ -137,16 +140,9 @@ class CustomerFcmService {
   }
 
   void _handleNotificationTap(RemoteMessage message) {
-    final rawBookingId = message.data['bookingId'] ??
-        message.data['id'] ??
-        message.data['booking_id'];
-
-    if (rawBookingId == null || rawBookingId.toString().trim().isEmpty) {
-      debugPrint('[CUSTOMER-FCM] No valid booking ID in notification payload.');
-      return;
-    }
-
-    final bookingId = rawBookingId.toString().trim();
+    final bookingId = pushBookingId(message.data);
+    // Anything else (an offer, a support reply, a payout) leaves the person on the screen they are on
+    if (bookingId == null) return;
     navigateToBooking(bookingId);
   }
 
@@ -160,6 +156,9 @@ class CustomerFcmService {
       debugPrint('[CUSTOMER-FCM] Navigator state not ready for booking $bookingId');
       return;
     }
+
+    // A tap left over from before signing out must not open a booking
+    if (!ProfileRepository.instance.isLoggedInNotifier.value) return;
 
     navState.push(
       MaterialPageRoute(

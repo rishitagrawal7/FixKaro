@@ -1,0 +1,25 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "clz9ticket0001",
+      "customerId": "00000000-0000-4000-8000-000000000300",
+      "bookingId": null,
+      "subject": "Charged twice",
+      "description": "Two debits seen",
+      "category": "PAYMENT",
+      "status": "OPEN",
+      "priority": "HIGH",
+      "agentNotes": null,
+      "assignedTo": null,
+      "assignedToName": null,
+      "slaDeadline": null,
+      "isEscalated": false,
+      "resolvedAt": null,
+      "createdAt": "2026-12-20T09:30:00.000Z",
+      "updatedAt": "2026-12-20T09:30:00.000Z",
+      "source": "PHONE",
+      "raisedByRole": "CUSTOMER"
+    }
+  ]
+}

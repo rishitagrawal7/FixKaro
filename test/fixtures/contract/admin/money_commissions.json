@@ -1,0 +1,17 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000910",
+      "scope": "GLOBAL",
+      "serviceId": null,
+      "workerTier": null,
+      "ratePercent": 15,
+      "effectiveFrom": "2026-12-20T09:30:00.000Z",
+      "isActive": true,
+      "notes": null,
+      "createdAt": "2026-12-20T09:30:00.000Z",
+      "updatedAt": "2026-12-20T09:30:00.000Z"
+    }
+  ]
+}

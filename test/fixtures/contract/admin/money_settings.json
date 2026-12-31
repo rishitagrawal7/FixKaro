@@ -1,0 +1,11 @@
+{
+  "success": true,
+  "data": {
+    "refundApprovalLimitPaise": 150000,
+    "payoutBatchApprovalLimitPaise": 4000000,
+    "cashInHandLimitPaise": 300000,
+    "payoutSchedule": "WEEKLY_TUESDAY",
+    "bankFileFormat": "HDFC_CMS_NEFT",
+    "refundSlaHours": 24
+  }
+}

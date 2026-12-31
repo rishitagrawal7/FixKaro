@@ -311,13 +311,18 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
     }
   }
 
+  /// The same key until the server answers, so a retry after a lost answer is not a second mark.
+  String _paymentKey(String what, String id, String reason) => _adjustmentKeys.putIfAbsent(
+      '$what|$id|$reason', () => 'idem_pay_${what}_${id}_${DateTime.now().microsecondsSinceEpoch}');
+
   Future<Map<String, dynamic>> markPaymentPaid(String id, {required String reason, String? idempotencyKey}) async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payments/$id/mark-paid';
       final res = await apiClient.post(url, body: {
         'reason': reason,
-        'idempotencyKey': idempotencyKey ?? 'idem_pay_${id}_${DateTime.now().millisecondsSinceEpoch}',
+        'idempotencyKey': idempotencyKey ?? _paymentKey('paid', id, reason),
       });
+      _adjustmentKeys.remove('paid|$id|$reason');
       return unwrapItem(res);
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: markPaymentPaid failed: $e');
@@ -330,8 +335,9 @@ class AdminMoneyHubRepository extends AdminBaseRepository {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/money-hub/payments/$id/mark-failed';
       final res = await apiClient.post(url, body: {
         'reason': reason,
-        'idempotencyKey': idempotencyKey ?? 'idem_pay_fail_${id}_${DateTime.now().millisecondsSinceEpoch}',
+        'idempotencyKey': idempotencyKey ?? _paymentKey('fail', id, reason),
       });
+      _adjustmentKeys.remove('fail|$id|$reason');
       return unwrapItem(res);
     } catch (e) {
       debugPrint('AdminMoneyHubRepository: markPaymentFailed failed: $e');

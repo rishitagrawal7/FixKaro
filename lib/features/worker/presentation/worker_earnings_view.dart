@@ -524,7 +524,7 @@ class _WorkerEarningsViewState extends State<WorkerEarningsView> {
             )
           else
             ..._payoutHistory.take(3).map((p) {
-              final amount = rupeeText((p['amountPaise'] as num? ?? 0) / 100);
+              final amount = p['amountPaise'] is num ? rupeeText((p['amountPaise'] as num) / 100) : '—';
               final status = (p['status'] as String? ?? 'REQUESTED').toUpperCase();
               final isProcessed = status == 'PAID';
               const known = {'REQUESTED', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED'};

@@ -159,6 +159,7 @@ class FixKaroStorageService {
   static const String keyCustomerWebActiveRoute = 'customer_web_active_route';
 
   Future<void> saveAuthTokens({required String accessToken, required String refreshToken}) async {
+    _storedIsSomeoneElses = false;
     _memoryCache[keyAccessToken] = accessToken;
     _memoryCache[keyRefreshToken] = refreshToken;
 
@@ -179,8 +180,14 @@ class FixKaroStorageService {
     }
   }
 
-  String? getAccessToken() => _memoryCache[keyAccessToken] ?? (kIsWeb ? getString(keyAccessToken) : null);
-  String? getRefreshToken() => _memoryCache[keyRefreshToken] ?? (kIsWeb ? getString(keyRefreshToken) : null);
+  String? getAccessToken() => _memoryCache[keyAccessToken] ?? _sharedToken(keyAccessToken);
+  String? getRefreshToken() => _memoryCache[keyRefreshToken] ?? _sharedToken(keyRefreshToken);
+
+  /// The browser's stored token, unless it belongs to someone who signed in from another tab.
+  String? _sharedToken(String key) => kIsWeb && !_storedIsSomeoneElses ? getString(key) : null;
+
+  /// The account a token belongs to (stays the same across refreshes); the token itself if unreadable.
+  static String accountOf(String? token) => token == null ? '' : '${_subject(token) ?? token}';
 
   /// Lets a test on the VM stand in for a browser.
   @visibleForTesting
@@ -190,6 +197,8 @@ class FixKaroStorageService {
   /// signed out. False when another person has signed in there.
   Future<bool> reloadAuthTokens() async {
     if (!(debugSharedTabs ?? (kIsWeb || _secureStorage == null)) || _prefs == null) return true;
+    // Once another person has taken the stored session, this tab stays out until it signs in itself
+    if (_storedIsSomeoneElses) return false;
     await _prefs!.reload();
     final mine = _memoryCache[keyAccessToken];
     final stored = _prefs!.getString(keyAccessToken);
@@ -255,10 +264,8 @@ class FixKaroStorageService {
     _memoryCache.remove(keyRefreshToken);
     _memoryCache.remove(keyUserData);
     // Ending this tab's session must not sign the other person out
-    if (_storedIsSomeoneElses) {
-      _storedIsSomeoneElses = false;
-      return;
-    }
+    // (however many times the clean-up runs, until this tab signs in again)
+    if (_storedIsSomeoneElses) return;
 
     if (!kIsWeb && _secureStorage != null) {
       try {

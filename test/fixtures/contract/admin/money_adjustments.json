@@ -1,0 +1,24 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000700",
+      "workerId": "00000000-0000-4000-8000-000000000600",
+      "workerName": "Ravi Kumar",
+      "type": "BONUS",
+      "amountPaise": 5000,
+      "reasonCode": "QUALITY",
+      "reason": "Great work",
+      "status": "APPROVED",
+      "approvedById": null,
+      "approvedByName": null,
+      "requesterId": null,
+      "requesterName": null,
+      "idempotencyKey": null,
+      "createdAt": "2026-12-20T09:30:00.000Z"
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "limit": 100
+}

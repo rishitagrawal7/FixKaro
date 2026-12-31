@@ -1,0 +1,16 @@
+{
+  "success": true,
+  "data": [
+    {
+      "key": "youpi_upi_pilot",
+      "label": "YouPI UPI (pilot)",
+      "category": "PAYMENT",
+      "description": "UPI pilot",
+      "enabled": false,
+      "metadata": null,
+      "updatedAt": null,
+      "updatedBy": null,
+      "existsInDb": false
+    }
+  ]
+}

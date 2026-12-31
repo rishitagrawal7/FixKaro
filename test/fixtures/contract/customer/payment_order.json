@@ -1,0 +1,1 @@
+{"success": true, "data": {"paymentId":"f110935e-dc3f-4e57-acd4-773d784658f7","bookingId":"3fe38366-a444-4b64-bd74-0c2c0da30799","gatewayOrderId":"order_contract_1","keyId":"rzp_test_contract","amountPaise":75582,"currency":"INR","status":"CREATED"}}

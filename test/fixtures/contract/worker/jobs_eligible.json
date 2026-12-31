@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "bk-2",
+      "bookingReference": "FK-1002",
+      "status": "ASSIGNING_WORKER",
+      "scheduledStartTime": "2026-12-30T04:30:00.000Z",
+      "scheduledEndTime": "2026-12-30T06:30:00.000Z",
+      "totalAmountPaise": 79900,
+      "estimatedEarningsPaise": 55930,
+      "isExpress": true,
+      "area": {
+        "streetArea": "Lashkar",
+        "city": "Gwalior",
+        "pincode": "474001"
+      },
+      "items": [
+        {
+          "title": null,
+          "category": null,
+          "quantity": 2
+        }
+      ]
+    }
+  ]
+}

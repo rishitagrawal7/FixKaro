@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "data": {
+    "workerId": "u-w",
+    "availableBalancePaise": 250075,
+    "pendingPayoutPaise": 150050,
+    "totalWithdrawnPaise": 100000,
+    "totalEarnedPaise": 500125,
+    "cashHeldPaise": 0,
+    "updatedAt": "2026-12-30T03:00:00.000Z"
+  }
+}

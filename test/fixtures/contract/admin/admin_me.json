@@ -1,0 +1,16 @@
+{
+  "success": true,
+  "data": {
+    "userId": "00000000-0000-4000-8000-000000000400",
+    "name": "Asha",
+    "fullName": "Asha",
+    "role": "STAFF",
+    "badge": "STAFF",
+    "department": "Operations",
+    "isAdmin": false,
+    "isSuperAdmin": false,
+    "permissions": [
+      "payments:view"
+    ]
+  }
+}

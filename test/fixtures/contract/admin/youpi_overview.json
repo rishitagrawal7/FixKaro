@@ -1,0 +1,22 @@
+{
+  "success": true,
+  "data": {
+    "blockedReason": null,
+    "pilot": true,
+    "observerSilent": false,
+    "lastHeartbeatAt": null,
+    "usedTodayPaise": 49901,
+    "dailyCapPaise": 2000000,
+    "perBookingCapPaise": 200000,
+    "pending": [
+      {
+        "paymentId": "00000000-0000-4000-8000-000000000002",
+        "bookingReference": "FK-1002",
+        "amountPaise": 49901,
+        "createdAt": "2026-12-20T09:30:00.000Z",
+        "switchedToCash": false,
+        "expired": false
+      }
+    ]
+  }
+}

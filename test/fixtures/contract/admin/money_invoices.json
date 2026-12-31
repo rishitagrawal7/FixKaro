@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000900",
+      "invoiceNumber": "INV-2026-0007",
+      "bookingId": "00000000-0000-4000-8000-000000000101",
+      "paymentId": null,
+      "customerId": "00000000-0000-4000-8000-000000000300",
+      "customerName": "Meena Sharma",
+      "customerGstin": null,
+      "hsnSacCode": "998719",
+      "taxableAmountPaise": 42288,
+      "cgstAmountPaise": 3806,
+      "sgstAmountPaise": 3806,
+      "igstAmountPaise": 0,
+      "totalAmountPaise": 49900,
+      "status": "GENERATED",
+      "documentUrl": null,
+      "version": 1,
+      "createdAt": "2026-12-20T09:30:00.000Z",
+      "updatedAt": "2026-12-20T09:30:00.000Z"
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "limit": 100
+}

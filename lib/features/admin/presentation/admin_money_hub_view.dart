@@ -164,8 +164,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   }
 
   String _formatPaise(dynamic paise) {
-    if (paise == null) return 'Rs 0.00';
-    final p = (paise is num) ? paise.toDouble() : double.tryParse(paise.toString()) ?? 0.0;
+    // A missing or unreadable amount is not zero
+    final p = paise is num ? paise.toDouble() : double.tryParse('$paise');
+    if (p == null) return 'Rs —';
     return 'Rs ${(p / 100).toStringAsFixed(2)}';
   }
 
@@ -307,27 +308,27 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                   children: [
                     ActionChip(
                       avatar: const Icon(Icons.error_outline, size: 16, color: Colors.red),
-                      label: Text('Failed Payments: ${alerts['failedPayments'] ?? 0}'),
+                      label: Text('Failed Payments: ${alerts['failedPayments'] ?? '—'}'),
                       onPressed: () => _switchTab(1),
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.hourglass_top, size: 16, color: Colors.orange),
-                      label: Text('Stuck Payments: ${alerts['stuckPayments'] ?? 0}'),
+                      label: Text('Stuck Payments: ${alerts['stuckPayments'] ?? '—'}'),
                       onPressed: () => _switchTab(1),
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.money_off, size: 16, color: Colors.purple),
-                      label: Text('Cash Over Limit: ${alerts['cashOverLimit'] ?? 0}'),
+                      label: Text('Cash Over Limit: ${alerts['cashOverLimit'] ?? '—'}'),
                       onPressed: () => _switchTab(4),
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.assignment_late_outlined, size: 16, color: Colors.blue),
-                      label: Text('Pending Refunds: ${alerts['refundsPendingApproval'] ?? 0}'),
+                      label: Text('Pending Refunds: ${alerts['refundsPendingApproval'] ?? '—'}'),
                       onPressed: () => _switchTab(2),
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.pending_actions, size: 16, color: Colors.teal),
-                      label: Text('Payout Batches Pending: ${alerts['payoutBatchesPending'] ?? 0}'),
+                      label: Text('Payout Batches Pending: ${alerts['payoutBatchesPending'] ?? '—'}'),
                       onPressed: () => _switchTab(3),
                     ),
                   ],
@@ -442,8 +443,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   // =========================================================================
   Widget _buildPaymentsLedgerTab() {
     final ledgerEntries = ((_ledgerData?['entries'] as List?) ?? []).cast<Map<String, dynamic>>();
-    final debits = _ledgerData?['totalDebitsPaise'] ?? 0;
-    final credits = _ledgerData?['totalCreditsPaise'] ?? 0;
+    final debits = _ledgerData?['totalDebitsPaise'];
+    final credits = _ledgerData?['totalCreditsPaise'];
     final isBalanced = _ledgerData?['isBalanced'] == true;
 
     return Column(
@@ -1056,7 +1057,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                         ),
                         title: Text('${a['workerName'] ?? 'Worker'} — $amt (${a['type']})'),
                         subtitle: Text('${a['reasonCode']}: ${a['reason']} · Approved by: ${a['approvedByName'] ?? '—'}'),
-                        trailing: _statusBadge(a['status'] ?? 'APPROVED'),
+                        trailing: _statusBadge('${a['status'] ?? '—'}'),
                       ),
                     );
                   },
@@ -1177,8 +1178,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         ..._commissions.map((r) {
           return Card(
             child: ListTile(
-              leading: CircleAvatar(child: Text('${(r['ratePercent'] ?? 0).toString().split('.')[0]}%')),
-              title: Text('${r['scope']} Commission — ${r['ratePercent']}%'),
+              leading: CircleAvatar(child: Text('${(r['ratePercent'] ?? '—').toString().split('.')[0]}%')),
+              title: Text('${r['scope']} Commission — ${r['ratePercent'] ?? '—'}%'),
               subtitle: Text(r['notes'] ?? 'Applies to new bookings only'),
               trailing: Switch(
                 value: r['isActive'] == true,
@@ -1364,12 +1365,12 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   // =========================================================================
   Widget _buildReportsTab() {
     final d = _pnlData ?? {};
-    final grossRs = ((d['grossRevenuePaise'] as int? ?? 0) / 100).toStringAsFixed(2);
-    final netRs = ((d['netRevenuePaise'] as int? ?? 0) / 100).toStringAsFixed(2);
-    final marginRs = ((d['netPlatformMarginPaise'] as int? ?? 0) / 100).toStringAsFixed(2);
-    final commissionRs = ((d['platformCommissionPaise'] as int? ?? 0) / 100).toStringAsFixed(2);
-    final payoutsRs = ((d['workerPayoutsPaise'] as int? ?? 0) / 100).toStringAsFixed(2);
-    final refundsRs = ((d['refundsPaise'] as int? ?? 0) / 100).toStringAsFixed(2);
+    final grossRs = _formatPaise(d['grossRevenuePaise']);
+    final netRs = _formatPaise(d['netRevenuePaise']);
+    final marginRs = _formatPaise(d['netPlatformMarginPaise']);
+    final commissionRs = _formatPaise(d['platformCommissionPaise']);
+    final payoutsRs = _formatPaise(d['workerPayoutsPaise']);
+    final refundsRs = _formatPaise(d['refundsPaise']);
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -1397,18 +1398,18 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
               children: [
                 const Text('Daily Platform Margin', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
-                Text('Rs $marginRs', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.green)),
+                Text(marginRs, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.green)),
                 if (d['marginPercent'] != null) Text('Margin on net revenue: ${d['marginPercent']}%', style: const TextStyle(color: Colors.green)),
               ],
             ),
           ),
         ),
         const SizedBox(height: 16),
-        _kpiRow('Gross Bookings Revenue', 'Rs $grossRs', 'Worker Disbursements', 'Rs $payoutsRs'),
+        _kpiRow('Gross Bookings Revenue', grossRs, 'Worker Disbursements', payoutsRs),
         const SizedBox(height: 8),
-        _kpiRow('Net Service Revenue', 'Rs $netRs', 'Earned Commission', 'Rs $commissionRs'),
+        _kpiRow('Net Service Revenue', netRs, 'Earned Commission', commissionRs),
         const SizedBox(height: 8),
-        _kpiRow('Customer Refunds', 'Rs $refundsRs', 'Total Bookings', '${d['bookingCount'] ?? 0}'),
+        _kpiRow('Customer Refunds', refundsRs, 'Total Bookings', '${d['bookingCount'] ?? '—'}'),
       ],
     );
   }
@@ -1454,8 +1455,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                     return Card(
                       child: ListTile(
                         leading: const Icon(Icons.receipt, color: Colors.blue),
-                        title: Text('${inv['invoiceNumber'] ?? 'INV-001'} — $amt'),
-                        subtitle: Text('Customer: ${inv['customerName'] ?? 'Customer'} · Taxable: ${_formatPaise(inv['taxableAmountPaise'])} · CGST+SGST: ${_formatPaise((inv['cgstAmountPaise'] ?? 0) + (inv['sgstAmountPaise'] ?? 0))}${(inv['igstAmountPaise'] ?? 0) > 0 ? ' · IGST: ${_formatPaise(inv['igstAmountPaise'])}' : ''}'),
+                        title: Text('${inv['invoiceNumber'] ?? 'Invoice'} — $amt'),
+                        subtitle: Text('Customer: ${inv['customerName'] ?? 'Customer'} · Taxable: ${_formatPaise(inv['taxableAmountPaise'])} · CGST+SGST: ${_formatPaise(inv['cgstAmountPaise'] is num && inv['sgstAmountPaise'] is num ? inv['cgstAmountPaise'] + inv['sgstAmountPaise'] : null)}${(inv['igstAmountPaise'] ?? 0) > 0 ? ' · IGST: ${_formatPaise(inv['igstAmountPaise'])}' : ''}'),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -1496,9 +1497,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   // =========================================================================
   Widget _buildSettingsTab() {
     final s = _settings ?? {};
-    final refundLimit = ((s['refundApprovalLimitPaise'] as int? ?? 200000) / 100).toString();
-    final batchLimit = ((s['payoutBatchApprovalLimitPaise'] as int? ?? 5000000) / 100).toString();
-    final cashLimit = ((s['cashInHandLimitPaise'] as int? ?? 500000) / 100).toString();
+    final refundLimit = s['refundApprovalLimitPaise'] is num ? ((s['refundApprovalLimitPaise'] as num) / 100).toString() : '';
+    final batchLimit = s['payoutBatchApprovalLimitPaise'] is num ? ((s['payoutBatchApprovalLimitPaise'] as num) / 100).toString() : '';
+    final cashLimit = s['cashInHandLimitPaise'] is num ? ((s['cashInHandLimitPaise'] as num) / 100).toString() : '';
 
     final refundCtrl = TextEditingController(text: refundLimit);
     final batchCtrl = TextEditingController(text: batchLimit);

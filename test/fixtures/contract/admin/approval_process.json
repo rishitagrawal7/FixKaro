@@ -1,0 +1,10 @@
+{
+  "success": true,
+  "data": {
+    "id": "APR-ADJ-1",
+    "status": "APPROVED_PENDING",
+    "executionDetails": {
+      "next": "Do not pay this refund by hand."
+    }
+  }
+}

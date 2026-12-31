@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "data": {
+    "period": "all_time",
+    "metrics": {
+      "totalCompletedJobs": 3,
+      "totalCancelledJobs": 0,
+      "totalAssignedJobs": 3,
+      "completionRate": 100,
+      "cancellationRate": 0,
+      "acceptanceRate": 100,
+      "averageRating": 0,
+      "totalReviews": 0,
+      "totalEarnedPaise": 125790,
+      "totalExpensesPaise": 0,
+      "totalPlatformCommissionPaise": 0,
+      "availableBalancePaise": 125790
+    },
+    "declineReasonBreakdown": []
+  }
+}

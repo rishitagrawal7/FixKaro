@@ -1,0 +1,13 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "m-1",
+      "ticketId": "t-1",
+      "senderId": "u-a",
+      "senderRole": "ADMIN",
+      "messageText": "Checking",
+      "createdAt": "2026-12-28T01:00:00.000Z"
+    }
+  ]
+}

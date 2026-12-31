@@ -7,7 +7,6 @@ import '../../../l10n/app_localizations.dart';
 import '../../../core/theme/fixkaro_theme.dart';
 import '../../../core/widgets/fixkaro_logo.dart';
 import '../data/worker_repository.dart';
-import '../services/worker_connectivity_service.dart';
 import '../services/worker_location_service.dart';
 import '../services/worker_job_poller.dart';
 import '../services/worker_offline_sync_service.dart';
@@ -263,32 +262,6 @@ class _WorkerMainNavigationState extends State<WorkerMainNavigation> with Widget
 
       body: Column(
         children: [
-          ValueListenableBuilder<bool>(
-            valueListenable: WorkerConnectivityService.instance.isOnlineNotifier,
-            builder: (context, isOnline, _) {
-              if (isOnline) return const SizedBox.shrink();
-              return Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
-                color: FixKaroDesignSystem.errorRose,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.wifi_off_rounded, color: Colors.white, size: 16),
-                    const SizedBox(width: 8),
-                    Text(
-                      l10n?.noInternet ?? 'No Internet Connection. Reconnecting...',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
           // Actions saved offline and still waiting to reach the server (or refused by it), with Retry
           const WorkerPendingSyncBanner(),
           const WorkerReliabilityBanner(),

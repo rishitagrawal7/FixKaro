@@ -20,6 +20,10 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
   List<Map<String, dynamic>> _upi = [];
   List<Map<String, dynamic>> _cash = [];
   List<Map<String, dynamic>> _settlement = [];
+  // False when the server sent no cash figures: totals show "—", never ₹0.
+  bool _hasCash = false;
+  String _cashMoney(int paise) => _hasCash ? '₹${paise / 100}' : '₹—';
+  static String _money(Object? paise) => paise is num ? '₹${paise / 100}' : '₹—';
 
   int get _upiTotal => _upi.fold(0, (s, e) => s + ((e['amountPaise'] ?? 0) as int));
   int get _cashTotal => _cash.fold(0, (s, e) => s + ((e['cashCollectedPaise'] ?? 0) as int));
@@ -40,6 +44,7 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
       final upiRes = await repo.fetchEarningsTransactions(period: 'month');
       final cashRes = await repo.fetchPerformanceDashboard(period: 'month', throwOnError: repo.isLoggedInNotifier.value);
       _upi = (upiRes.where((t) => (t['paymentMethod'] ?? '').toString().contains('UPI') || (t['paymentMethod'] ?? '').toString().contains('DIGITAL')).toList());
+      _hasCash = cashRes?['cashTransactions'] is List;
       _cash = (cashRes?['cashTransactions'] as List<dynamic>? ?? []).map((e) => e as Map<String, dynamic>).toList();
       _settlement = (cashRes?['settlementHistory'] as List<dynamic>? ?? []).map((e) => e as Map<String, dynamic>).toList();
       setState(() => _error = null);
@@ -58,16 +63,16 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
             Row(children: [
               Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.total_upi_received'), value: '₹${_upiTotal/100}')),
               const SizedBox(width: 8),
-              Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.total_cash_collected'), value: '₹${_cashTotal/100}')),
+              Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.total_cash_collected'), value: _cashMoney(_cashTotal))),
             ]),
             const SizedBox(height: 8),
             Row(children: [
-              Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.cash_settled'), value: '₹${_settled/100}', color: FixKaroDesignSystem.successGreen)),
+              Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.cash_settled'), value: _cashMoney(_settled), color: FixKaroDesignSystem.successGreen)),
               const SizedBox(width: 8),
-              Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.cash_pending'), value: '₹${_pending/100}', color: FixKaroTheme.softFawn)),
+              Expanded(child: _SummaryCard(title: tr('worker.cash_upi_earnings.cash_pending'), value: _cashMoney(_pending), color: FixKaroTheme.softFawn)),
             ]),
             const SizedBox(height: 8),
-            _SummaryCard(title: tr('worker.cash_upi_earnings.total_outstanding'), value: '₹${_outstanding/100}', color: FixKaroDesignSystem.errorRose),
+            _SummaryCard(title: tr('worker.cash_upi_earnings.total_outstanding'), value: _cashMoney(_outstanding), color: FixKaroDesignSystem.errorRose),
             if (WorkerRepository.instance.profileNotifier.value.cashLimit > 0 &&
                 WorkerRepository.instance.profileNotifier.value.cashInHand >=
                     WorkerRepository.instance.profileNotifier.value.cashLimit) ...[
@@ -88,8 +93,9 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
             const SizedBox(height: 12),
             ElevatedButton.icon(
               onPressed: () {
-                final amountRupees = (_outstanding > 0 ? _outstanding / 100 : 100.0).toStringAsFixed(2);
-                final upiUri = 'upi://pay?pa=fixkaro@upi&pn=FixKaro&am=$amountRupees&cu=INR&tn=FixKaroSettlement';
+                // No known amount: the payer types it; never a made-up one
+                final amount = _outstanding > 0 ? '&am=${(_outstanding / 100).toStringAsFixed(2)}' : '';
+                final upiUri = 'upi://pay?pa=fixkaro@upi&pn=FixKaro$amount&cu=INR&tn=FixKaroSettlement';
                 showDialog(
                   context: context,
                   builder: (ctx) => AlertDialog(
@@ -136,12 +142,12 @@ class _CashUpiEarningsScreenState extends State<CashUpiEarningsScreen> {
             // UPI Section
             _SectionHeader(title: tr('worker.cash_upi_earnings.upi_digital_payments')),
             _buildTable(headers: [tr('worker.cash_upi_earnings.booking'),tr('worker.cash_upi_earnings.service'),tr('worker.cash_upi_earnings.date'),'Amount',tr('worker.cash_upi_earnings.status'),'Earning'], rows: _upi.map((t) => [
-              (t['bookingId'] ?? '-').toString(),
+              (t['bookingReference'] ?? t['bookingId'] ?? '-').toString(),
               (t['service'] ?? '-').toString(),
               (t['date'] ?? '-').toString(),
-              '₹${(t['amountPaise'] ?? 0) / 100}',
+              _money(t['amountPaise']),
               (t['status'] ?? '-').toString(),
-              '₹${(t['workerEarningPaise'] ?? 0) / 100}',
+              _money(t['workerEarningPaise']),
             ] as List<dynamic>).toList()),
             const SizedBox(height: 16),
             // CASH Section

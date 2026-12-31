@@ -1,0 +1,19 @@
+{
+  "success": true,
+  "data": {
+    "id": "00000000-0000-4000-8000-000000000940",
+    "bookingId": "00000000-0000-4000-8000-000000000101",
+    "originalTotalPaise": 49900,
+    "adjustedTotalPaise": 59900,
+    "differencePaise": 10000,
+    "reason": "Extra work",
+    "status": "PENDING",
+    "requestedById": "00000000-0000-4000-8000-000000000400",
+    "requestedByName": "Asha",
+    "approvedById": null,
+    "approvedByName": null,
+    "createdAt": "2026-12-20T09:30:00.000Z",
+    "updatedAt": "2026-12-20T09:30:00.000Z"
+  },
+  "message": "Price adjustment submitted for approval"
+}

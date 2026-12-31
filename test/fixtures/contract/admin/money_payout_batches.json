@@ -1,0 +1,33 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000500",
+      "batchNumber": "PB-1766222000000",
+      "totalAmountPaise": 90000,
+      "workerCount": 1,
+      "status": "PENDING_APPROVAL",
+      "approvedBy": null,
+      "approvedByName": null,
+      "utrNumber": null,
+      "disbursedAt": null,
+      "requesterId": "00000000-0000-4000-8000-000000000400",
+      "requesterName": "Asha",
+      "createdAt": "2026-12-20T09:30:00.000Z",
+      "updatedAt": "2026-12-20T09:30:00.000Z",
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000501",
+          "batchId": "00000000-0000-4000-8000-000000000500",
+          "workerId": "00000000-0000-4000-8000-000000000600",
+          "workerName": "Ravi Kumar",
+          "amountPaise": 90000,
+          "bankAccount": "XXXX4321",
+          "ifscCode": "HDFC0000123",
+          "status": "PENDING",
+          "utrNumber": null
+        }
+      ]
+    }
+  ]
+}

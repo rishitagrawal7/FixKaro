@@ -8,6 +8,7 @@ import '../../../core/network/auth_repository.dart';
 import '../../../core/services/storage_service.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/domain/booking_model.dart';
+import '../../cart/data/cart_repository.dart';
 import '../../home/data/saved_services_repository.dart';
 import '../domain/user_profile_model.dart';
 import '../services/customer_fcm_service.dart';
@@ -15,7 +16,10 @@ import '../services/customer_fcm_service.dart';
 class ProfileRepository {
   ProfileRepository._internal() {
     ApiClient.sessionExpired.addListener(() {
-      if (isLoggedInNotifier.value) logout();
+      if (isLoggedInNotifier.value) {
+        logout();
+        AuthRepository.instance.clearLocalSession(keepCheckout: true);
+      }
     });
   }
 
@@ -35,6 +39,8 @@ class ProfileRepository {
   /// Loads the real authenticated user profile from the backend.
   Future<void> onLoginSuccess(String phone) async {
     isLoggedInNotifier.value = true;
+    final userId = AuthRepository.instance.currentUserNotifier.value?.id ?? '';
+    if (userId.isNotEmpty) CartRepository.instance.claimFor(userId);
     await _fetchAndApplyProfile(phone: phone);
     try {
       BookingRepository.instance.syncBookingsFromBackend().catchError((_) => <BookingModel>[]);
@@ -167,6 +173,7 @@ class ProfileRepository {
   Future<Map<String, dynamic>> deleteAccount() async {
     try {
       await ApiClient().delete(ApiConfig.customerProfile);
+      CartRepository.instance.forgetOwner(); // a deleted account leaves nothing on the phone
       logout();
       return {'success': true, 'message': tr('profile.account_deleted')};
     } catch (e) {

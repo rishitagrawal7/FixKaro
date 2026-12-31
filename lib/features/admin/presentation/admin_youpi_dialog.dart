@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/admin_money_hub_repository.dart';
 import 'admin_action_dialog.dart';
 
-String _rupees(dynamic paise) => '₹${(((paise as num?) ?? 0) / 100).toStringAsFixed(2)}';
+String _rupees(dynamic paise) => paise is num ? '₹${(paise / 100).toStringAsFixed(2)}' : '₹—';
 String _today() => DateTime.now().toIso8601String().split('T').first;
 
 /// Red strip shown while the YouPI observer is silent, so UPI is hidden from customers.

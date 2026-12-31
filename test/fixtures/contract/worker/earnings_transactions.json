@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": {
+    "transactions": [
+      {
+        "id": "l-1",
+        "type": "CREDIT",
+        "accountType": "WORKER_EARNING",
+        "amountPaise": 41930,
+        "workerEarningPaise": 41930,
+        "description": "Job earning",
+        "paymentMethod": "CASH",
+        "bookingId": "bk-5",
+        "bookingReference": "FK-1001",
+        "service": null,
+        "status": "COMPLETED",
+        "createdAt": "2026-12-29T10:00:00.000Z",
+        "date": "2026-12-29T10:00:00.000Z"
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "limit": 20,
+      "totalRecords": 1,
+      "totalPages": 1
+    }
+  }
+}

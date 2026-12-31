@@ -1,0 +1,1 @@
+{"success": true, "data": {"isValid":true,"coupon":{"code":"WELCOME50","title":"Rs 50 off","description":"First booking","type":"flat","valuePaise":5000,"minOrderPaise":29900,"maxDiscountPaise":null,"validUntil":null},"discountPaise":5000,"discountAmount":50,"message":"Coupon WELCOME50 applied! Saved ₹50."}}

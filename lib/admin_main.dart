@@ -1,3 +1,7 @@
+import 'core/widgets/offline_host.dart';
+import 'core/widgets/friendly_error.dart';
+import 'core/utils/redact_pii.dart';
+import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'core/design_system/admin_editorial_theme.dart';
 import 'core/services/startup_guard.dart';
@@ -13,6 +17,12 @@ Future<void> main() async {
   FlutterError.onError = (FlutterErrorDetails details) {
     FlutterError.presentError(details);
   };
+  // An async error nobody caught must not take the console down
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('admin_main: unhandled ${error.runtimeType}');
+    return true;
+  };
+  FriendlyErrorView.install();
 
   await _bootAndRun();
 }
@@ -23,10 +33,12 @@ Future<void> _bootAndRun() async {
     await AdminRepository.instance.restoreSession();
     runApp(const AdminRootApp());
   } catch (e, st) {
-    debugPrint('admin_main: startup error: $e\n$st');
-    runApp(_AdminErrorApp(error: e.toString(), retry: _bootAndRun));
+    debugPrint('admin_main: startup error: ${redactPii('$e')}\n$st');
+    runApp(_AdminErrorApp(error: redactPii(e.toString().split('\n').first), retry: _bootAndRun));
   }
 }
+
+final _online = deviceOnline();
 
 class AdminRootApp extends StatelessWidget {
   const AdminRootApp({super.key});
@@ -37,6 +49,7 @@ class AdminRootApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'FixKaro Operations Console',
       theme: AdminEditorialTheme.darkTheme,
+      builder: (context, child) => OfflineHost(isOnline: _online, child: child ?? const SizedBox.shrink()),
       home: const AdminShell(),
     );
   }

@@ -1,0 +1,14 @@
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": "u-w",
+      "phone": "+919999000002",
+      "role": "WORKER"
+    },
+    "tokens": {
+      "accessToken": "test-access",
+      "refreshToken": "test-refresh"
+    }
+  }
+}

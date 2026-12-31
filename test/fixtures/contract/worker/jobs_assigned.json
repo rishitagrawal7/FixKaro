@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "bk-1",
+      "bookingReference": "FK-1001",
+      "status": "ASSIGNED",
+      "scheduledStartTime": "2026-12-30T04:30:00.000Z",
+      "scheduledEndTime": "2026-12-30T06:30:00.000Z",
+      "totalAmountPaise": 59900,
+      "clientName": "Asha",
+      "estimatedEarningsPaise": 41930,
+      "address": {
+        "houseFlat": "12A",
+        "streetArea": "City Centre",
+        "city": "Gwalior",
+        "pincode": "474011"
+      },
+      "items": [
+        {
+          "id": "it-1",
+          "serviceId": "sv-1",
+          "title": "AC Service",
+          "category": "Appliance Repair",
+          "quantity": 1,
+          "unitPricePaise": 59900
+        }
+      ]
+    }
+  ]
+}

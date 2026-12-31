@@ -1,0 +1,24 @@
+{
+  "success": true,
+  "data": {
+    "entries": [
+      {
+        "id": "00000000-0000-4000-8000-000000000800",
+        "entryType": "ADJUSTMENT",
+        "entityType": "WORKER",
+        "entityId": "00000000-0000-4000-8000-000000000600",
+        "bookingId": null,
+        "amountPaise": 5000,
+        "direction": "DEBIT",
+        "settlementId": null,
+        "narrative": "Adjustment BONUS",
+        "idempotencyKey": null,
+        "transactionGroupId": "adj_1",
+        "createdAt": "2026-12-20T09:30:00.000Z"
+      }
+    ],
+    "totalDebitsPaise": 5000,
+    "totalCreditsPaise": 5000,
+    "isBalanced": true
+  }
+}

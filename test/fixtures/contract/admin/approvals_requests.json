@@ -1,0 +1,25 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "APR-ADJ-1",
+      "entityType": "PAYMENT_REFUND",
+      "actionType": "PAYMENT_REFUND",
+      "reason": "Over limit",
+      "amountRupees": 0,
+      "amountPaise": 250000,
+      "status": "PENDING_APPROVAL",
+      "createdAt": "2026-12-20T09:30:00.000Z"
+    },
+    {
+      "id": "APR-2",
+      "entityType": "SERVICE_BULK_PRICE_CHANGE",
+      "actionType": "SERVICE_BULK_PRICE_CHANGE",
+      "reason": "Season",
+      "amountRupees": 0,
+      "diffPaise": -12550,
+      "status": "APPROVED_PENDING",
+      "createdAt": "2026-12-20T09:30:00.000Z"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "data": {
+    "eligible": false,
+    "code": "PAYOUT_ON_HOLD",
+    "message": "Payouts are paused.",
+    "holdTicket": {
+      "id": "t-1",
+      "subject": "Cash mismatch"
+    }
+  }
+}

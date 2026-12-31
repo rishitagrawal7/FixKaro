@@ -1,0 +1,24 @@
+{
+  "success": true,
+  "data": {
+    "alerts": [
+      {
+        "id": "ALT-RFD-1",
+        "type": "REFUND_FAILED",
+        "severity": "CRITICAL",
+        "title": "Refund Failed (₹149.00)",
+        "message": "Admin retry required.",
+        "entityId": "00000000-0000-4000-8000-000000000001",
+        "createdAt": "2026-12-20T09:30:00.000Z"
+      },
+      {
+        "id": "ALT-KYC-1",
+        "type": "KYC_OVERDUE",
+        "severity": "MEDIUM",
+        "title": "Pending KYC > 24 Hours",
+        "message": "Worker document PAN pending verification for over 24h.",
+        "entityId": "00000000-0000-4000-8000-000000000001",
+        "createdAt": "2026-12-20T09:30:00.000Z"
+      }
+    ]  }
+}

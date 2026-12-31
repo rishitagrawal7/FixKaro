@@ -93,10 +93,12 @@ class _LateFeeNoticeState extends State<LateFeeNotice> {
                   style: style?.copyWith(fontWeight: FontWeight.bold),
                 ),
               Text(tr('cancel_rule.free'), style: style),
-              Text(
-                fee > 0 ? tr('late_fee.policy', {'amount': fee.toStringAsFixed(0)}) : tr('cancel_rule.on_the_way'),
-                style: style,
-              ),
+              // Charged but no amount sent: say nothing about that stage, never "free"
+              if (!charged || data['feePaise'] is num)
+                Text(
+                  fee > 0 ? tr('late_fee.policy', {'amount': fee.toStringAsFixed(0)}) : tr('cancel_rule.on_the_way'),
+                  style: style,
+                ),
               Text(tr('cancel_rule.arrived'), style: style),
               Text(tr('bookings_list.reschedule_rule'), style: style),
             ],

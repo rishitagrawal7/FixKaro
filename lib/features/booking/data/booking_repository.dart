@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../cart/data/cart_repository.dart';
 import 'package:flutter/widgets.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/localization_service.dart';
@@ -559,12 +560,36 @@ class BookingRepository {
     // A key sent before is a retry: the server may answer with the booking it made the first time,
     // even if that booking was cancelled since (its stored answer still says CREATED)
     final isRetry = idempotencyKey != null && _wasKeySent(idempotencyKey);
-    if (idempotencyKey != null) _rememberKeySent(idempotencyKey);
-    final data = await client.post(
-      ApiConfig.bookings,
-      body: body,
-      headers: headers,
-    );
+    final cart = CartRepository.instance;
+    var wasUnanswered = false; // this key was already sent once and got no answer
+    if (idempotencyKey != null) {
+      // An earlier booking got no answer and this is not a retry of it: it may exist, so ask first
+      final earlier = cart.unansweredBookingKey;
+      if (earlier != null && earlier != idempotencyKey) {
+        cart.unansweredBookingKey = null; // asked once: the next Confirm goes through
+        try {
+          await syncBookingsFromBackend();
+        } catch (_) {}
+        throw ApiException(code: bookingMayExistCode, message: 'An earlier booking may have gone through', statusCode: 409);
+      }
+      wasUnanswered = earlier == idempotencyKey;
+      cart.unansweredBookingKey = idempotencyKey;
+      _rememberKeySent(idempotencyKey);
+    }
+    final Object? data;
+    try {
+      data = await client.post(
+        ApiConfig.bookings,
+        body: body,
+        headers: headers,
+      );
+    } on ApiException catch (e) {
+      // A refused first send booked nothing. A refused retry (offline, 429, paused, signed out) says
+      // nothing about the earlier send, so that one stays unanswered
+      if (!e.outcomeUnknown && e.statusCode != 401 && !wasUnanswered) cart.unansweredBookingKey = null;
+      rethrow;
+    }
+    cart.unansweredBookingKey = null;
     final map = data as Map<String, dynamic>;
     await _refuseClosedReplay(map, isRetry: isRetry, client: client);
     // From a browser the server only holds the request: nothing is booked until the phone app confirms it
@@ -583,6 +608,9 @@ class BookingRepository {
     } catch (_) {}
     return map;
   }
+
+  /// Error code when an earlier, unanswered booking may already exist.
+  static const bookingMayExistCode = 'BOOKING_MAY_EXIST';
 
   /// Error code when a retried checkout got back a booking that is already cancelled or failed.
   static const replayClosedCode = 'REPLAYED_BOOKING_CLOSED';
@@ -1624,19 +1652,25 @@ class BookingQuote {
       );
 
   factory BookingQuote.fromJson(Map<String, dynamic> json) {
+    // A quote with no total is not a price: fail rather than offer ₹0
+    if (json['totalPaise'] is! num || json['subtotalPaise'] is! num) {
+      throw const FormatException('quote: no total');
+    }
+    double rupees(String rupeeKey, String paiseKey) =>
+        (json[rupeeKey] as num?)?.toDouble() ?? ((json[paiseKey] as num?) ?? 0) / 100;
     return BookingQuote(
       subtotalPaise: (json['subtotalPaise'] as num?)?.toInt() ?? 0,
-      subtotalRupees: (json['subtotalRupees'] as num?)?.toDouble() ?? 0.0,
+      subtotalRupees: rupees('subtotalRupees', 'subtotalPaise'),
       taxPaise: (json['taxPaise'] as num?)?.toInt() ?? 0,
-      taxRupees: (json['taxRupees'] as num?)?.toDouble() ?? 0.0,
+      taxRupees: rupees('taxRupees', 'taxPaise'),
       discountPaise: (json['discountPaise'] as num?)?.toInt() ?? 0,
-      discountRupees: (json['discountRupees'] as num?)?.toDouble() ?? 0.0,
+      discountRupees: rupees('discountRupees', 'discountPaise'),
       expressFeePaise: (json['expressFeePaise'] as num?)?.toInt() ?? 0,
       expressFeeRupees: (json['expressFeePaiseRupees'] as num?)?.toDouble() ?? (json['expressFeeRupees'] as num?)?.toDouble() ?? 0.0,
       isExpress: json['isExpress'] == true,
       isExpressSupported: json['isExpressSupported'] == true || (json['address'] is Map && (json['address'] as Map)['isExpressSupported'] == true),
       totalPaise: (json['totalPaise'] as num?)?.toInt() ?? 0,
-      totalRupees: (json['totalRupees'] as num?)?.toDouble() ?? 0.0,
+      totalRupees: rupees('totalRupees', 'totalPaise'),
       items: (json['items'] as List<dynamic>?) ?? [],
       address: json['address'] as Map<String, dynamic>?,
     );

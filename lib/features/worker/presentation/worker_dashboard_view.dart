@@ -682,7 +682,7 @@ class WorkerDashboardView extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  tr('worker.common.estimatedearnings', {'estimatedEarnings': task.estimatedEarnings.toStringAsFixed(0)}),
+                  tr('worker.common.estimatedearnings', {'estimatedEarnings': task.earningsText}),
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -1194,7 +1194,7 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
                     ],
                   ),
                   Text(
-                    tr('worker.common.estimatedearnings', {'estimatedEarnings': task.estimatedEarnings.toStringAsFixed(0)}),
+                    tr('worker.common.estimatedearnings', {'estimatedEarnings': task.earningsText}),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,

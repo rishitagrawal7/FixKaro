@@ -95,6 +95,9 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
     }
   }
 
+  /// A figure the server did not send is "—", never ₹0.
+  static String _money(Object? paise) => paise is num ? '₹${paise / 100}' : '₹—';
+
   String _formatDate(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
   Future<void> _selectCustomDateRange() async {
@@ -206,15 +209,15 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
                 // Summary cards from real backend
                 if (_dashboard != null) ...[
                   Row(children: [
-                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.gross_earnings'), value: '₹${(_dashboard!['grossEarningsPaise'] ?? 0) / 100}')),
+                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.gross_earnings'), value: _money(_dashboard!['grossEarningsPaise']))),
                     const SizedBox(width: 8),
-                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.commission'), value: '₹${(_dashboard!['commissionPaise'] ?? 0) / 100}')),
+                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.commission'), value: _money(_dashboard!['commissionPaise']))),
                   ]),
                   const SizedBox(height: 8),
                   Row(children: [
-                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.net_earnings'), value: '₹${(_dashboard!['netEarningsPaise'] ?? 0) / 100}', color: FixKaroDesignSystem.successGreen)),
+                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.net_earnings'), value: _money(_dashboard!['netEarningsPaise']), color: FixKaroDesignSystem.successGreen)),
                     const SizedBox(width: 8),
-                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.payouts'), value: '₹${(_dashboard!['totalPayoutsPaise'] ?? 0) / 100}')),
+                    Expanded(child: _SummaryCard(title: tr('worker.earnings_dashboard.payouts'), value: _money(_dashboard!['totalPayoutsPaise']))),
                   ]),
                 ],
                 const SizedBox(height: 16),
@@ -225,12 +228,12 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
                     const SizedBox(height: 8),
                     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                       Text(tr('worker.earnings_dashboard.cash_pod')),
-                      Text(tr('worker.common.rupees_amount', {'amount': (_dashboard!['cashPaise'] ?? 0) / 100})),
+                      Text(_money(_dashboard!['cashPaise'])),
                     ]),
                     const SizedBox(height: 4),
                     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                       Text(tr('worker.earnings_dashboard.upi_digital')),
-                      Text(tr('worker.common.rupees_amount', {'amount': (_dashboard!['upiPaise'] ?? 0) / 100})),
+                      Text(_money(_dashboard!['upiPaise'])),
                     ]),
                   ])),
                 const SizedBox(height: 16),
@@ -239,9 +242,9 @@ class _WorkerEarningsDashboardScreenState extends State<WorkerEarningsDashboardS
                 if (_transactions.isEmpty)
                   FixKaroEmptyState(title: tr('worker.earnings_dashboard.no_transactions'), description: tr('worker.earnings_dashboard.transactions_appear_here'))
                 else ..._transactions.take(20).map((t) => ListTile(
-                  title: Text(t['bookingId']?.toString() ?? t['description'] ?? tr('worker.earnings_dashboard.transaction')),
+                  title: Text(t['bookingReference']?.toString() ?? t['description'] ?? tr('worker.earnings_dashboard.transaction')),
                   subtitle: Text(tr('worker.common.pair_dot', {'a': t['date'] ?? t['createdAt'], 'b': t['paymentMethod'] ?? ''})),
-                  trailing: Text(tr('worker.common.rupees_amount', {'amount': (t['amountPaise'] ?? 0) / 100}), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  trailing: Text(_money(t['amountPaise']), style: const TextStyle(fontWeight: FontWeight.bold)),
                 )),
               ],
             ),
