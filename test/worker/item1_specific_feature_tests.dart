@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/services/localization_service.dart';
 import '../support/worker_dues_fake.dart';
 import 'dart:io';
 import 'dart:typed_data';
@@ -163,7 +164,7 @@ void main() {
       repo.tasksNotifier.value = prevTasks;
     });
 
-    testWidgets('G4: WorkerMainNavigation SOS button opens confirmation dialog before dispatch', (tester) async {
+    testWidgets('G4: WorkerMainNavigation SOS opens choices without dispatch and can be cancelled', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: WorkerMainNavigation(),
@@ -176,7 +177,16 @@ void main() {
       await tester.tap(sosButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('TRIGGER EMERGENCY SOS'), findsOneWidget);
+      expect(find.text('TRIGGER EMERGENCY SOS'), findsNothing);
+      expect(find.byKey(const Key('worker_sos_title')), findsOneWidget);
+      expect(find.byKey(const Key('sos_honest_note')), findsOneWidget);
+      expect(find.byKey(const Key('sos_call_112')), findsOneWidget);
+      expect(find.byKey(const Key('sos_share_location')), findsOneWidget);
+      final cancel = find.text(tr('worker_sos_cancel'));
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('worker_sos_title')), findsNothing);
     });
 
     testWidgets('H9: WorkerDashboardView renders first frame without blocking on network', (tester) async {

@@ -757,7 +757,7 @@ class WorkerDashboardView extends StatelessWidget {
                     onPressed: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => WorkerTaskDetailsScreen(taskId: task.id),
+                          builder: (_) => WorkerTaskDetailsScreen(taskId: task.id, repository: repository),
                         ),
                       );
                     },
@@ -995,7 +995,7 @@ class WorkerDashboardView extends StatelessWidget {
         onTap: () {
           Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => WorkerTaskDetailsScreen(taskId: task.id),
+              builder: (_) => WorkerTaskDetailsScreen(taskId: task.id, repository: repository),
             ),
           );
         },
@@ -1059,7 +1059,7 @@ class WorkerDashboardView extends StatelessWidget {
                   onPressed: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => WorkerTaskDetailsScreen(taskId: task.id),
+                        builder: (_) => WorkerTaskDetailsScreen(taskId: task.id, repository: repository),
                       ),
                     );
                   },
@@ -1173,7 +1173,7 @@ class _UrgentTaskCardState extends State<_UrgentTaskCard> {
             ? null
             : () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => WorkerTaskDetailsScreen(taskId: task.id),
+                    builder: (_) => WorkerTaskDetailsScreen(taskId: task.id, repository: repository),
                   ),
                 ),
         child: Padding(
