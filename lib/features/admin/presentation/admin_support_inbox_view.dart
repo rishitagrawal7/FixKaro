@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_support_safety_repository.dart';
 import 'admin_action_dialog.dart';
@@ -53,7 +54,7 @@ class _AdminSupportInboxViewState extends State<AdminSupportInboxView> with Sing
                 const SizedBox(height: 4),
                 const Text('Manage tickets, disputes, canned replies', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
                 const SizedBox(height: 12),
-                TabBar(
+                AdminSectionTabs(TabBar(
                   controller: _tabController,
                   isScrollable: true,
                   indicatorColor: const Color(0xFF60A5FA),
@@ -64,7 +65,7 @@ class _AdminSupportInboxViewState extends State<AdminSupportInboxView> with Sing
                     Tab(text: 'Tickets'),
                     Tab(text: 'Canned Replies'),
                   ],
-                ),
+                )),
               ],
             ),
           ),
@@ -288,8 +289,9 @@ class _TicketsTabState extends State<_TicketsTab> {
       Container(
         color: const Color(0xFF0D1526),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(children: [
-          Expanded(
+        child: Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SizedBox(
+            width: 340,
             child: TextField(
               controller: _searchCtrl,
               decoration: InputDecoration(
@@ -331,9 +333,9 @@ class _TicketsTabState extends State<_TicketsTab> {
         Container(
           color: const Color(0xFF1E3A5F),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(children: [
+          child: Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             Text('${_selected.length} selected', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-            const Spacer(),
+            const SizedBox(width: 8),
             OutlinedButton.icon(
               onPressed: () => _bulkAction('assign'),
               icon: const Icon(Icons.person_add, size: 16),
@@ -361,10 +363,11 @@ class _TicketsTabState extends State<_TicketsTab> {
             ? _ErrorRetry(message: _error!, onRetry: _load)
             : _tickets.isEmpty
               ? _EmptyState(icon: Icons.support_agent_outlined, title: 'No tickets found')
-              : Row(children: [
-                  // Master list
+              : LayoutBuilder(builder: (context, panel) => Row(children: [
+                  // On tablets show either the list or the open conversation.
+                  if (panel.maxWidth >= 920 || _selectedTicket == null)
                   SizedBox(
-                    width: 360,
+                    width: panel.maxWidth >= 920 ? 360 : panel.maxWidth,
                     child: ListView.separated(
                       padding: const EdgeInsets.all(12),
                       itemCount: _tickets.length,
@@ -408,7 +411,11 @@ class _TicketsTabState extends State<_TicketsTab> {
                       },
                     ),
                   ),
-                  const VerticalDivider(width: 1, color: Color(0xFF1F2937)),
+                  if (panel.maxWidth >= 920)
+                    const VerticalDivider(width: 1, color: Color(0xFF1F2937)),
+                  if (panel.maxWidth < 920 && _selectedTicket != null)
+                    BackButton(onPressed: () => setState(() => _selectedTicket = null)),
+                  if (panel.maxWidth >= 920 || _selectedTicket != null)
                   // Detail panel
                   Expanded(
                     child: _selectedTicket == null
@@ -422,7 +429,7 @@ class _TicketsTabState extends State<_TicketsTab> {
                           onRefresh: _load,
                         ),
                   ),
-                ]),
+                ])),
       ),
     ]);
   }
@@ -487,12 +494,12 @@ class _TicketDetailState extends State<_TicketDetail> {
       padding: const EdgeInsets.all(24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // Header row
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(t['id']?.toString() ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
             Text('Booking: ${t['bookingId'] ?? 'N/A'} · Customer: ${t['customerId'] ?? '-'} · SLA due: ${sla ?? '-'}', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
-          ])),
-          Row(children: [
+          ]),
+          Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             OutlinedButton.icon(
               onPressed: widget.onAssign,
               icon: const Icon(Icons.person_add, size: 15),

@@ -1,3 +1,4 @@
+import 'widgets/admin_report_table.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
 
@@ -352,62 +353,59 @@ class _AdminDataPipelineViewState extends State<AdminDataPipelineView>
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              headingRowColor: WidgetStateProperty.all(Colors.grey.shade100),
-              columns: const [
-                DataColumn(label: Text('Entity')),
-                DataColumn(label: Text('DB Count'), numeric: true),
-                DataColumn(label: Text('DW Count'), numeric: true),
-                DataColumn(label: Text('Discrepancy'), numeric: true),
-                DataColumn(label: Text('Status')),
-              ],
-              rows: entities.map((r) {
-                final status = r['status'] as String?;
-                final isMatched = status == 'MATCHED';
-                return DataRow(
-                  cells: [
-                    DataCell(Text(r['entity']?.toString() ?? '')),
-                    DataCell(Text('${r['dbCount'] ?? 0}')),
-                    DataCell(Text('${r['dwCount'] ?? 0}')),
-                    DataCell(
-                      Text(
-                        '${r['discrepancy'] ?? 0}',
+          AdminReportTable(
+
+            columns: const [
+              DataColumn(label: Text('Entity')),
+              DataColumn(label: Text('DB Count'), numeric: true),
+              DataColumn(label: Text('DW Count'), numeric: true),
+              DataColumn(label: Text('Discrepancy'), numeric: true),
+              DataColumn(label: Text('Status')),
+            ],
+            rows: entities.map((r) {
+              final status = r['status'] as String?;
+              final isMatched = status == 'MATCHED';
+              return DataRow(
+                cells: [
+                  DataCell(Text(r['entity']?.toString() ?? '')),
+                  DataCell(Text('${r['dbCount'] ?? 0}')),
+                  DataCell(Text('${r['dwCount'] ?? 0}')),
+                  DataCell(
+                    Text(
+                      '${r['discrepancy'] ?? 0}',
+                      style: TextStyle(
+                        color: isMatched ? Colors.green : Colors.red,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  DataCell(
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isMatched
+                            ? Colors.green.shade100
+                            : Colors.red.shade100,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        status ?? '',
                         style: TextStyle(
-                          color: isMatched ? Colors.green : Colors.red,
+                          color: isMatched
+                              ? Colors.green.shade800
+                              : Colors.red.shade800,
+                          fontSize: 11,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    DataCell(
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isMatched
-                              ? Colors.green.shade100
-                              : Colors.red.shade100,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          status ?? '',
-                          style: TextStyle(
-                            color: isMatched
-                                ? Colors.green.shade800
-                                : Colors.red.shade800,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              }).toList(),
-            ),
+                  ),
+                ],
+              );
+            }).toList(),
           ),
         ],
       ),

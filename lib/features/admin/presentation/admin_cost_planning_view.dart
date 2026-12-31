@@ -1,3 +1,4 @@
+import 'widgets/admin_report_table.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
 import 'admin_action_dialog.dart';
@@ -301,30 +302,27 @@ class _AdminCostPlanningViewState extends State<AdminCostPlanningView>
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Budget vs Actual Cost Variance', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            headingRowColor: WidgetStateProperty.all(Colors.grey.shade100),
-            columns: const [
-              DataColumn(label: Text('Category')),
-              DataColumn(label: Text('City')),
-              DataColumn(label: Text('Allocated (Rs)'), numeric: true),
-              DataColumn(label: Text('Spent (Rs)'), numeric: true),
-              DataColumn(label: Text('Variance (Rs)'), numeric: true),
-              DataColumn(label: Text('Variance %'), numeric: true),
-            ],
-            rows: items.map((v) => DataRow(cells: [
-              DataCell(Text(v['category']?.toString() ?? '')),
-              DataCell(Text(v['city']?.toString() ?? '')),
-              DataCell(Text('Rs${_fmt(v['allocatedRupees'])}')),
-              DataCell(Text('Rs${_fmt(v['spentRupees'])}')),
-              DataCell(Text('Rs${_fmt(v['absoluteVarianceRupees'])}',
-                  style: TextStyle(
-                      color: (v['isOverBudget'] == true) ? Colors.red : Colors.green,
-                      fontWeight: FontWeight.bold))),
-              DataCell(Text('${v['percentageVariancePct'] ?? 0}%')),
-            ])).toList(),
-          ),
+        AdminReportTable(
+
+          columns: const [
+            DataColumn(label: Text('Category')),
+            DataColumn(label: Text('City')),
+            DataColumn(label: Text('Allocated (Rs)'), numeric: true),
+            DataColumn(label: Text('Spent (Rs)'), numeric: true),
+            DataColumn(label: Text('Variance (Rs)'), numeric: true),
+            DataColumn(label: Text('Variance %'), numeric: true),
+          ],
+          rows: items.map((v) => DataRow(cells: [
+            DataCell(Text(v['category']?.toString() ?? '')),
+            DataCell(Text(v['city']?.toString() ?? '')),
+            DataCell(Text('Rs${_fmt(v['allocatedRupees'])}')),
+            DataCell(Text('Rs${_fmt(v['spentRupees'])}')),
+            DataCell(Text('Rs${_fmt(v['absoluteVarianceRupees'])}',
+                style: TextStyle(
+                    color: (v['isOverBudget'] == true) ? Colors.red : Colors.green,
+                    fontWeight: FontWeight.bold))),
+            DataCell(Text('${v['percentageVariancePct'] ?? 0}%')),
+          ])).toList(),
         ),
       ]),
     );

@@ -144,8 +144,8 @@ class _AdminFeatureFlagsViewState extends State<AdminFeatureFlagsView> {
       padding: const EdgeInsets.all(24),
       children: [
         // Header
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
           children: [
             const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,7 +176,7 @@ class _AdminFeatureFlagsViewState extends State<AdminFeatureFlagsView> {
         const SizedBox(height: 20),
 
         // Tabs
-        Row(
+        Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             ChoiceChip(
               label: Text('Feature Controls (${featureFlags.length})'),
@@ -195,7 +195,7 @@ class _AdminFeatureFlagsViewState extends State<AdminFeatureFlagsView> {
                 children: [
                   const Icon(Icons.emergency_rounded, size: 14, color: Colors.redAccent),
                   const SizedBox(width: 6),
-                  Text('Emergency & Kill-Switches (${emergencyFlags.length})'),
+                  Flexible(child: Text('Emergency & Kill-Switches (${emergencyFlags.length})')),
                 ],
               ),
               selected: _selectedTab == 1,

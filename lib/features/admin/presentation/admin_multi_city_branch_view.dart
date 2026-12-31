@@ -1,3 +1,4 @@
+import 'widgets/admin_report_table.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_repository.dart';
 import 'admin_action_dialog.dart';
@@ -323,47 +324,44 @@ class _AdminMultiCityBranchViewState extends State<AdminMultiCityBranchView>
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('City-Wise Performance Comparison', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            headingRowColor: WidgetStateProperty.all(Colors.grey.shade100),
-            columnSpacing: 20,
-            columns: const [
-              DataColumn(label: Text('City')),
-              DataColumn(label: Text('Branch')),
-              DataColumn(label: Text('Status')),
-              DataColumn(label: Text('Bookings'), numeric: true),
-              DataColumn(label: Text('GMV (Rs)'), numeric: true),
-              DataColumn(label: Text('AOV (Rs)'), numeric: true),
-              DataColumn(label: Text('Completion%'), numeric: true),
-              DataColumn(label: Text('SLA%'), numeric: true),
-              DataColumn(label: Text('Rating'), numeric: true),
-              DataColumn(label: Text('Util%'), numeric: true),
-              DataColumn(label: Text('Repeat%'), numeric: true),
-              DataColumn(label: Text('Margin%'), numeric: true),
-            ],
-            rows: _cityComparison.map((item) {
-              final s = item['status'] as String?;
-              return DataRow(cells: [
-                DataCell(Text(item['city']?.toString() ?? '')),
-                DataCell(Text(item['branchName']?.toString() ?? '')),
-                DataCell(Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(color: _statusColor(s).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(4)),
-                  child: Text(s ?? '', style: TextStyle(color: _statusColor(s), fontSize: 11, fontWeight: FontWeight.bold)),
-                )),
-                DataCell(Text('${item['bookingVolume'] ?? 0}')),
-                DataCell(Text('Rs${_fmt(item['gmvRupees'])}')),
-                DataCell(Text('Rs${item['aovRupees'] ?? 0}')),
-                DataCell(Text('${item['completionRatePct'] ?? 0}%')),
-                DataCell(Text('${item['slaPerformancePct'] ?? 0}%')),
-                DataCell(Text('${item['customerRating'] ?? 0}')),
-                DataCell(Text('${item['workerUtilizationPct'] ?? 0}%')),
-                DataCell(Text('${item['repeatCustomerRatePct'] ?? 0}%')),
-                DataCell(Text('${item['marginPct'] ?? 0}%')),
-              ]);
-            }).toList(),
-          ),
+        AdminReportTable(
+
+
+          columns: const [
+            DataColumn(label: Text('City')),
+            DataColumn(label: Text('Branch')),
+            DataColumn(label: Text('Status')),
+            DataColumn(label: Text('Bookings'), numeric: true),
+            DataColumn(label: Text('GMV (Rs)'), numeric: true),
+            DataColumn(label: Text('AOV (Rs)'), numeric: true),
+            DataColumn(label: Text('Completion%'), numeric: true),
+            DataColumn(label: Text('SLA%'), numeric: true),
+            DataColumn(label: Text('Rating'), numeric: true),
+            DataColumn(label: Text('Util%'), numeric: true),
+            DataColumn(label: Text('Repeat%'), numeric: true),
+            DataColumn(label: Text('Margin%'), numeric: true),
+          ],
+          rows: _cityComparison.map((item) {
+            final s = item['status'] as String?;
+            return DataRow(cells: [
+              DataCell(Text(item['city']?.toString() ?? '')),
+              DataCell(Text(item['branchName']?.toString() ?? '')),
+              DataCell(Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(color: _statusColor(s).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(4)),
+                child: Text(s ?? '', style: TextStyle(color: _statusColor(s), fontSize: 11, fontWeight: FontWeight.bold)),
+              )),
+              DataCell(Text('${item['bookingVolume'] ?? 0}')),
+              DataCell(Text('Rs${_fmt(item['gmvRupees'])}')),
+              DataCell(Text('Rs${item['aovRupees'] ?? 0}')),
+              DataCell(Text('${item['completionRatePct'] ?? 0}%')),
+              DataCell(Text('${item['slaPerformancePct'] ?? 0}%')),
+              DataCell(Text('${item['customerRating'] ?? 0}')),
+              DataCell(Text('${item['workerUtilizationPct'] ?? 0}%')),
+              DataCell(Text('${item['repeatCustomerRatePct'] ?? 0}%')),
+              DataCell(Text('${item['marginPct'] ?? 0}%')),
+            ]);
+          }).toList(),
         ),
       ]),
     );

@@ -7,7 +7,8 @@ import '../../../core/services/localization_service.dart';
 import '../../../core/utils/money_text.dart';
 
 class WorkerEarningsPayoutScreen extends StatefulWidget {
-  const WorkerEarningsPayoutScreen({super.key});
+  const WorkerEarningsPayoutScreen({super.key, this.repository});
+  final WorkerRepository? repository;
 
   @override
   State<WorkerEarningsPayoutScreen> createState() =>
@@ -17,7 +18,7 @@ class WorkerEarningsPayoutScreen extends StatefulWidget {
 class _WorkerEarningsPayoutScreenState
     extends State<WorkerEarningsPayoutScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  final WorkerRepository _repository = WorkerRepository.instance;
+  WorkerRepository get _repository => widget.repository ?? WorkerRepository.instance;
   final TextEditingController _amountController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
@@ -28,9 +29,9 @@ class _WorkerEarningsPayoutScreenState
   List<Map<String, dynamic>> _payoutHistory = [];
   List<Map<String, dynamic>> _paymentMethods = [];
   double _availableBalanceRupees = 0;
-  double _totalEarnedRupees = 0;
-  double _pendingPayoutRupees = 0;
-  double _totalWithdrawnRupees = 0;
+  double? _totalEarnedRupees;
+  double? _pendingPayoutRupees;
+  double? _totalWithdrawnRupees;
 
   @override
   void initState() {
@@ -58,13 +59,13 @@ class _WorkerEarningsPayoutScreenState
       if (paymentAccount == null || availPaise is! num) {
         throw const FormatException('payment account returned no data');
       }
-      final earnedPaise = paymentAccount['totalEarnedPaise'] as num? ?? 0;
-      final pendingPaise = paymentAccount['pendingPayoutPaise'] as num? ?? 0;
-      final withdrawnPaise = paymentAccount['totalWithdrawnPaise'] as num? ?? 0;
+      final earnedPaise = paymentAccount['totalEarnedPaise'] as num?;
+      final pendingPaise = paymentAccount['pendingPayoutPaise'] as num?;
+      final withdrawnPaise = paymentAccount['totalWithdrawnPaise'] as num?;
       _availableBalanceRupees = availPaise / 100.0;
-      _totalEarnedRupees = earnedPaise / 100.0;
-      _pendingPayoutRupees = pendingPaise / 100.0;
-      _totalWithdrawnRupees = withdrawnPaise / 100.0;
+      _totalEarnedRupees = earnedPaise == null ? null : earnedPaise / 100.0;
+      _pendingPayoutRupees = pendingPaise == null ? null : pendingPaise / 100.0;
+      _totalWithdrawnRupees = withdrawnPaise == null ? null : withdrawnPaise / 100.0;
       _payoutPause = await _repository.fetchPayoutPauseReason();
       _payoutHistory = await _repository.fetchPayouts(throwOnError: _repository.isLoggedInNotifier.value);
       _paymentMethods = await _repository.fetchPaymentMethods(throwOnError: true);
@@ -82,7 +83,7 @@ class _WorkerEarningsPayoutScreenState
 
   String _payoutStatus(Map p) {
     const known = {'REQUESTED', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED'};
-    final status = p['status']?.toString() ?? 'PROCESSING';
+    final status = p['status']?.toString() ?? '—';
     final text = known.contains(status) ? tr('worker.earnings_payout.status_${status.toLowerCase()}') : status;
     final reason = p['failureReason']?.toString() ?? '';
     return status == 'FAILED' && reason.isNotEmpty ? '$text: $reason' : text;
@@ -406,28 +407,27 @@ class _WorkerEarningsPayoutScreenState
                   ),
                 ),
                 const Divider(height: 28),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                if (_totalEarnedRupees != null)
+                Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8,
                   children: [
                     Text(tr('worker.earnings_payout.total_completed_earnings')),
-                    Text(tr('worker.earnings_payout.totalearnedrupees', {'totalEarnedRupees': rupeeText(_totalEarnedRupees)}), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(tr('worker.earnings_payout.totalearnedrupees', {'totalEarnedRupees': rupeeText(_totalEarnedRupees!)}), style: const TextStyle(fontWeight: FontWeight.bold)),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                if (_totalWithdrawnRupees != null)
+                Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8,
                   children: [
                     Text(tr('worker.earnings_payout.total_payouts_settled')),
-                    Text(tr('worker.earnings_payout.totalwithdrawnrupees', {'totalWithdrawnRupees': rupeeText(_totalWithdrawnRupees)}), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(tr('worker.earnings_payout.totalwithdrawnrupees', {'totalWithdrawnRupees': rupeeText(_totalWithdrawnRupees!)}), style: const TextStyle(fontWeight: FontWeight.bold)),
                   ],
                 ),
-                if (_pendingPayoutRupees > 0) ...[
+                if (_pendingPayoutRupees != null && _pendingPayoutRupees! > 0) ...[
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(tr('worker.earnings_payout.pending_in_flight_payout')),
-                      Text(tr('worker.earnings_payout.pendingpayoutrupees', {'pendingPayoutRupees': rupeeText(_pendingPayoutRupees)}), style: const TextStyle(color: FixKaroDesignSystem.warningAmber, fontWeight: FontWeight.bold)),
+                  Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8,
+                  children: [
+                    Text(tr('worker.earnings_payout.pending_in_flight_payout')),
+                      Text(tr('worker.earnings_payout.pendingpayoutrupees', {'pendingPayoutRupees': rupeeText(_pendingPayoutRupees!)}), style: const TextStyle(color: FixKaroDesignSystem.warningAmber, fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ],
@@ -457,7 +457,7 @@ class _WorkerEarningsPayoutScreenState
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) return tr('worker.earnings_payout.please_enter_an_amount');
                       final amt = double.tryParse(val.trim());
-                      if (amt == null || amt <= 0) return tr('worker.earnings_payout.enter_a_valid_amount');
+                      if (amt == null || !amt.isFinite || amt <= 0 || !RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(val.trim())) return tr('worker.earnings_payout.enter_a_valid_amount');
                       if (amt > _availableBalanceRupees) {
                         return tr('worker.earnings_payout.amount_exceeds_available_balance');
                       }

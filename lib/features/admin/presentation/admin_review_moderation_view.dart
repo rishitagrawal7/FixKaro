@@ -116,8 +116,8 @@ class _AdminReviewModerationViewState extends State<AdminReviewModerationView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
               children: [
                 const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -140,7 +140,7 @@ class _AdminReviewModerationViewState extends State<AdminReviewModerationView> {
               ],
             ),
             const SizedBox(height: 20),
-            Row(
+            Wrap(runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 DropdownButton<String>(
                   dropdownColor: const Color(0xFF1E293B),

@@ -20,7 +20,7 @@ import { Prisma, PrismaClient, BookingStatus } from '@prisma/client';
 import { z } from 'zod';
 import { enforceBookingRules, enforcePaymentRules } from './b17-app-control-extended.controller.js';
 import { calculateAuthoritativeQuote } from '../services/pricing.service.js';
-import { getBookingWorkerLocationAndEta } from '../services/location-distance.service.js';
+import { getBookingWorkerLocationAndEta, isAreaBookable } from '../services/location-distance.service.js';
 import { transitionBookingStatus, notifyBookingStatus } from '../services/booking-state.service.js';
 import { isPushConfigured } from '../services/push.service.js';
 import { notifyEligibleWorkers, reassignBookingToNextCandidate } from '../services/worker-dispatch.service.js';
@@ -431,7 +431,7 @@ export async function createBookingHandler(request: FastifyRequest, reply: Fasti
       const areaRecord = typeof (prisma as any).serviceArea.findFirst === 'function'
         ? await (prisma as any).serviceArea.findFirst({ where: { pincode: addressRecord.pincode } })
         : await (prisma as any).serviceArea.findUnique({ where: { pincode: addressRecord.pincode } });
-      if (areaRecord && (areaRecord.isEnabled === false || areaRecord.isServiceable === false)) {
+      if (areaRecord && !isAreaBookable(areaRecord)) {
         return reply.status(503).send({
           success: false,
           error: {
@@ -2552,7 +2552,7 @@ export async function createCustomerDisputeHandler(request: FastifyRequest, repl
 }
 
 /**
- * Customer or assigned worker fetches dispute tickets for a specific booking.
+ * Customer or admin fetches dispute tickets for a specific booking.
  */
 export async function getCustomerDisputesHandler(request: FastifyRequest, reply: FastifyReply) {
   const { id: bookingId } = request.params as { id: string };
@@ -2571,21 +2571,7 @@ export async function getCustomerDisputesHandler(request: FastifyRequest, reply:
 
   // Authorization check: booking customer, assigned worker, or admin
   const isCustomerOwner = booking.customer?.userId === request.user!.userId || booking.customerId === request.user!.userId;
-  let isAssignedWorker = false;
-
-  if ((prisma as any).auditLog) {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: booking.id,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-    isAssignedWorker = assignedWorkerId === request.user!.userId;
-  }
-
-  if (!isCustomerOwner && !isAssignedWorker && request.user!.role !== 'ADMIN') {
+  if (!isCustomerOwner && request.user!.role !== 'ADMIN') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'You are not authorized to view disputes for this booking.', requestId: request.id }
@@ -2637,20 +2623,7 @@ export async function addCustomerDisputeMessageHandler(request: FastifyRequest, 
   }
 
   const isCustomerOwner = booking.customer?.userId === request.user!.userId || booking.customerId === request.user!.userId;
-  let isAssignedWorker = false;
-  if ((prisma as any).auditLog) {
-    const assignmentLog = await prisma.auditLog.findFirst({
-      where: {
-        entityId: booking.id,
-        action: { in: ['WORKER_ACCEPTED_JOB', 'ADMIN_WORKER_ASSIGNED', 'WORKER_DISPATCH_ASSIGNED', 'WORKER_REASSIGNED'] }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-    const assignedWorkerId = assignmentLog?.actorId || (assignmentLog?.newState as any)?.workerUserId;
-    isAssignedWorker = assignedWorkerId === request.user!.userId;
-  }
-
-  if (!isCustomerOwner && !isAssignedWorker && request.user!.role !== 'ADMIN') {
+  if (!isCustomerOwner && request.user!.role !== 'ADMIN') {
     return reply.status(403).send({
       success: false,
       error: { code: 'FORBIDDEN', message: 'You are not authorized to send messages on this dispute.', requestId: request.id }

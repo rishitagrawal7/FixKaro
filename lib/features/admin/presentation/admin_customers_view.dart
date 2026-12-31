@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/fixkaro_theme.dart';
@@ -113,16 +114,18 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
           ),
           child: LayoutBuilder(
             builder: (ctx, constraints) {
-              final isNarrow = constraints.maxWidth < 700;
+              final width = constraints.maxWidth;
+              final columns = width >= 630 ? 5 : (width >= 380 ? 3 : 2);
+              final cardWidth = (width - (columns - 1) * 12) / columns;
               return Wrap(
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  _buildMetricCard('Total Customers', '$totalCust', Icons.people_outline, const Color(0xFFF4F4F5), isNarrow),
-                  _buildMetricCard('Active Accounts', '$activeCust', Icons.check_circle_outline, FixKaroDesignSystem.successGreen, isNarrow),
-                  _buildMetricCard('New (30d)', '$newCust', Icons.person_add_alt_rounded, FixKaroTheme.softFawn, isNarrow),
-                  _buildMetricCard('Blocked / Suspended', '$blockedCust', Icons.block_rounded, FixKaroDesignSystem.errorRose, isNarrow),
-                  _buildMetricCard('Active Jobs', '$activeJobsCust', Icons.work_outline, FixKaroDesignSystem.warningAmber, isNarrow),
+                  _buildMetricCard('Total Customers', '$totalCust', Icons.people_outline, const Color(0xFFF4F4F5), cardWidth),
+                  _buildMetricCard('Active Accounts', '$activeCust', Icons.check_circle_outline, FixKaroDesignSystem.successGreen, cardWidth),
+                  _buildMetricCard('New (30d)', '$newCust', Icons.person_add_alt_rounded, FixKaroTheme.softFawn, cardWidth),
+                  _buildMetricCard('Blocked / Suspended', '$blockedCust', Icons.block_rounded, FixKaroDesignSystem.errorRose, cardWidth),
+                  _buildMetricCard('Active Jobs', '$activeJobsCust', Icons.work_outline, FixKaroDesignSystem.warningAmber, cardWidth),
                 ],
               );
             },
@@ -165,32 +168,31 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
 
               // Filter Chips Row
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    const Text('Filter Status: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF9CA3AF))),
-                    const SizedBox(width: 8),
-                    _buildFilterChip('ALL', 'All Accounts'),
-                    const SizedBox(width: 6),
-                    _buildFilterChip('ACTIVE', 'Active Only'),
-                    const SizedBox(width: 6),
-                    _buildFilterChip('NEW', 'New Registrations'),
-                    const SizedBox(width: 6),
-                    _buildFilterChip('BLOCKED', 'Blocked / Suspended'),
-                    const SizedBox(width: 12),
-                    FilterChip(
-                      label: const Text('Hide Test Customers', style: TextStyle(fontSize: 12)),
-                      selected: _hideTestCustomers,
-                      selectedColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
-                      checkmarkColor: FixKaroTheme.softFawn,
-                      onSelected: (val) => setState(() => _hideTestCustomers = val),
-                    ),
-                  ],
-                ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: 6,
+                children: [
+                  const Text('Filter Status: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF9CA3AF))),
+                  const SizedBox(width: 8),
+                  _buildFilterChip('ALL', 'All Accounts'),
+                  const SizedBox(width: 6),
+                  _buildFilterChip('ACTIVE', 'Active Only'),
+                  const SizedBox(width: 6),
+                  _buildFilterChip('NEW', 'New Registrations'),
+                  const SizedBox(width: 6),
+                  _buildFilterChip('BLOCKED', 'Blocked / Suspended'),
+                  const SizedBox(width: 12),
+                  FilterChip(
+                    label: const Text('Hide Test Customers', style: TextStyle(fontSize: 12)),
+                    selected: _hideTestCustomers,
+                    selectedColor: FixKaroTheme.softFawn.withValues(alpha: 0.2),
+                    checkmarkColor: FixKaroTheme.softFawn,
+                    onSelected: (val) => setState(() => _hideTestCustomers = val),
+                  ),
+                ],
               ),
             ],
           ),
@@ -379,10 +381,10 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
     );
   }
 
-  Widget _buildMetricCard(String title, String value, IconData icon, Color color, bool isNarrow) {
+  Widget _buildMetricCard(String title, String value, IconData icon, Color color, double cardWidth) {
     return Container(
-      width: isNarrow ? double.infinity : 190,
-      padding: const EdgeInsets.all(12),
+      width: cardWidth,
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: const Color(0xFF1F2937),
         borderRadius: BorderRadius.circular(10),
@@ -390,6 +392,7 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
       ),
       child: Row(
         children: [
+          if (cardWidth >= 200) ...[
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
@@ -399,12 +402,13 @@ class _AdminCustomersViewState extends State<AdminCustomersView> {
             child: Icon(icon, color: color, size: 20),
           ),
           const SizedBox(width: 10),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
-                Text(title, overflow: TextOverflow.ellipsis, maxLines: 1, style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
+                Text(title, style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
               ],
             ),
           ),
@@ -622,7 +626,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
               const SizedBox(height: 16),
 
               // Tab Selector
-              TabBar(
+              AdminSectionTabs(TabBar(
                 controller: _tabController,
                 labelColor: FixKaroTheme.carbonBlack,
                 unselectedLabelColor: FixKaroTheme.mutedText,
@@ -635,7 +639,7 @@ class _CustomerOperationsDetailSheetState extends State<CustomerOperationsDetail
                   Tab(text: 'Activity Timeline'),
                   Tab(text: 'Support & Disputes'),
                 ],
-              ),
+              )),
             ],
           ),
         ),

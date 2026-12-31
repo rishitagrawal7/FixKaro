@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_analytics_repository.dart';
 
@@ -165,7 +166,7 @@ class _AdminAnalyticsViewState extends State<AdminAnalyticsView>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Analytics & Intelligence Hub'),
-        bottom: TabBar(
+        bottom: AdminSectionTabs(TabBar(
           controller: _tabController,
           isScrollable: true,
           tabs: const [
@@ -176,7 +177,7 @@ class _AdminAnalyticsViewState extends State<AdminAnalyticsView>
             Tab(key: Key('tab_supply'), text: 'Supply & Areas'),
             Tab(key: Key('tab_margins'), text: 'Margins & Reports'),
           ],
-        ),
+        )),
         actions: [
           IconButton(
             key: const Key('btn_refresh_analytics'),

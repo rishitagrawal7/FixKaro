@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
 import '../data/admin_governance_repository.dart';
 import 'admin_two_step_card.dart';
@@ -188,7 +189,7 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Governance & Security'),
-        bottom: TabBar(
+        bottom: AdminSectionTabs(TabBar(
           controller: _tabController,
           isScrollable: true,
           tabs: const [
@@ -198,7 +199,7 @@ class _AdminGovernanceViewState extends State<AdminGovernanceView>
             Tab(key: Key('tab_security'), text: 'Security & 2FA'),
             Tab(key: Key('tab_checklist'), text: 'Prod Checklist'),
           ],
-        ),
+        )),
         actions: [
           IconButton(
             key: const Key('btn_refresh_gov'),

@@ -391,79 +391,77 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
           color: AdminEditorialTheme.background,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final chips = SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('All'),
-                      selected: _statusFilter == null,
-                      selectedColor: AdminEditorialTheme.accentGold,
-                      backgroundColor: AdminEditorialTheme.surface,
-                      labelStyle: TextStyle(
-                        color: _statusFilter == null ? Colors.black : AdminEditorialTheme.textSecondary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                      onSelected: (val) {
-                        if (val) setState(() => _statusFilter = null);
-                      },
+              final chips = Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('All'),
+                    selected: _statusFilter == null,
+                    selectedColor: AdminEditorialTheme.accentGold,
+                    backgroundColor: AdminEditorialTheme.surface,
+                    labelStyle: TextStyle(
+                      color: _statusFilter == null ? Colors.black : AdminEditorialTheme.textSecondary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
                     ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text('Pending'),
-                      selected: _statusFilter == 'PENDING',
-                      selectedColor: AdminEditorialTheme.accentGold,
-                      backgroundColor: AdminEditorialTheme.surface,
-                      labelStyle: TextStyle(
-                        color: _statusFilter == 'PENDING' ? Colors.black : AdminEditorialTheme.textSecondary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                      onSelected: (val) {
-                        if (val) setState(() => _statusFilter = 'PENDING');
-                      },
+                    onSelected: (val) {
+                      if (val) setState(() => _statusFilter = null);
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Pending'),
+                    selected: _statusFilter == 'PENDING',
+                    selectedColor: AdminEditorialTheme.accentGold,
+                    backgroundColor: AdminEditorialTheme.surface,
+                    labelStyle: TextStyle(
+                      color: _statusFilter == 'PENDING' ? Colors.black : AdminEditorialTheme.textSecondary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
                     ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text('Verified'),
-                      selected: _statusFilter == 'VERIFIED',
-                      selectedColor: AdminEditorialTheme.accentGold,
-                      backgroundColor: AdminEditorialTheme.surface,
-                      labelStyle: TextStyle(
-                        color: _statusFilter == 'VERIFIED' ? Colors.black : AdminEditorialTheme.textSecondary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                      onSelected: (val) {
-                        if (val) setState(() => _statusFilter = 'VERIFIED');
-                      },
+                    onSelected: (val) {
+                      if (val) setState(() => _statusFilter = 'PENDING');
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Verified'),
+                    selected: _statusFilter == 'VERIFIED',
+                    selectedColor: AdminEditorialTheme.accentGold,
+                    backgroundColor: AdminEditorialTheme.surface,
+                    labelStyle: TextStyle(
+                      color: _statusFilter == 'VERIFIED' ? Colors.black : AdminEditorialTheme.textSecondary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
                     ),
-                    const SizedBox(width: 8),
-                    FilterChip(
-                      label: const Text('Hide Test'),
-                      selected: _hideTestWorkers,
-                      selectedColor: const Color(0xFFD97706),
-                      onSelected: (val) => setState(() => _hideTestWorkers = val),
+                    onSelected: (val) {
+                      if (val) setState(() => _statusFilter = 'VERIFIED');
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    label: const Text('Hide Test'),
+                    selected: _hideTestWorkers,
+                    selectedColor: const Color(0xFFD97706),
+                    onSelected: (val) => setState(() => _hideTestWorkers = val),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Suspended'),
+                    selected: _statusFilter == 'SUSPENDED',
+                    selectedColor: AdminEditorialTheme.accentGold,
+                    backgroundColor: AdminEditorialTheme.surface,
+                    labelStyle: TextStyle(
+                      color: _statusFilter == 'SUSPENDED' ? Colors.black : AdminEditorialTheme.textSecondary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
                     ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text('Suspended'),
-                      selected: _statusFilter == 'SUSPENDED',
-                      selectedColor: AdminEditorialTheme.accentGold,
-                      backgroundColor: AdminEditorialTheme.surface,
-                      labelStyle: TextStyle(
-                        color: _statusFilter == 'SUSPENDED' ? Colors.black : AdminEditorialTheme.textSecondary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                      onSelected: (val) {
-                        if (val) setState(() => _statusFilter = 'SUSPENDED');
-                      },
-                    ),
-                  ],
-                ),
+                    onSelected: (val) {
+                      if (val) setState(() => _statusFilter = 'SUSPENDED');
+                    },
+                  ),
+                ],
               );
 
               final searchField = TextField(
@@ -500,7 +498,7 @@ class _AdminWorkersViewState extends State<AdminWorkersView> {
                 children: [
                   Expanded(child: searchField),
                   const SizedBox(width: 16),
-                  chips,
+                  Flexible(flex: 3, child: chips),
                 ],
               );
             },

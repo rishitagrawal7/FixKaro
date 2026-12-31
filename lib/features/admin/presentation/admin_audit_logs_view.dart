@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/l10n/strings_admin_audit.dart';
+import '../../../core/services/localization_service.dart';
 import '../../../core/design_system/fixkaro_design_system.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
 import '../data/admin_repository.dart';
@@ -27,6 +29,7 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
   @override
   void initState() {
     super.initState();
+    FixKaroLocalization.addStrings(adminAuditStrings);
     if (widget.initialLogs != null) {
       _logs = widget.initialLogs!;
       _isLoading = false;
@@ -58,7 +61,7 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Failed to load system audit trails.';
+          _errorMessage = tr('audit.failed');
         });
       }
     }
@@ -99,7 +102,7 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: 'Search audit records by action, actor, or entity...',
+                    hintText: tr('audit.search'),
                     prefixIcon: const Icon(Icons.search_rounded, size: 20),
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -111,7 +114,7 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
               const SizedBox(width: 12),
               IconButton(
                 icon: const Icon(Icons.refresh_rounded),
-                tooltip: 'Refresh',
+                tooltip: tr('audit.refresh'),
                 onPressed: _loadLogs,
               ),
             ],
@@ -122,17 +125,24 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
         // Logs List Body
         Expanded(
           child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Padding(padding: EdgeInsets.all(16), child: FixKaroListSkeleton())
               : _errorMessage != null
                   ? FixKaroErrorState(
                       message: _errorMessage!,
                       onRetry: _loadLogs,
                     )
                   : filtered.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: FixKaroEmptyState(
-                            title: 'No Audit Records',
-                            description: 'No immutable platform audit entries matched your query.',
+                            title: tr('audit.empty'),
+                            description: tr(query.isEmpty ? 'audit.no_entries' : 'audit.no_results'),
+                            action: TextButton(
+                              onPressed: query.isEmpty ? _loadLogs : () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                              child: Text(tr(query.isEmpty ? 'audit.refresh' : 'clear_search_filters')),
+                            ),
                           ),
                         )
                       : ListView.separated(
@@ -168,16 +178,12 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Row(
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 4,
                                           children: [
-                                            Expanded(
-                                              child: Text(
-                                                action.replaceAll('_', ' '),
-                                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
+                                            Text(action.replaceAll('_', ' '),
+                                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                             Text(
                                               timestamp.length >= 19 ? timestamp.substring(0, 19).replaceAll('T', ' ') : timestamp,
                                               style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
@@ -185,9 +191,9 @@ class _AdminAuditLogsViewState extends State<AdminAuditLogsView> {
                                           ],
                                         ),
                                         const SizedBox(height: 4),
-                                        Text('Actor ID: $actor', style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12)),
-                                        Text('Target: $entityType ($entityId)', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
-                                        Text('Audit Log ID: $id', style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
+                                        Text(tr('audit.actor', {'actor': actor}), style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12)),
+                                        Text(tr('audit.target', {'target': '$entityType ($entityId)'}), style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+                                        Text(tr('audit.id', {'id': id}), style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 11)),
                                         if ((l['reason']?.toString() ?? (l['newState'] is Map ? (l['newState'] as Map)['reason']?.toString() : null) ?? (l['oldState'] is Map ? (l['oldState'] as Map)['reason']?.toString() : null)) != null) ...[
                                           const SizedBox(height: 6),
                                           Container(

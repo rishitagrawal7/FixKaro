@@ -100,14 +100,18 @@ class WorkerRepository {
     }).toList();
   }
 
+  String? get _workerId => _storage.getString(WorkerApiClient.keyUserId);
+  bool _sameWorker(String? owner) => isLoggedInNotifier.value && owner == _workerId;
+
   void _initData() {
     isLoggedInNotifier.value =
         _api.accessToken != null && _api.accessToken!.isNotEmpty;
 
+    unawaited(WorkerOfflineSyncService.instance.ready);
     _loadProfileFromStorage();
 
     if (isLoggedInNotifier.value && isRegistered) {
-      refreshProfileFromBackend();
+      WorkerOfflineSyncService.instance.ready.then((_) => refreshProfileFromBackend());
     }
 
     notificationsNotifier.value = [];
@@ -118,7 +122,19 @@ class WorkerRepository {
   void _loadProfileFromStorage() {
     final profileJson = _storage.getJson(_keyProfile);
     if (profileJson != null) {
-      profileNotifier.value = WorkerProfile.fromJson(profileJson);
+      final sync = WorkerOfflineSyncService.instance;
+      final cached = WorkerProfile.fromJson(profileJson);
+      if (sync.needsRefresh || sync.loadingOldQueue) {
+        final hidden = cached.copyWith(todayEarnings:0, weekEarnings:0, monthEarnings:0,ledgerConfirmed:false);
+        profileNotifier.value = hidden;
+        sync.ready.then((_) {
+          if (!sync.needsRefresh && identical(profileNotifier.value,hidden)) {
+            profileNotifier.value = cached;
+          }
+        });
+      } else {
+        profileNotifier.value = cached;
+      }
     }
   }
 
@@ -197,6 +213,7 @@ class WorkerRepository {
       final tokensJson = data['tokens'] as Map<String, dynamic>;
       final user = WorkerAuthUser.fromJson(userJson);
 
+      await WorkerOfflineSyncService.instance.bindWorker(user.id);
       await _api.saveAuthSession(
         user: user,
         accessToken: tokensJson['accessToken'] as String,
@@ -248,6 +265,7 @@ class WorkerRepository {
       final data = await _api.truecallerVerify(authorizationCode: authorizationCode, state: state, codeVerifier: codeVerifier);
       final tokensJson = data['tokens'] as Map<String, dynamic>;
       final user = WorkerAuthUser.fromJson(data['user'] as Map<String, dynamic>);
+      await WorkerOfflineSyncService.instance.bindWorker(user.id);
       await _api.saveAuthSession(
         user: user,
         accessToken: tokensJson['accessToken'] as String,
@@ -274,7 +292,9 @@ class WorkerRepository {
     if (!isLoggedInNotifier.value) return;
 
     try {
+      final owner = _workerId;
       final data = await _api.fetchProfile();
+      if (!_sameWorker(owner)) return;
       final phone = _api.getStoredUser()?.phone ?? profileNotifier.value.phone;
       final merged = _mergeBackendProfile(data, phone: phone);
       await _persistProfile(merged);
@@ -330,7 +350,8 @@ class WorkerRepository {
       cashLimit: limitPaise != null ? limitPaise / 100.0 : local.cashLimit,
       pendingJobCount: (data['pendingJobCount'] as num?)?.toInt() ?? local.pendingJobCount,
       unreadNotifCount: (data['unreadNotifCount'] as num?)?.toInt() ?? local.unreadNotifCount,
-      monthEarnings: (data['monthEarnings'] as num?)?.toDouble() ?? local.monthEarnings,
+      monthEarnings: WorkerOfflineSyncService.instance.needsRefresh
+          ? local.monthEarnings : (data['monthEarnings'] as num?)?.toDouble() ?? local.monthEarnings,
       verificationStatus: data['verificationStatus'] as String? ?? local.verificationStatus,
       serviceAreaCount: (data['serviceAreaCount'] as num?)?.toInt() ?? local.serviceAreaCount,
       lastCacheUpdatedAt: DateTime.now(),
@@ -638,7 +659,9 @@ class WorkerRepository {
   Future<WorkerTask?> fetchActiveJobFromBackend() async {
     if (!isLoggedInNotifier.value) return null;
     try {
+      final owner = _workerId;
       final res = await _api.fetchActiveJob();
+      if (!_sameWorker(owner)) return null;
       final data = res['data'] as Map<String, dynamic>?;
       if (data != null) {
         final activeTask = WorkerTask.fromBackendJson(data);
@@ -699,6 +722,9 @@ class WorkerRepository {
     if (!isLoggedInNotifier.value) return [];
     try {
       final res = await _api.fetchJobHistory(status: statusFilter);
+      if (WorkerOfflineSyncService.instance.needsRefresh && (res['success'] != true || res['data'] is! List)) {
+        throw const FormatException();
+      }
       final data = res['data'] as List<dynamic>? ?? [];
       return data
           .map((item) => WorkerTask.fromBackendJson(item as Map<String, dynamic>))
@@ -724,6 +750,10 @@ class WorkerRepository {
 
   Future<void> refreshTasksFromBackend() async {
     if (!isLoggedInNotifier.value) return;
+    final recovery = WorkerOfflineSyncService.instance;
+    final owner = _storage.getString(WorkerApiClient.keyUserId);
+    if (!recovery.loaded) await recovery.ready;
+    if (!isLoggedInNotifier.value || owner != _storage.getString(WorkerApiClient.keyUserId)) return;
     if (_refreshesRunning++ == 0) {
       _taskFetchFailed = false;
       _historyFetchFailed = false;
@@ -741,12 +771,69 @@ class WorkerRepository {
     await _mergeHistory();
     if (--_refreshesRunning > 0) return;
     if (!_taskFetchFailed) _tasksLoaded = true;
+    if (!_taskFetchFailed && !_historyFetchFailed && recovery.needsRefresh && owner != null) {
+      await _restoreEarnings(owner);
+    }
     tasksLoadNotifier.value = (loading: false, failed: _taskFetchFailed, historyFailed: _historyFetchFailed);
+  }
+
+  // Recover only from a complete ledger snapshot. Payouts and referrals
+  // are separate accounts, and a missing page is not zero earnings.
+  Future<void> _restoreEarnings(String owner) async {
+    final sync = WorkerOfflineSyncService.instance;
+    final session = sync.generation;
+    final revision = sync.revision;
+    final now = WorkerProfile.clock();
+    final day = DateTime(now.year, now.month, now.day);
+    final week = DateTime(now.year, now.month, now.day - now.weekday + 1);
+    final month = DateTime(now.year, now.month);
+    final start = week.isBefore(month) ? week : month;
+    final ids = <String>{};
+    int? records;
+    var todayTotal = 0, weekTotal = 0, monthTotal = 0;
+    bool active() => sync.generation == session && sync.revision == revision && isLoggedInNotifier.value &&
+        _storage.getString(WorkerApiClient.keyUserId) == owner &&
+        WorkerOfflineSyncService.instance.needsRefresh;
+    try {
+      for (var page = 1; active(); page++) {
+        final res = await _api.fetchEarningsTransactions(
+          startDate:start.toUtc().toIso8601String(),endDate:now.toUtc().toIso8601String(),page:page);
+        if (!active() || res['success'] != true) return;
+        final data = res['data'] as Map;
+        final pagination = data['pagination'] as Map;
+        records ??= pagination['totalRecords'] as int;
+        final pages = pagination['totalPages'] as int;
+        if (pagination['page'] != page || pages < page || pagination['totalRecords'] != records) return;
+        final rows = data['transactions'] as List;
+        if (rows.isEmpty && records != 0) return;
+        for (final row in rows) {
+          if (!ids.add(row['id'] as String) || ids.length > records) return;
+          if (row['accountType'] == 'PAYOUT' || row['accountType'] == 'REFERRAL_REWARD') continue;
+          if (row['accountType'] != 'WORKER_EARNING') return;
+          final amount = row['workerEarningPaise'] as int;
+          final date = DateTime.parse(row['createdAt'] as String).toLocal();
+          if (date.isBefore(start) || date.isAfter(now)) return;
+          if (!date.isBefore(day)) todayTotal += amount;
+          if (!date.isBefore(week)) weekTotal += amount;
+          if (!date.isBefore(month)) monthTotal += amount;
+        }
+        if (page == pages) break;
+      }
+      if (!active() || ids.length != records) return;
+      await _persistProfile(profileNotifier.value.copyWith(ledgerConfirmed:true,
+        todayEarnings:todayTotal/100, weekEarnings:weekTotal/100,
+        monthEarnings:monthTotal/100, earningsDate:now));
+      if (active()) await WorkerOfflineSyncService.instance.confirmed(owner);
+    } catch (_) {
+      // The persistent banner stays until a complete refresh succeeds.
+    }
   }
 
   /// Finished and cancelled jobs, for the Completed tab, receipts and cash collection.
   Future<void> _mergeHistory() async {
+    final owner = _workerId;
     final history = await fetchJobHistoryFromBackend();
+    if (!_sameWorker(owner)) return;
     if (history.isEmpty) return;
     final ids = history.map((t) => t.id).toSet();
     tasksNotifier.value = [...tasksNotifier.value.where((t) => !ids.contains(t.id)), ...history];
@@ -756,7 +843,12 @@ class WorkerRepository {
   Future<List<WorkerTask>> fetchAssignedJobsFromBackend() async {
     if (!isLoggedInNotifier.value) return tasksNotifier.value;
     try {
+      final owner = _workerId;
       final res = await _api.fetchAssignedJobs();
+      if (!_sameWorker(owner)) return tasksNotifier.value;
+      if (WorkerOfflineSyncService.instance.needsRefresh && (res['success'] != true || res['data'] is! List)) {
+        throw const FormatException();
+      }
       final assigned = (res['data'] as List<dynamic>? ?? [])
           .map((item) => WorkerTask.fromBackendJson(item as Map<String, dynamic>))
           .toList();
@@ -775,7 +867,9 @@ class WorkerRepository {
   Future<List<WorkerTask>> fetchEligibleJobsFromBackend() async {
     if (!isLoggedInNotifier.value) return tasksNotifier.value;
     try {
+      final owner = _workerId;
       final res = await _api.fetchEligibleJobs();
+      if (!_sameWorker(owner)) return tasksNotifier.value;
       final data = res['data'] as List<dynamic>? ?? [];
       final fetchedTasks = data
           .map((item) => WorkerTask.fromBackendJson(item as Map<String, dynamic>))
@@ -893,20 +987,29 @@ class WorkerRepository {
     try {
       final now = DateTime.now();
 
-      if (isLoggedInNotifier.value) {
-        try {
-          await _api.acceptJob(taskId);
-        } catch (e) {
-          // Only the server can give a job: never show it as accepted when it has not
-          debugPrint('WorkerRepository: acceptTask API failed: $e');
-          lastAcceptError = e is ApiException && (e.statusCode == 409 || e.statusCode == 403 || e.outcomeUnknown)
-              ? e.message
-              : tr('worker.task_details.could_not_reach_server');
+      final expires = getTaskById(taskId)?.acceptanceExpiresAt;
+      if (expires != null && !expires.isAfter(now)) {
+        lastAcceptError = tr('worker.dashboard.acceptance_window_expired');
+        return false;
+      }
+      if (!_signedInForAction()) {
+        lastAcceptError = lastActionError;
+        return false;
+      }
+      try {
+        final result = await _api.acceptJob(taskId);
+        if (result['success'] != true || !isLoggedInNotifier.value) {
+          lastAcceptError = tr('err_result_unknown');
           return false;
         }
+      } catch (e) {
+        lastAcceptError = e is ApiException && (e.statusCode == 409 || e.statusCode == 403 || e.outcomeUnknown)
+            ? e.message
+            : tr('worker.task_details.could_not_reach_server');
+        return false;
       }
-
-      if (isLoggedInNotifier.value) await _rememberConfirmed(taskId);
+      await _rememberConfirmed(taskId);
+      if (!isLoggedInNotifier.value) return false;
       tasksNotifier.value = tasksNotifier.value.map((task) {
         if (task.id == taskId) {
           final newTimeline = List<TaskTimelineEntry>.from(task.timeline)
@@ -949,17 +1052,20 @@ class WorkerRepository {
 
   Future<bool> rejectTask(String taskId, String reason) async {
     final now = DateTime.now();
-    lastActionError = null;
+    if (!_signedInForAction()) return false;
 
     // An open offer is only hidden on this phone; a job already given to this worker goes back
     // to dispatch, which only the server can do
     final isOpenOffer = getTaskById(taskId)?.status == WorkerTaskStatus.pending;
     if (isOpenOffer) _dismissedOffers.add(taskId);
-    if (!isOpenOffer && isLoggedInNotifier.value) {
+    if (!isOpenOffer) {
       try {
-        await _api.declineJob(taskId);
+        final result = await _api.declineJob(taskId);
+        if (result['success'] != true || !isLoggedInNotifier.value) {
+          lastActionError = tr('err_result_unknown');
+          return false;
+        }
       } catch (e) {
-        debugPrint('WorkerRepository: declineJob API failed: $e');
         lastActionError = e is ApiException ? e.message : tr('worker.task_details.could_not_reach_server');
         return false;
       }
@@ -983,6 +1089,7 @@ class WorkerRepository {
       return task;
     }).toList();
 
+    if (isOpenOffer) return true;
     // Sync rejection with customer booking repository
     BookingRepository.instance.updateBookingStatus(
       taskId,
@@ -995,15 +1102,16 @@ class WorkerRepository {
   Future<bool> cancelTask(String taskId, String reason) async {
     final now = DateTime.now();
 
-    if (isLoggedInNotifier.value) {
-      lastActionError = null;
-      try {
-        await _api.cancelJob(taskId, reason: reason);
-      } catch (e) {
-        debugPrint('WorkerRepository: cancelJob API failed: $e');
-        lastActionError = e is ApiException ? e.message : tr('worker.task_details.could_not_reach_server');
+    if (!_signedInForAction()) return false;
+    try {
+      final result = await _api.cancelJob(taskId, reason: reason);
+      if (result['success'] != true || !isLoggedInNotifier.value) {
+        lastActionError = tr('err_result_unknown');
         return false;
       }
+    } catch (e) {
+      lastActionError = _jobActionError(e, 'worker.task_details.step_refused');
+      return false;
     }
 
     tasksNotifier.value = tasksNotifier.value.map((task) {
@@ -1128,6 +1236,7 @@ class WorkerRepository {
     if (!_inFlightActions.add(lockKey)) return false;
     try {
       if (!_signedInForAction()) return false;
+      final owner = _workerId;
       final now = WorkerProfile.clock();
       double earnedAmount = 0.0;
       try {
@@ -1136,7 +1245,7 @@ class WorkerRepository {
         lastActionError = _jobActionError(e, 'worker.task_details.not_accepted_check_the');
         return false;
       }
-      if (!isLoggedInNotifier.value) return false;
+      if (!_sameWorker(owner)) return false;
 
       final existingTask = getTaskById(taskId);
       final isAlreadyCompletedLocally = existingTask?.status == WorkerTaskStatus.completed;
@@ -1165,11 +1274,19 @@ class WorkerRepository {
 
       if (!isAlreadyCompletedLocally && earnedAmount > 0) {
         final current = profileNotifier.value;
-        final updatedProfile = current.addEarnings(earnedAmount).copyWith(
+        final sync = WorkerOfflineSyncService.instance;
+        final reconcile = owner != null && (current.ledgerConfirmed || sync.needsRefresh);
+        final updatedProfile = (reconcile
+            ? current.copyWith(ledgerConfirmed:false, todayEarnings:0, weekEarnings:0, monthEarnings:0)
+            : current.addEarnings(earnedAmount)).copyWith(
           totalJobsCompleted: current.totalJobsCompleted + 1,
         );
         profileNotifier.value = updatedProfile;
         _storage.setJson(_keyProfile, updatedProfile.toJson());
+        if (reconcile) {
+          await sync.requireRefresh();
+          if (_sameWorker(owner)) unawaited(refreshTasksFromBackend());
+        }
       }
 
       // Sync completion with customer booking repository
@@ -1420,12 +1537,15 @@ class WorkerRepository {
           _payoutKeys
               .putIfAbsent(amountPaise, () => (key: 'payout_${amountPaise}_${DateTime.now().microsecondsSinceEpoch}', before: _seenPayoutIds))
               .key;
-      await _api.requestPayout(amountPaise: amountPaise, idempotencyKey: key);
+      final result = await _api.requestPayout(amountPaise: amountPaise, idempotencyKey: key);
+      if (result['success'] != true || !isLoggedInNotifier.value) {
+        _lastPayoutError = tr('err_result_unknown');
+        return false;
+      }
       _payoutKeys.remove(amountPaise);
       return true;
     } catch (e) {
       _lastPayoutError = e is ApiException ? e.message : tr('err_generic');
-      debugPrint('WorkerRepository: requestPayout failed: $e');
       return false;
     }
   }

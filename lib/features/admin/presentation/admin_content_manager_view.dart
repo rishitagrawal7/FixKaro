@@ -1,3 +1,4 @@
+import 'widgets/admin_section_tabs.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_widgets.dart';
@@ -721,7 +722,7 @@ class _AdminContentManagerViewState extends State<AdminContentManagerView>
           // ─── TABS HEADER ───────────────────────────────────────────
           Container(
             color: const Color(0xFF141720),
-            child: TabBar(
+            child: AdminSectionTabs(TabBar(
               controller: _tabController,
               isScrollable: true,
               tabAlignment: TabAlignment.start,
@@ -729,7 +730,7 @@ class _AdminContentManagerViewState extends State<AdminContentManagerView>
               labelColor: const Color(0xFF60A5FA),
               unselectedLabelColor: const Color(0xFF94A3B8),
               tabs: _tabs.map((t) => Tab(text: t)).toList(),
-            ),
+            )),
           ),
 
           // ─── TAB VIEWS ─────────────────────────────────────────────

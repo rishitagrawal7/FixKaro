@@ -1,10 +1,12 @@
 import '../../../core/widgets/session_ended.dart';
 import '../../../core/network/api_client.dart';
 import 'dart:async';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import '../../../core/config/admin_feature_flags.dart';
 import '../../../core/design_system/admin_editorial_theme.dart';
 import 'admin_login_view.dart';
+import 'widgets/admin_section_tabs.dart';
 import 'admin_coupons_view.dart';
 import 'admin_notification_bell_dialog.dart';
 import 'admin_b15_ops_views.dart';
@@ -310,7 +312,8 @@ enum AdminNavSection {
 }
 
 class AdminShell extends StatefulWidget {
-  const AdminShell({super.key});
+  const AdminShell({super.key, this.initialSection = AdminNavSection.dashboard});
+  final AdminNavSection initialSection;
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -318,7 +321,7 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   final AdminRepository _repository = AdminRepository.instance;
-  AdminNavSection _selectedSection = AdminNavSection.dashboard;
+  late AdminNavSection _selectedSection;
   bool _sidebarCollapsed = false;
   final TextEditingController _searchController = TextEditingController();
   Timer? _routeCheckTimer;
@@ -370,6 +373,7 @@ class _AdminShellState extends State<AdminShell> {
   @override
   void initState() {
     super.initState();
+    _selectedSection = widget.initialSection;
     _repository.adminContextNotifier.addListener(_onAdminCtxChanged);
     ApiClient.sessionExpired.addListener(_endSession);
     _checkFragment();
@@ -449,18 +453,27 @@ class _AdminShellState extends State<AdminShell> {
 
 
         final screenWidth = MediaQuery.of(context).size.width;
-        final isAutoCollapsed = screenWidth < 700;
+        final isAutoCollapsed = screenWidth < 1200;
         final isCollapsed = _sidebarCollapsed || isAutoCollapsed;
 
         return Theme(
           data: AdminEditorialTheme.darkTheme,
-          child: Scaffold(
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.keyK, control: true): _promptGlobalSearch,
+              const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _promptGlobalSearch,
+            },
+            child: Focus(
+              autofocus: true,
+              canRequestFocus: true,
+              skipTraversal: true,
+              child: Scaffold(
             backgroundColor: const Color(0xFF08080A),
             body: Row(
             children: [
           // ─── LEFT SIDEBAR ──────────────────────────────────────────
           AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
+            duration: isAutoCollapsed ? Duration.zero : const Duration(milliseconds: 200),
             width: isCollapsed ? 72 : 260,
             decoration: const BoxDecoration(
               color: Color(0xFF0D0E12),
@@ -507,7 +520,7 @@ class _AdminShellState extends State<AdminShell> {
                                 'Operations Console',
                                 style: TextStyle(
                                   color: Color(0xFF71717A),
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 1.0,
                                 ),
@@ -706,7 +719,7 @@ class _AdminShellState extends State<AdminShell> {
                                     displayRole,
                                     style: const TextStyle(
                                       color: Color(0xFF94A3B8),
-                                      fontSize: 9,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.bold,
                                     ),
                                     overflow: TextOverflow.ellipsis,
@@ -768,35 +781,11 @@ class _AdminShellState extends State<AdminShell> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                physics: const NeverScrollableScrollPhysics(),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Text(
-                                      'FixKaro',
-                                      style: TextStyle(
-                                        color: Color(0xFF6B7280),
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(
-                                      Icons.chevron_right_rounded,
-                                      color: Color(0xFF4B5563),
-                                      size: 14,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      _getSectionGroup(_selectedSection),
-                                      style: const TextStyle(
-                                        color: Color(0xFF9CA3AF),
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                              Text(
+                                'FixKaro  ›  ${_getSectionGroup(_selectedSection)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
                               ),
                               const SizedBox(height: 2),
                               Text(
@@ -849,9 +838,9 @@ class _AdminShellState extends State<AdminShell> {
                             ),
                           ),
                         ),
-                      if (screenWidth > 600 && screenWidth <= 900)
+                      if (screenWidth <= 900)
                         IconButton(
-                          tooltip: 'Search console',
+                          tooltip: 'Search console (Ctrl+K)',
                           icon: const Icon(Icons.search_rounded, color: Color(0xFF9CA3AF)),
                           onPressed: _promptGlobalSearch,
                         ),
@@ -910,7 +899,7 @@ class _AdminShellState extends State<AdminShell> {
                                 'Backend Active',
                                 style: TextStyle(
                                   color: Color(0xFF34D399),
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -1042,7 +1031,13 @@ class _AdminShellState extends State<AdminShell> {
                         if (viewAsSession != null) {
                           return const AdminViewAsPreviewView();
                         }
-                        return _buildSectionContent(_selectedSection);
+                        return LayoutBuilder(builder: (context, constraints) {
+                          final media = MediaQuery.of(context);
+                          return MediaQuery(
+                            data: media.copyWith(size: constraints.biggest),
+                            child: AdminWorkspace(child: FocusTraversalGroup(child: _buildSectionContent(_selectedSection))),
+                          );
+                        });
                       },
                     ),
                   ),
@@ -1053,6 +1048,8 @@ class _AdminShellState extends State<AdminShell> {
             ],
           ),
         ),
+          ),
+          ),
       );
     },
   );
@@ -1061,12 +1058,12 @@ class _AdminShellState extends State<AdminShell> {
   Widget _buildGroupHeader(String title, bool isCollapsed) {
     if (isCollapsed) return const SizedBox(height: 12);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
       child: Text(
         title,
         style: const TextStyle(
           color: Color(0xFF71717A),
-          fontSize: 9.5,
+          fontSize: 12,
           fontWeight: FontWeight.w800,
           letterSpacing: 1.5,
         ),
@@ -1087,7 +1084,7 @@ class _AdminShellState extends State<AdminShell> {
     final item = Container(
       margin: EdgeInsets.symmetric(
         horizontal: isCollapsed ? 8 : 10,
-        vertical: 2,
+        vertical: 1,
       ),
       decoration: BoxDecoration(
         color: isSelected ? const Color(0xFF18191E) : Colors.transparent,
@@ -1719,14 +1716,14 @@ class _AdminShellState extends State<AdminShell> {
   }
 
   Future<void> _promptGlobalSearch() async {
-    final controller = TextEditingController();
+    var input = '';
     final query = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: const Color(0xFF14151A),
         title: const Text('Search console', style: TextStyle(color: Colors.white)),
         content: TextField(
-          controller: controller,
+          onChanged: (value) => input = value,
           autofocus: true,
           style: const TextStyle(color: Colors.white),
           decoration: const InputDecoration(hintText: 'Booking, customer, worker, or ticket'),
@@ -1734,11 +1731,10 @@ class _AdminShellState extends State<AdminShell> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(dialogContext, controller.text), child: const Text('Search')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, input), child: const Text('Search')),
         ],
       ),
     );
-    controller.dispose();
     if (query != null) await _handleGlobalSearch(query);
   }
 

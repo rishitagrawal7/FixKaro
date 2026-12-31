@@ -135,34 +135,33 @@ class _AdminOmnichannelCommunicationViewState extends State<AdminOmnichannelComm
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             color: const Color(0xFF1E293B),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  const Text('Provider Health: ', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
-                  const SizedBox(width: 8),
-                  if (_providers.isEmpty)
-                    const Text('No providers configured', style: TextStyle(color: Colors.white54))
-                  else
-                    ..._providers.map((p) => Container(
-                          margin: const EdgeInsets.only(right: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: p['healthy'] == true ? Colors.green.withValues(alpha: 0.2) : Colors.red.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: p['healthy'] == true ? Colors.green : Colors.red),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 6,
+              children: [
+                const Text('Provider Health: ', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
+                const SizedBox(width: 8),
+                if (_providers.isEmpty)
+                  const Text('No providers configured', style: TextStyle(color: Colors.white54))
+                else
+                  ..._providers.map((p) => Container(
+                        margin: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: p['healthy'] == true ? Colors.green.withValues(alpha: 0.2) : Colors.red.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: p['healthy'] == true ? Colors.green : Colors.red),
+                        ),
+                        child: Text(
+                          '${p['providerName']} (${p['channel']}): ${p['healthy'] == true ? "HEALTHY" : "DOWN"}',
+                          style: TextStyle(
+                            color: p['healthy'] == true ? Colors.green : Colors.red,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
                           ),
-                          child: Text(
-                            '${p['providerName']} (${p['channel']}): ${p['healthy'] == true ? "HEALTHY" : "DOWN"}',
-                            style: TextStyle(
-                              color: p['healthy'] == true ? Colors.green : Colors.red,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        )),
-                ],
-              ),
+                        ),
+                      )),
+              ],
             ),
           ),
           Container(
