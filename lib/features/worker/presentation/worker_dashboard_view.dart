@@ -1,3 +1,4 @@
+import 'cash_upi_earnings_screen.dart';
 import '../../../core/utils/money_text.dart';
 import 'dart:async';
 
@@ -131,6 +132,14 @@ class WorkerDashboardView extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
 
+                      ListTile(
+                        leading: const Icon(Icons.receipt_long_outlined),
+                        title: Text(tr('worker.cash_upi_earnings.dues')),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => CashUpiEarningsScreen(repository: repository),
+                        )),
+                      ),
                       if (profile.cashLimit > 0 && profile.cashInHand >= profile.cashLimit * 0.7) ...[
                         Container(
                           margin: const EdgeInsets.only(bottom: 12),

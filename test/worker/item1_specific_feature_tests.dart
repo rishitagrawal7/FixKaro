@@ -1,3 +1,4 @@
+import '../support/worker_dues_fake.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -88,7 +89,12 @@ void main() {
     });
 
     testWidgets('D6 UPI QR: CashUpiEarningsScreen renders QrImageView for cashless pay', (tester) async {
-      await tester.pumpWidget(const MaterialApp(home: CashUpiEarningsScreen()));
+      final server = DuesFake()..fields = {
+        'dueToFixKaroPaise': 12345,
+        'collectionConfig': {'enabled':true,'upiId':'fixture@mock'},
+      };
+      final repo = await server.signedIn();
+      await tester.pumpWidget(MaterialApp(home: CashUpiEarningsScreen(repository:repo)));
       await tester.pumpAndSettle();
 
       final qrButton = find.textContaining('QR').first;
@@ -96,6 +102,8 @@ void main() {
       await tester.tap(qrButton);
       await tester.pumpAndSettle();
       expect(find.byType(QrImageView), findsOneWidget);
+      expect(server.reads, 2);
+      expect(find.text('₹123.45'), findsOneWidget);
     });
 
     testWidgets('G2: WorkerTasksView filters job history by search query', (tester) async {
