@@ -1,5 +1,17 @@
 # Worker app gap audit
 
+## Worker follow-up against 629382c
+
+The original rows below describe the audit baseline. For the current Flutter status use this update.
+
+- W01–03 have acknowledgement and failure tests in `worker_pilot_p0_test.dart`. Old offline codes become notices. W15 requires exact cash entry. [[DECIDE]] How should a worker report a discrepancy?
+- W05–07, W10, W13 and W14 have retry, offer, foreground refresh, support, privacy and deletion coverage in `worker_pilot_p1_test.dart` and `worker_offer_recovery_test.dart`. The support job selector submits the booking ID. W16–18 and W20 were already fixed.
+- W12 and W25 now use a localized dues page from Home. The current performance response lacks amount owed, start date and collection config. Keep payment hidden until the server provides them. Verify the destination on a device before enabling it.
+- W04 has the backend separation change in #147. W08 still needs an authoritative offer deadline. W09, W11 and W22–24 require phone checks or founder decisions. The W15 discrepancy policy remains open.
+- `worker_day_tap_test.dart` uses the shared fake for offer, job, exact cash and payout. Arrival and code submission use the repository directly. It does not simulate camera capture, real GPS, push delivery or a bank transfer.
+
+## Original audit
+
 Static audit of `origin/main` at `7d7053f` for the Gwalior cash-on-service pilot. Scope is the partner app and its API contracts. Real OTP, push, uploads and checkout still need a pilot phone and server. The two setup documents were read from Git history because they were absent at this base. The same rows are in [WORKER_GAPS.csv](WORKER_GAPS.csv).
 
 **Pilot verdict: NO-GO.** Close the open P0s and verify OTP and background job alerts before inviting partners. Run the Hindi and English journey on a low-end Android phone from registration and KYC through payout and account deletion.

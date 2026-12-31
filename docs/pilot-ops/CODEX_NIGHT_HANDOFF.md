@@ -156,3 +156,13 @@ Test populated audit records and short panels in a browser, and refresh notifica
 - कार्रवाई करने वाले की आईडी {actor}
 - संबंधित रिकॉर्ड {target}
 - ऑडिट की आईडी {id}
+
+## Worker dues and tap-through
+
+[Worker 3 PR](https://github.com/rishitagrawal7/FixKaro/pulls?q=head%3Acodex-worker-3) starts at 629382c with #158, #153 and #159 included. CI NOT run. The exact reviewed SHA is in the PR body. After fetching, copy the line printed by PowerShell.
+
+~~~powershell
+"review codex-worker-3 at $(git rev-parse origin/codex-worker-3)"
+~~~
+
+Check Home → FixKaro dues. Missing data stays unavailable. Agent 2 owns the dues and payment config fields. Review the Hindi lines in the PR before release. Performance work is on `claude-perf-data`.

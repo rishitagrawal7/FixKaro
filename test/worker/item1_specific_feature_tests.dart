@@ -1,3 +1,5 @@
+import 'package:fixkaro_app/core/services/localization_service.dart';
+import '../support/worker_dues_fake.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -88,7 +90,12 @@ void main() {
     });
 
     testWidgets('D6 UPI QR: CashUpiEarningsScreen renders QrImageView for cashless pay', (tester) async {
-      await tester.pumpWidget(const MaterialApp(home: CashUpiEarningsScreen()));
+      final server = DuesFake()..fields = {
+        'dueToFixKaroPaise': 12345,
+        'collectionConfig': {'enabled':true,'upiId':'fixture@mock'},
+      };
+      final repo = await server.signedIn();
+      await tester.pumpWidget(MaterialApp(home: CashUpiEarningsScreen(repository:repo)));
       await tester.pumpAndSettle();
 
       final qrButton = find.textContaining('QR').first;
@@ -96,6 +103,8 @@ void main() {
       await tester.tap(qrButton);
       await tester.pumpAndSettle();
       expect(find.byType(QrImageView), findsOneWidget);
+      expect(server.reads, 2);
+      expect(find.text('₹123.45'), findsOneWidget);
     });
 
     testWidgets('G2: WorkerTasksView filters job history by search query', (tester) async {
@@ -155,7 +164,7 @@ void main() {
       repo.tasksNotifier.value = prevTasks;
     });
 
-    testWidgets('G4: WorkerMainNavigation SOS button opens confirmation dialog before dispatch', (tester) async {
+    testWidgets('G4: WorkerMainNavigation SOS opens choices without dispatch and can be cancelled', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: WorkerMainNavigation(),
@@ -168,7 +177,16 @@ void main() {
       await tester.tap(sosButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('TRIGGER EMERGENCY SOS'), findsOneWidget);
+      expect(find.text('TRIGGER EMERGENCY SOS'), findsNothing);
+      expect(find.byKey(const Key('worker_sos_title')), findsOneWidget);
+      expect(find.byKey(const Key('sos_honest_note')), findsOneWidget);
+      expect(find.byKey(const Key('sos_call_112')), findsOneWidget);
+      expect(find.byKey(const Key('sos_share_location')), findsOneWidget);
+      final cancel = find.text(tr('worker_sos_cancel'));
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('worker_sos_title')), findsNothing);
     });
 
     testWidgets('H9: WorkerDashboardView renders first frame without blocking on network', (tester) async {

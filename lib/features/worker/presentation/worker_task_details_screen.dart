@@ -33,16 +33,18 @@ class WorkerTaskDetailsScreen extends StatefulWidget {
   const WorkerTaskDetailsScreen({
     super.key,
     required this.taskId,
+    this.repository,
   });
 
   final String taskId;
+  final WorkerRepository? repository;
 
   @override
   State<WorkerTaskDetailsScreen> createState() => _WorkerTaskDetailsScreenState();
 }
 
 class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
-  final WorkerRepository _repository = WorkerRepository.instance;
+  late final WorkerRepository _repository = widget.repository ?? WorkerRepository.instance;
   final Set<String> _checkedChecklistItems = {};
   List<Map<String, dynamic>>? _serverChecklist;
   bool _isActionInProgress = false;
@@ -272,23 +274,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    FixKaroStatusBadge(
-                      label: task.status.label,
-                      color: task.status.color,
-                    ),
-                    _buildSyncStatusBadge(task.id),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
+              FixKaroStatusBadge(label: task.status.label, color: task.status.color),
+              _buildSyncStatusBadge(task.id),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
@@ -1126,13 +1118,13 @@ class _WorkerTaskDetailsScreenState extends State<WorkerTaskDetailsScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                event.title,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
+                              Expanded(
+                                child: Text(
+                                  event.title,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               Text(
                                 tr('worker.common.time_only', {'time': '${event.timestamp.hour.toString().padLeft(2, '0')}:${event.timestamp.minute.toString().padLeft(2, '0')}'}),
                                 style: const TextStyle(
