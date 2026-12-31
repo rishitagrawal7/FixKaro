@@ -56,6 +56,7 @@ class JourneyBackend extends FakeBackend {
     refunds.clear();
     customerTickets.clear();
     settlements.clear();
+    approvalsAsked = 0;
   }
 
   static http.Response _json(int status, Object body) =>
@@ -125,6 +126,7 @@ class JourneyBackend extends FakeBackend {
   }
 
   final List<int> settlements = [];
+  int approvalsAsked = 0;
   static const refundApprovalLimitPaise = 200000;
   int get _settled => settlements.fold(0, (sum, a) => sum + a);
   int get _cashInHand => bookings.values.where((b) => b.cashConfirmed).fold<int>(0, (sum, b) => sum + b.totalPaise) - _settled;
@@ -233,6 +235,7 @@ class JourneyBackend extends FakeBackend {
     }
     // admin.controller.ts:2300-2430
     if (method == 'GET' && path == '/admin/payments') return _data(payments);
+    if (method == 'GET' && path == '/admin/reconciliation/daily') return _data(<String, Object>{});
     if (method == 'POST' && s.length == 4 && s[0] == 'admin' && s[1] == 'payments' && s[3] == 'refund') {
       final found = payments.where((p) => p['id'] == s[2]);
       if (found.isEmpty) return _refuse(404, 'NOT_FOUND', 'Payment not found.');
@@ -242,10 +245,17 @@ class JourneyBackend extends FakeBackend {
         return _refuse(400, 'OVER_REFUND_ERROR', 'Refund amount exceeds what is left on this payment.');
       }
       // Over the approval limit: 202, nothing is refunded (admin.controller.ts:2384-2432)
+      // (the second ask finds the approval already waiting, and that reply carries no data)
       if (paise > refundApprovalLimitPaise) {
-        return _json(202, {'success': true, 'pendingApproval': true, 'approvalId': 'APR-REF-1'});
+        final waiting = approvalsAsked++ > 0;
+        return _json(202, {
+          'success': true,
+          'pendingApproval': true,
+          'approvalId': 'APR-REF-1',
+          if (!waiting) 'data': {'approvalId': 'APR-REF-1', 'paymentId': p['id'], 'amountPaise': paise, 'status': 'PENDING_APPROVAL'},
+        });
       }
-      refunds.add({'id': 'rf-${refunds.length + 1}', 'paymentId': p['id'], 'amountPaise': paise});
+      refunds.add({'id': 'rf-${refunds.length + 1}', 'paymentId': p['id'], 'amountPaise': paise, 'status': 'PROCESSED'});
       p['status'] = 'REFUNDED';
         return _data(refunds.last);
     }

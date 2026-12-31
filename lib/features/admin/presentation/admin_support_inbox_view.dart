@@ -1,5 +1,6 @@
 import 'widgets/admin_section_tabs.dart';
 import 'package:flutter/material.dart';
+import '../../../core/network/api_client.dart';
 import '../data/admin_support_safety_repository.dart';
 import 'admin_action_dialog.dart';
 import 'admin_log_complaint_dialog.dart';
@@ -143,7 +144,8 @@ class _TicketsTabState extends State<_TicketsTab> {
       ).toList();
       setState(() { _tickets = filtered; _hasNext = list.length >= 20; _loading = false; });
     } catch (e) {
-      setState(() { _error = adminErrorText(e); _loading = false; });
+      // A list read changes nothing, so no "may have gone through" wording
+      setState(() { _error = e is ApiException ? e.message : adminErrorText(e); _loading = false; });
     }
   }
 
@@ -227,7 +229,7 @@ class _TicketsTabState extends State<_TicketsTab> {
       builder: (ctx) => AlertDialog(
         title: const Text('Resolve Ticket'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'Resolution notes (required)', border: OutlineInputBorder()), maxLines: 2),
+          TextField(controller: notesCtrl, decoration: InputDecoration(labelText: _tickets.any((t) => t['id'].toString() == id && t['loggedById'] != null) ? 'Resolution notes (internal, required)' : 'Reply to customer (they will see it, required)', border: const OutlineInputBorder()), maxLines: 2),
           const SizedBox(height: 8),
           TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason (at least 5 characters)', border: OutlineInputBorder())),
         ]),
@@ -398,7 +400,7 @@ class _TicketsTabState extends State<_TicketsTab> {
                               ),
                               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                                  Text(id, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                                  Expanded(child: Text(id, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12))),
                                   Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: pc.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)), child: Text(priority, style: TextStyle(color: pc, fontSize: 10))),
                                 ]),
                                 const SizedBox(height: 4),
@@ -558,7 +560,7 @@ class _TicketDetailState extends State<_TicketDetail> {
         ],
 
         // Internal notes list
-        const Text('Internal Notes', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
+        Text(t['loggedById'] != null ? 'Internal Notes' : 'Reply to customer', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
         const SizedBox(height: 8),
         Expanded(child: ListView(children: [
           if (agentNotes.isNotEmpty)

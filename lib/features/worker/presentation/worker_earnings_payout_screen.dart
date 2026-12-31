@@ -546,7 +546,8 @@ class _WorkerEarningsPayoutScreenState
                 child: ListTile(
                   leading: Icon(Icons.payments_rounded, color: p['status'] == 'FAILED' ? FixKaroDesignSystem.errorRose : FixKaroDesignSystem.successGreen),
                   title: Text(tr('worker.common.rupees_amount', {'amount': rupeeText(((p['amountPaise'] ?? 0) as num) / 100)})),
-                  subtitle: Text(tr('worker.common.status_status', {'status': _payoutStatus(p)})),
+                  // The bank's reference, so a paid payout can be matched in the bank app
+                  subtitle: Text(tr('worker.common.status_status', {'status': _payoutStatus(p)}) + (p['status'] == 'PAID' && p['providerReference'] != null ? '\nUTR: ${p['providerReference']}' : '')),
                   trailing: Text(p['createdAt'] != null ? p['createdAt'].toString().split('T')[0] : ''),
                 ),
               ),

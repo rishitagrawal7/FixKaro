@@ -130,12 +130,14 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
 
     if (confirmed != true || !mounted) return;
 
-    await runAdminAction(
+    final messenger = ScaffoldMessenger.of(context);
+    String? notProcessed;
+    final answered = await runAdminAction(
       context,
-      () => _repository.initiateRefund(paymentId, amountPaise: amountPaise, reason: reasonController.text.trim()),
+      () async => notProcessed = await _repository.initiateRefund(paymentId, amountPaise: amountPaise, reason: reasonController.text.trim()),
       failure: 'Refund failed',
-      success: 'Refund processed successfully.',
     );
+    if (answered) messenger.showSnackBar(SnackBar(content: Text(notProcessed ?? 'Refund processed successfully.')));
     if (mounted) _loadFinancials();
   }
 

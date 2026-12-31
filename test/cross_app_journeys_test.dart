@@ -251,7 +251,7 @@ void main() {
     await tapOn(tester, find.text(tr('worker.earnings_payout.payouts_destinations')));
     expect(find.textContaining('254.15'), findsWidgets);
     expect(find.textContaining(tr('worker.earnings_payout.status_paid')), findsWidgets);
-    knownBug('the worker cannot see the UTR of a paid payout', () => expect(find.textContaining('UTR123456789'), findsWidgets));
+    expect(find.textContaining('UTR123456789'), findsWidgets, reason: 'the worker can match it in the bank');
   });
 
   // ---- 2. Cancel before arrival --------------------------------------------
@@ -338,11 +338,9 @@ void main() {
     await tapOn(tester, find.byKey(const Key('problem_send')));
     expect(backend.customerTickets, hasLength(1));
     await show(tester, const Scaffold(body: AdminSupportInboxView()));
-    final overflow = tester.takeException();
-    knownBug('the admin ticket list overflows with a real (36 character) ticket id', () => expect('$overflow', isNot(contains('overflowed'))));
-    expect(overflow == null || '$overflow'.contains('overflowed'), isTrue, reason: 'no other error');
+    expect(tester.takeException(), isNull, reason: 'a real 36 character ticket id fits');
     await resolveDialog(tester, 'We will visit tomorrow');
-    knownBug('the admin is not told the resolution notes are shown to the customer', () => expect(inDialog(find.textContaining('customer')), findsWidgets));
+    expect(inDialog(find.textContaining('they will see it')), findsOneWidget, reason: 'the admin is told who reads it');
     await tapOn(tester, inDialog(find.text('Resolve')));
     expect(backend.customerTickets.single['status'], 'RESOLVED');
     await show(tester, const Scaffold(body: CustomerTicketsTab()));
@@ -493,11 +491,7 @@ void main() {
     'customer raises a ticket / killed': 'the ticket retry key lives only in the sheet, so a second ticket is opened',
   };
 
-  /// The known ticket-list overflow (J6) is the only error a screen may raise.
-  void onlyOverflow(WidgetTester tester) {
-    final error = tester.takeException();
-    if (error != null && !'$error'.contains('overflowed')) throw error as Object;
-  }
+  void noErrors(WidgetTester tester) => expect(tester.takeException(), isNull);
 
   bool here(Finder f) => f.evaluate().isNotEmpty;
 
@@ -525,7 +519,7 @@ void main() {
           if (here(step.commit())) await tapAgain(tester, step.commit());
           await settle(tester);
         }
-        onlyOverflow(tester);
+        noErrors(tester);
         void correct() {
           expect(raw, isEmpty, reason: 'no raw error text');
           switch (fault) {
@@ -557,7 +551,7 @@ void main() {
       await step.open(tester);
       if (here(step.commit())) await tapAgain(tester, step.commit());
       await settle(tester);
-      onlyOverflow(tester);
+      noErrors(tester);
       noRawText();
       void correct() => expect(step.done(), 1, reason: 'once, also after a restart');
       final name = '${step.name} / killed';
@@ -573,7 +567,7 @@ void main() {
       expect(here(step.success()), isFalse, reason: 'no success before the answer');
       wait.complete();
       await settle(tester);
-      onlyOverflow(tester);
+      noErrors(tester);
       noRawText();
       void correct() => expect(step.done(), 1, reason: 'once, however often it is tapped');
       final name = '${step.name} / double tap';
@@ -594,7 +588,7 @@ void main() {
         await tester.pump(const Duration(seconds: 40));
         await settle(tester);
         expect(backend.faultHits, greaterThan(0), reason: 'the fault was met');
-        onlyOverflow(tester);
+        noErrors(tester);
         noRawText();
         void honest() {
           for (final claim in falseClaims) {
@@ -613,7 +607,7 @@ void main() {
   load('admin payouts', 'GET /admin/payouts', adminPayoutsScreen, ['No Payout'], bug: 'a payout list that failed to load reads "No Payouts" (admin_repository.dart:751)');
   load('admin payments', 'GET /admin/payments', (t) => show(t, const Scaffold(body: AdminPaymentsPayoutsView())), ['No Payments', 'No customer payments'], bug: 'a payment list that failed to load reads "No Payments"');
   load('admin cash', 'GET /admin/cash-collection/workers', (t) => show(t, const Scaffold(body: AdminCashCollectionView())), ['₹0.00', 'No worker', 'No cash']);
-  load('admin bookings', 'GET /admin/bookings', (t) => show(t, const Scaffold(body: AdminBookingsView())), ['No Bookings', 'No bookings'], bug: 'a booking list that failed to load reads "No Bookings Found"');
+  load('admin bookings', 'GET /admin/bookings', (t) => show(t, const Scaffold(body: AdminBookingsView())), ['No Bookings', 'No bookings']);
   load('admin tickets', 'GET /admin/support-safety/tickets', (t) => show(t, const Scaffold(body: AdminSupportInboxView())), ['No tickets']);
 
   for (final fault in [Fault.serverError]) {
@@ -622,8 +616,8 @@ void main() {
       await show(tester, const Scaffold(body: AdminSupportInboxView()));
       await tester.pump(const Duration(seconds: 40));
       await settle(tester);
-      knownBug('a failed list read is worded like a change that may have gone through',
-          () => expect(find.textContaining('may still have gone through'), findsNothing));
+      expect(find.textContaining('may still have gone through'), findsNothing);
+      expect(find.text('Retry'), findsOneWidget);
     });
   }
 
@@ -720,14 +714,26 @@ void main() {
     expect(inSnack('Worker manually assigned to booking.'), findsNothing);
   });
 
+  journey('J6b: a note on a complaint logged by the office is labelled internal', (tester) async {
+    backend.customerTickets.add({'id': 'T-9', 'customerId': customerUserId, 'loggedById': 'staff-1', 'subject': 'Phoned in', 'description': 'Late', 'status': 'OPEN', 'priority': 'MEDIUM', 'category': 'GENERAL', 'createdAt': DateTime.now().toUtc().toIso8601String()});
+    await show(tester, const Scaffold(body: AdminSupportInboxView()));
+    await resolveDialog(tester, 'Called back');
+    expect(inDialog(find.textContaining('internal')), findsOneWidget);
+    expect(inDialog(find.textContaining('they will see it')), findsNothing);
+  });
+
   journey('J5b: a refund over the approval limit is not reported as processed', (tester) async {
     job = backend.addBooking(subtotalPaise: 300000, status: 'COMPLETED', assigned: true);
     backend.addPayment(job);
     await refundDialog(tester);
-    await tapOn(tester, find.text('Issue Refund'));
-    expect(backend.refunds, isEmpty, reason: 'it waits for the founder');
-    knownBug('a refund sent for approval is reported as "Refund processed successfully" (admin_repository.dart:740)',
-        () => expect(find.textContaining('Refund processed'), findsNothing));
+    for (final ask in ['the first ask', 'asking again while it waits']) {
+      await tapOn(tester, find.text('Issue Refund'));
+      expect(backend.refunds, isEmpty, reason: 'it waits for the founder');
+      expect(find.textContaining('Refund processed'), findsNothing, reason: ask);
+      expect(find.textContaining('No money has been refunded yet'), findsOneWidget, reason: ask);
+      if (ask == 'the first ask') await refundDialog(tester);
+    }
+    expect(backend.approvalsAsked, 2);
   });
 
   journey('A two admins answer the same ticket', (tester) async {

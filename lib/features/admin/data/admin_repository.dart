@@ -654,6 +654,7 @@ class AdminRepository {
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchBookings failed: $e');
+      rethrow; // an empty result would read as "nothing there"
     }
     return [];
   }
@@ -737,15 +738,23 @@ class AdminRepository {
     return [];
   }
 
-  Future<void> initiateRefund(
+  /// Null only when the server says the refund was processed; otherwise what to tell the admin.
+  /// A 202 is only a request for the founder's approval (adminInitiateRefundHandler).
+  Future<String?> initiateRefund(
     String paymentId, {
     required int amountPaise,
     required String reason,
   }) async {
-    ensureApiOk(await ApiClient().post(
+    final res = await ApiClient().post(
       '${ApiConfig.baseUrl}/api/v1/admin/payments/$paymentId/refund',
       body: {'amountPaise': amountPaise, 'reason': reason},
-    ));
+    );
+    ensureApiOk(res);
+    if (res is Map && res['status'] == 'PROCESSED') return null;
+    if (res is Map && (res['pendingApproval'] == true || res['status'] == 'PENDING_APPROVAL')) {
+      return 'Sent for founder approval. No money has been refunded yet.';
+    }
+    return 'The server did not confirm the refund. Check Money Hub before trying again.';
   }
 
   Future<List<Map<String, dynamic>>> fetchPayouts() async {
