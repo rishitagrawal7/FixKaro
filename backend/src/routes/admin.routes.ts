@@ -1,3 +1,4 @@
+import { claimCompensation } from '../services/money-idempotency.service.js';
 import { adjustedTodayPaise, lockWorker } from '../services/daily-money-limit.service.js';
 import { bulkPriceDiffPaise } from '../services/bulk-price.service.js';
 import { getPilotHealthHandler, getCashReconciliationHandler } from '../controllers/pilot-health.controller.js';
@@ -1660,6 +1661,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
               const booking = await tx.booking.findUnique({ where: { id: bookingId }, include: { assignedWorker: true } });
               // The ledger credits whoever is on the booking, so that must still be the worker the request names
               if (!booking?.assignedWorker || booking.workerId !== payload.workerId) throw new Error('WORKER_CHANGED');
+              if (!(await claimCompensation(tx, bookingId))) throw new Error('ALREADY_COMPENSATED');
               if (!userIsSuperAdmin) {
                 const { getPlatformControls } = await import('../services/platform-control.service.js');
                 const { payoutAdjustmentLimitPaise } = await getPlatformControls(prisma);
@@ -1683,7 +1685,10 @@ export async function adminRoutes(fastify: FastifyInstance) {
         } catch (err) {
           request.log.error({ err, approvalId: id }, 'Approved adjustment could not be written');
           finalApprovalStatus = 'APPROVED_PENDING';
-          executionDetails = { action: 'ADJUSTMENT_NOT_APPLIED', amountPaise, next: 'Nothing was recorded. Make the adjustment again.' };
+          const next = (err as Error)?.message === 'ALREADY_COMPENSATED'
+            ? 'Nothing was recorded: compensation for this cancelled booking is already credited.'
+            : 'Nothing was recorded. Make the adjustment again.';
+          executionDetails = { action: 'ADJUSTMENT_NOT_APPLIED', amountPaise, next };
         }
       } else if (entityType === 'ADJUST_PRICE') {
         const bookingId = payload.bookingId || payload.entityId;

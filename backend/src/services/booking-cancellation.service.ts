@@ -120,6 +120,29 @@ export async function sendRefunds(prisma: PrismaClient, ctx: RefundContext, pend
   return refundedPaise;
 }
 
+/** `unknown` outranks `failed`, which outranks `sent`: the answer is the one that still needs a person. */
+export async function cancellationRefundStatus(
+  prisma: any, bookingId: string, refundIds: string[], feePaise: bigint = 0n
+): Promise<'none' | 'sent' | 'unknown' | 'failed'> {
+  const rows: Array<{ status: string }> = await prisma.paymentRefund?.findMany?.({
+    where: { bookingId, OR: [{ id: { in: refundIds } }, { status: 'PENDING' }] },
+    select: { status: true }
+  }) ?? [];
+  const has = (status: string) => rows.some((row) => row.status === status);
+  if (has('PENDING')) return 'unknown';
+  if (has('FAILED')) return 'failed';
+  // Money taken online, above the fee, that no refund has returned: a UPI refund owed by bank transfer,
+  // a payment the gateway cannot refund, or a reopened job. Someone has to check it
+  const paid: any[] = await prisma.payment?.findMany?.({
+    where: { bookingId, status: { in: ['CAPTURED', 'REFUNDED'] } }, include: { refunds: true }
+  }) ?? [];
+  const unrefunded = paid.reduce((left, payment) => left + payment.amountPaise - (payment.refunds ?? [])
+    .filter((refund: any) => refund.status === 'PROCESSED')
+    .reduce((sum: bigint, refund: any) => sum + refund.amountPaise, 0n), 0n);
+  if (unrefunded > feePaise) return 'unknown';
+  return has('PROCESSED') ? 'sent' : 'none';
+}
+
 /**
  * Cancels a booking and refunds its online payments, less `feePaise`.
  * `cancelled` is false when someone else had already cancelled the booking.
@@ -152,7 +175,7 @@ export async function cancelBookingWithRefund(
     }
   );
   const refundedPaise = await sendRefunds(prisma, opts, pending);
-  return { cancelled, booking, refundedPaise };
+  return { cancelled, booking, refundedPaise, refundIds: pending.map((refund) => refund.id) };
 }
 
 export const NO_SHOW_WAIT_MINUTES = 10;

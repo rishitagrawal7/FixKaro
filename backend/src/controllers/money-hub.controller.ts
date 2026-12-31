@@ -13,6 +13,8 @@ import { decryptField, batchAccountFields, publicBatchItem } from '../utils/data
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { checkIdempotency, linkIdempotencyKey, claimedEntityId } from '../services/money-idempotency.service.js';
+import { extractIdempotencyKey } from '../services/idempotency.service.js';
 import { rethrowIfPrismaError } from '../utils/prisma-error.util.js';
 import { bookingUsedUpi, isYoupiPayment } from '../services/youpi.service.js';
 import { sendRefunds } from '../services/booking-cancellation.service.js';
@@ -212,23 +214,6 @@ async function loadSettings(prisma: PrismaClient | Prisma.TransactionClient): Pr
   }
 }
 
-/** Reserve the key inside the same transaction as the financial mutation. */
-async function checkIdempotency(tx: Prisma.TransactionClient, key: string | undefined, entityType: string): Promise<boolean> {
-  if (!key) return false;
-  const result = await tx.moneyIdempotencyKey.createMany({
-    data: [{ idempotencyKey: key, entityType }],
-    skipDuplicates: true,
-  });
-  return result.count === 0;
-}
-
-async function linkIdempotencyKey(tx: Prisma.TransactionClient, key: string | undefined, entityId: string): Promise<void> {
-  if (!key) return;
-  await tx.moneyIdempotencyKey.update({
-    where: { idempotencyKey: key },
-    data: { entityId },
-  });
-}
 
 // ---------------------------------------------------------------------------
 export function registerMoneyHubRoutes(fastify: FastifyInstance) {
@@ -935,11 +920,33 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
     const prisma = getPrisma(req);
     const { id } = req.params as { id: string };
     const { amountPaise, reason } = req.body as any;
-    if (!amountPaise || !reason) {
-      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'amountPaise and reason are required' } });
+    if (!amountPaise || !reason || !Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: 'A positive whole amountPaise and a reason are required' } });
     }
+    const key = extractIdempotencyKey(req);
+    const refuse = (status: number, code: string, message: string) => Object.assign(new Error(message), { refusal: { status, code } });
     try {
-      const creditNote = await prisma.$transaction(async (tx) => {
+      const creditNote = await prisma.$transaction(async (tx: any) => {
+        if (await checkIdempotency(tx, key, 'CREDIT_NOTE')) {
+          const first = await tx.invoiceCreditNote.findUnique({ where: { id: (await claimedEntityId(tx, key))! } });
+          if (!first || first.invoiceId !== id || Number(first.amountPaise) !== amountPaise) {
+            throw refuse(409, 'IDEMPOTENCY_KEY_REUSED', 'This key was already used for a different credit note.');
+          }
+          return first;
+        }
+        // All credit notes of an invoice together can never be more than the invoice. The row lock makes
+        // two requests take turns
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+        if (isUuid) await tx.$queryRaw`SELECT id FROM invoice_tax_documents WHERE id = ${id}::uuid FOR UPDATE`;
+        const findInvoice = tx.invoiceTaxDocument?.findUnique;
+        const invoice = !findInvoice ? undefined : isUuid ? await tx.invoiceTaxDocument.findUnique({ where: { id } }) : null;
+        if (invoice === null) throw refuse(404, 'NOT_FOUND', 'Invoice not found.');
+        if (invoice) {
+          const issued = await tx.invoiceCreditNote.aggregate({ where: { invoiceId: id }, _sum: { amountPaise: true } });
+          if (Number(issued._sum.amountPaise ?? 0) + amountPaise > Number(invoice.totalAmountPaise)) {
+            throw refuse(400, 'OVER_INVOICE_AMOUNT', 'Credit notes on this invoice would be more than the invoice.');
+          }
+        }
         const creditNoteNumber = await nextSequenceNumber(tx, 'CREDIT_NOTE');
         const created = await tx.invoiceCreditNote.create({
           data: {
@@ -954,10 +961,14 @@ export function registerMoneyHubRoutes(fastify: FastifyInstance) {
           },
         });
         await writeAuditLog(tx, req, 'CREDIT_NOTE_ISSUED', 'InvoiceCreditNote', created.id, { creditNoteNumber, invoiceId: id, amountPaise, reason });
+        await linkIdempotencyKey(tx, key, created.id);
         return created;
       });
       return reply.send({ success: true, data: { ...creditNote, amountPaise: Number(creditNote.amountPaise) } });
     } catch (err: any) {
+      if (err?.refusal) {
+        return reply.status(err.refusal.status).send({ success: false, error: { code: err.refusal.code, message: err.message } });
+      }
       return reply.status(500).send({ success: false, error: { code: 'INTERNAL_ERROR', message: err.message } });
     }
   });
