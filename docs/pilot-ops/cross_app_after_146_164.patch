@@ -1,0 +1,23 @@
+diff --git a/test/cross_app_journeys_test.dart b/test/cross_app_journeys_test.dart
+index 59648e1..f3cd6ae 100644
+--- a/test/cross_app_journeys_test.dart
++++ b/test/cross_app_journeys_test.dart
+@@ -487,7 +487,6 @@ void main() {
+ 
+   /// Breaks in the app today, by "step / fault". See CROSS_APP_FINDINGS.md.
+   const bugs = <String, String>{
+-    'customer books / killed': 'the booking retry key lives only in the screen, so booking again after a restart makes a second booking',
+     'customer raises a ticket / killed': 'the ticket retry key lives only in the sheet, so a second ticket is opened',
+   };
+ 
+@@ -604,8 +603,8 @@ void main() {
+   load('customer bookings', 'GET /bookings', (t) => show(t, const Scaffold(body: BookingsListView())), [tr('bookings_list.empty_all'), tr('bookings_list.no_bookings_yet')]);
+   load('customer tickets', 'GET /customer/support/tickets', (t) => show(t, const Scaffold(body: CustomerTicketsTab())), [tr('customer_support.no_support_tickets_raised_yet')]);
+   load('worker earnings', 'GET /worker/payments/account', earningsScreen, [RegExp(r'₹ ?0\b')]);
+-  load('admin payouts', 'GET /admin/payouts', adminPayoutsScreen, ['No Payout'], bug: 'a payout list that failed to load reads "No Payouts" (admin_repository.dart:751)');
+-  load('admin payments', 'GET /admin/payments', (t) => show(t, const Scaffold(body: AdminPaymentsPayoutsView())), ['No Payments', 'No customer payments'], bug: 'a payment list that failed to load reads "No Payments"');
++  load('admin payouts', 'GET /admin/payouts', adminPayoutsScreen, ['No Payout']);
++  load('admin payments', 'GET /admin/payments', (t) => show(t, const Scaffold(body: AdminPaymentsPayoutsView())), ['No Payments', 'No customer payments']);
+   load('admin cash', 'GET /admin/cash-collection/workers', (t) => show(t, const Scaffold(body: AdminCashCollectionView())), ['₹0.00', 'No worker', 'No cash']);
+   load('admin bookings', 'GET /admin/bookings', (t) => show(t, const Scaffold(body: AdminBookingsView())), ['No Bookings', 'No bookings']);
+   load('admin tickets', 'GET /admin/support-safety/tickets', (t) => show(t, const Scaffold(body: AdminSupportInboxView())), ['No tickets']);
