@@ -235,7 +235,6 @@ class _WorkerPerformanceScreenState extends State<WorkerPerformanceScreen> {
                         Text(tr('worker.performance.warning_penalty_policy'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         SizedBox(height: 6),
                         Text(tr('worker.performance.cancelling_an_accepted_job'), style: TextStyle(fontSize: 12)),
-                        Text(tr('worker.performance.keep_acceptance_85_and'), style: TextStyle(fontSize: 12)),
                       ],
                     ),
                   ),

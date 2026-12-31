@@ -103,7 +103,6 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
 
   /// Counts quote requests, so a late answer to an old one is ignored.
   int _quoteRequests = 0;
-  String? _idempotencyKey;
   PaymentMethodType _selectedPaymentMethod = PaymentMethodType.payOnCompletion;
   /// UPI through YouPI: offered only while its admin flag is on and the server says so.
   bool _useYoupi = false;
@@ -613,7 +612,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       if (_unpaidBooking != null && _unpaidChoices != choices) {
         await _bookingRepository.cancelBookingOnBackend(_unpaidBooking!.id, reason: 'Customer changed the booking before paying');
         _unpaidBooking = null;
-        _idempotencyKey = null;
+        CartRepository.instance.clearCheckoutKey();
       }
       BookingModel confirmedBooking;
       try {
@@ -633,7 +632,11 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           paymentMethod: _selectedPaymentMethod.displayName,
           isExpress: _isExpress,
           notes: bookingNotes(recipient, instructions, landmark: addressToUse.landmark),
-          idempotencyKey: _idempotencyKey ??= 'web-${DateTime.now().microsecondsSinceEpoch}-${addressToUse.id}',
+          // Kept on the phone, so it survives a sign-out in the middle (no second booking)
+          idempotencyKey: CartRepository.instance.checkoutKeyFor([
+            'web', addressToUse.id, scheduledStart.toIso8601String(), _appliedCoupon, _isExpress, _orderItems,
+            bookingNotes(recipient, instructions, landmark: addressToUse.landmark), _selectedPaymentMethod.name, _useYoupi,
+          ].join(';')),
         );
         final data = (responseMap.containsKey('data') && responseMap['data'] is Map<String, dynamic>)
             ? (responseMap['data'] as Map<String, dynamic>)
@@ -657,7 +660,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       } catch (err) {
         // The earlier attempt's booking is cancelled or failed: the next tap makes a new one
         if (err is ApiException && err.code == BookingRepository.replayClosedCode) {
-          _idempotencyKey = null;
+          CartRepository.instance.clearCheckoutKey();
           _unpaidBooking = null;
           rethrow;
         }
@@ -690,6 +693,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
           }
           if (!mounted) return;
         }
+        CartRepository.instance.clearCheckoutKey();
         setState(() => _isSubmitting = false);
         widget.onBookingConfirmed?.call(confirmedBooking.copyWith(paymentStatus: 'Pending'));
         return;
@@ -737,6 +741,7 @@ class _CustomerWebBookingViewState extends State<CustomerWebBookingView> {
       currentList.removeWhere((b) => b.id == confirmedBooking.id);
       currentList.insert(0, confirmedBooking);
       _bookingRepository.bookingsNotifier.value = currentList;
+      CartRepository.instance.clearCheckoutKey();
       if (hasMultiCart) {
         CartRepository.instance.clearCart();
       }

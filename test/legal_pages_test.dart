@@ -1,3 +1,4 @@
+import 'package:fixkaro_app/core/l10n/cancellation_rules.dart';
 import 'package:fixkaro_app/core/services/localization_service.dart';
 import 'package:fixkaro_app/features/profile/presentation/legal_pages.dart';
 import 'package:fixkaro_app/features/profile/presentation/refund_policy_screen.dart';
@@ -32,7 +33,7 @@ void main() {
         await tester.tap(find.text('open'));
         await tester.pumpAndSettle();
         expect(find.text(tr('legal_draft_notice')), findsOneWidget);
-        expect(find.text(tr('legal_${name}_body')), findsOneWidget);
+        expect(find.text(tr('legal_${name}_body', {'cancel_rules': cancellationRules()})), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }

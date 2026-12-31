@@ -68,11 +68,11 @@ void main() {
       expect(find.text('Performance & Quality Scorecard'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('Warning & Penalty Policy'),
+        find.text('Cancellations'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Warning & Penalty Policy'), findsOneWidget);
+      expect(find.text('Cancellations'), findsOneWidget);
     });
 
     testWidgets('E4: WorkerIncentivesScreen renders without crash when targets empty', (tester) async {

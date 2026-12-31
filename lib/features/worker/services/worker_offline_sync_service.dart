@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/user_message.dart';
 import '../../../core/services/storage_service.dart';
 import '../data/worker_repository.dart';
 import 'worker_connectivity_service.dart';
@@ -317,17 +318,18 @@ class WorkerOfflineSyncService {
             action.syncStatus = WorkerSyncState.failed;
             action.refusedByServer = true;
             action.errorMessage = tr('worker.sync.conflict', {'message': e.message});
-            debugPrint('[WorkerOfflineSync] Conflict for action ${action.id}: ${action.errorMessage}');
+            debugPrint('[WorkerOfflineSync] Conflict for action ${action.id}: ${e.message}');
           } else {
             action.syncStatus = WorkerSyncState.failed;
             // 4xx: the server said no. A 5xx may have saved it anyway: no rollback, the next refresh decides
             action.refusedByServer = e.statusCode >= 400 && e.statusCode < 500;
-            action.errorMessage = e.message;
+            action.errorMessage = userMessage(e); // never the server's own text
             debugPrint('[WorkerOfflineSync] Fatal rejection for action ${action.id}: ${e.message}');
           }
         } catch (e) {
           action.syncStatus = WorkerSyncState.failed;
-          action.errorMessage = e.toString();
+          action.errorMessage = userMessage(e);
+          debugPrint('[WorkerOfflineSync] Action ${action.id} failed: $e');
         }
       }
 

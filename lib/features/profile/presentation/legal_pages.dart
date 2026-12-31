@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/fixkaro_design_system.dart';
+import '../../../core/l10n/cancellation_rules.dart';
 import '../../../core/services/localization_service.dart';
 
-void showTerms(BuildContext context) => _show(context, tr('legal_terms_title'), tr('legal_terms_body'));
+void showTerms(BuildContext context) => _show(context, tr('legal_terms_title'), tr('legal_terms_body', {'cancel_rules': cancellationRules()}));
 
 void showPrivacyPolicy(BuildContext context) => _show(context, tr('legal_privacy_title'), tr('legal_privacy_body'));
 

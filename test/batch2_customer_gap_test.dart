@@ -53,9 +53,9 @@ void main() {
 
       expect(find.text('FixKaro Cancellation & Refund Policy'), findsOneWidget);
       expect(find.text('100% Full Refund'), findsOneWidget);
-      expect(find.text('Cancellation Before Technician Dispatch'), findsOneWidget);
-      expect(find.text('Part refund (a fee is cut)'), findsOneWidget);
-      expect(find.text('Non-Refundable'), findsOneWidget);
+      expect(find.text('Before your professional is on the way'), findsOneWidget);
+      expect(find.text('A charge may apply'), findsOneWidget);
+      expect(find.text('Contact support'), findsOneWidget);
       expect(find.text('30-day FixKaro warranty'), findsOneWidget);
       expect(find.text('UPI / Net Banking / Debit Card'), findsOneWidget);
     });

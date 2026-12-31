@@ -78,7 +78,6 @@ import 'admin_marketplace_capacity_simulation_view.dart';
 import 'admin_executive_kpi_command_view.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/fixkaro_logo.dart';
-import '../data/admin_base_repository.dart';
 import '../data/admin_repository.dart';
 
 import 'admin_tasks_approvals_view.dart';
@@ -372,7 +371,6 @@ class _AdminShellState extends State<AdminShell> {
   void initState() {
     super.initState();
     _repository.adminContextNotifier.addListener(_onAdminCtxChanged);
-    AdminBaseRepository.onSessionExpired = _endSession;
     ApiClient.sessionExpired.addListener(_endSession);
     _checkFragment();
     if (kIsWeb) {
