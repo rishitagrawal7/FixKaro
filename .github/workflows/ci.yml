@@ -2,7 +2,8 @@ name: FixKaro CI
 
 on:
   push:
-    branches: [main, security-hardening, worker-polish, worker-finish, customer-complete, admin-complete, customer-final, pilot-rc, ci-permissions, staging-setup, e2e-pilot, load-test, pilot-ready, launch-prep, launch-blockers, pilot-polish, fix-express-test, youpi-controlled-pilot, quote-flake-fix, truecaller-login, role-safety-fix, session-stepup, qr-web-login, overnight-docs]
+    # Only main: every other branch is checked by its pull request (the old list ran each push twice)
+    branches: [main]
   pull_request:
     branches: [main, security-hardening, admin-complete]
 
@@ -10,15 +11,27 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # Pull requests share a group per PR; every other run has its own, so no run on main is cancelled or dropped
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  # A new push to a PR cancels the run it replaces.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   flutter-checks:
     name: Flutter Analyze & Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
+          flutter-version: 3.50.4 # the version the last green run used; scripts/ci/local_evidence.ps1 reads this line
+          cache: true
+          pub-cache: true
       - name: Install dependencies
         run: flutter pub get
       - name: Run flutter analyze
@@ -28,7 +41,8 @@ jobs:
 
   backend-checks:
     name: Backend Migrations & Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:15
@@ -53,8 +67,10 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: npm
@@ -72,18 +88,45 @@ jobs:
 
   secrets:
     name: Secret Scan (gitleaks)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
+      # The same patterns as backend/tests/no_hardcoded_secrets.test.ts, without waiting for the backend job
+      - name: Repo secret patterns
+        run: |
+          node <<'EOF'
+          const { execFileSync } = require('node:child_process');
+          const { readFileSync } = require('node:fs');
+          const placeholder = /^([a-z]|pass|password|postgres|postgres_ci_password|secret\w*|test|[*<[$].*|.*(example|placeholder|your|change|super|strong|s3cr3t|p%40ss).*)$/i;
+          const found = [];
+          for (const file of execFileSync('git', ['ls-files', '-z'], { maxBuffer: 1 << 26 }).toString().split('\0')) {
+            if (!/\.(ts|js|mjs|cjs|dart|ps1|sh|ya?ml|md|py|json|toml|example)$/.test(file) || file.endsWith('package-lock.json')) continue;
+            let text; try { text = readFileSync(file, 'utf8'); } catch { continue; }
+            text.split('\n').forEach((line, i) => {
+              for (const m of line.matchAll(/postgres(?:ql)?:\/\/[^:/\s'"`]+:([^\s'"`/]+)@/g))
+                if (!placeholder.test(m[1]) && !/:\/\/(myuser|invalid_user):/.test(m[0])) found.push(`${file}:${i + 1} database password`);
+              if (/-----BEGIN (RSA |EC )?PRIVATE KEY-----(\\n)?[A-Za-z0-9+/]{40}/.test(line)) found.push(`${file}:${i + 1} private key`);
+              if (/rzp_live_[A-Za-z0-9]{14}/.test(line)) found.push(`${file}:${i + 1} live Razorpay key`);
+            });
+          }
+          for (const f of execFileSync('git', ['ls-files', '-z'], { maxBuffer: 1 << 26 }).toString().split('\0'))
+            if (/(^|\/)\.env(\.|$)/.test(f) && !f.endsWith('.example')) found.push(`${f} tracked .env file`);
+          for (const f of found) console.log(`::error::${f}`);
+          console.log(`repo secret patterns: ${found.length} finding(s)`);
+          process.exit(found.length ? 1 : 0);
+          EOF
       - name: Install gitleaks
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
           ./gitleaks version
       - name: Scan every commit not yet on main
         run: |
-          git fetch --no-tags origin main
+          # No "git fetch" here: the checkout kept no token. fetch-depth 0 already brought origin/main
+          git rev-parse --verify -q origin/main >/dev/null
           # On main itself, scan the newest commit; elsewhere, everything this branch adds over main
           if [ "${GITHUB_REF_NAME}" = "main" ]; then RANGE="HEAD~1..HEAD"; else RANGE="origin/main..HEAD"; fi
           ./gitleaks git --redact --no-banner --exit-code 0 --report-format json --report-path gitleaks.json --log-opts="${RANGE}" .
