@@ -132,6 +132,20 @@ export async function isPaidInCash(prisma: PrismaClient, bookingId: string): Pro
   return cash?.status === 'CONFIRMED';
 }
 
+/** Cash the customer says they handed over, not yet confirmed: paying online now would pay twice. */
+async function isCashClaimPending(db: any, bookingId: string): Promise<boolean> {
+  if (typeof db.cashCollection?.findUnique !== 'function' || typeof db.auditLog?.findFirst !== 'function') return false;
+  const cash = await db.cashCollection.findUnique({ where: { bookingId } });
+  if (cash?.status !== 'PENDING_CONFIRMATION') return false;
+  // Finishing a pay-after-service job leaves the same pending row without the customer saying anything
+  return !!(await db.auditLog.findFirst({ where: { entityId: bookingId, action: 'CUSTOMER_CASH_HANDOVER_REQUESTED' } }));
+}
+
+const CASH_CLAIM_PENDING = {
+  code: 'CASH_CLAIM_PENDING',
+  message: 'You told us you paid this booking in cash. Online payment is closed while that is being confirmed.'
+};
+
 /**
  * Saves a new order unless a parallel request already saved one, so a double tap can never
  * leave the customer with two payable orders. The spare gateway order simply expires unpaid.
@@ -144,6 +158,7 @@ async function createSinglePayment(
 ) {
   return prisma.$transaction(async (tx) => {
     await lockBooking(tx, bookingId);
+    if (await isPaidInCash(tx as any, bookingId) || await isCashClaimPending(tx, bookingId)) return { payment: null, isNew: false };
     const existing = typeof (tx.payment as any).findFirst === 'function'
       ? await tx.payment.findFirst({
           where: { bookingId, amountPaise, status: { in: [PaymentStatus.CREATED, PaymentStatus.AUTHORIZED] } }
@@ -187,14 +202,6 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
   const prisma = getPrisma(request);
   const env = getEnv();
 
-  const idempotencyKey = extractIdempotencyKey(request);
-  if (idempotencyKey) {
-    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
-    if (cached) {
-      return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
-    }
-  }
-
   // Enforce server-authoritative operational gates (Emergency killswitches & Feature flags)
   const paymentMethod = parseResult.data.paymentMethod || (request.body as any)?.method;
   if (paymentMethod && ['COD', 'CASH_ON_DELIVERY'].includes(String(paymentMethod).toUpperCase())) {
@@ -222,6 +229,8 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
       }
     });
   }
+
+  const idempotencyKey = extractIdempotencyKey(request);
 
   // 1. Fetch Booking and verify Customer Ownership
   const booking = await prisma.booking.findUnique({
@@ -284,6 +293,18 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
     });
   }
 
+  if (await isCashClaimPending(prisma, booking.id)) {
+    return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
+  }
+
+  if (idempotencyKey) {
+    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+    if (cached) {
+      const body = JSON.parse(cached.responseBody);
+      if (body?.data?.bookingId === booking.id) return reply.status(cached.statusCode).send(body);
+    }
+  }
+
   // 3. Idempotency Check: Return existing active gateway order if already created
   const existingActivePayment = booking.payments.find(p => (p.status === PaymentStatus.CREATED || p.status === PaymentStatus.AUTHORIZED) && BigInt(p.amountPaise) === duePaise);
   if (existingActivePayment) {
@@ -306,6 +327,9 @@ export async function createRazorpayOrderHandler(request: FastifyRequest, reply:
 
   // 5. Persist Payment Record & Transition Booking Status
   const { payment: newPayment, isNew } = await createSinglePayment(prisma, booking.id, duePaise, gatewayOrderId);
+  if (!newPayment) {
+    return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
+  }
   if (!isNew) {
     return reply.status(200).send({
       success: true,
@@ -563,13 +587,19 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
   const prisma = getPrisma(request);
   const env = getEnv();
 
-  const idempotencyKey = extractIdempotencyKey(request);
-  if (idempotencyKey) {
-    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
-    if (cached) {
-      return reply.status(cached.statusCode).send(JSON.parse(cached.responseBody));
-    }
+  const gateCheck = await checkOperationalGate(prisma, 'PAYMENTS');
+  if (!gateCheck.allowed) {
+    return reply.status(503).send({
+      success: false,
+      error: {
+        code: gateCheck.code || 'SERVICE_UNAVAILABLE',
+        message: gateCheck.reason || 'Online payments temporarily suspended',
+        requestId: request.id
+      }
+    });
   }
+
+  const idempotencyKey = extractIdempotencyKey(request);
 
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
@@ -609,6 +639,18 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
     });
   }
 
+  if (await isCashClaimPending(prisma, booking.id)) {
+    return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
+  }
+
+  if (idempotencyKey) {
+    const cached = await getIdempotencyRecord(prisma, idempotencyKey);
+    if (cached) {
+      const body = JSON.parse(cached.responseBody);
+      if (body?.data?.bookingId === booking.id) return reply.status(cached.statusCode).send(body);
+    }
+  }
+
   const activePayment = booking.payments.find(p => (p.status === PaymentStatus.CREATED || p.status === PaymentStatus.AUTHORIZED) && BigInt(p.amountPaise) === duePaise);
   if (activePayment) {
     return reply.status(200).send({
@@ -629,6 +671,9 @@ export async function retryPaymentOrderHandler(request: FastifyRequest, reply: F
   const { gatewayOrderId } = await gateway.createOrder(booking.id, duePaise, 'INR');
 
   const { payment: newPayment, isNew } = await createSinglePayment(prisma, booking.id, duePaise, gatewayOrderId);
+  if (!newPayment) {
+    return reply.status(409).send({ success: false, error: { ...CASH_CLAIM_PENDING, requestId: request.id } });
+  }
   if (!isNew) {
     return reply.status(200).send({
       success: true,
