@@ -65,7 +65,7 @@ detail in other documents; it says **when** to run what, and who decides.
 ## Kill switches (from the admin runbook)
 
 In **Admin Web → App Control / Feature Flags** (full steps: [`PILOT_WEEK1_OPS.md`](PILOT_WEEK1_OPS.md) §4), or with one command from your PC:
-`scripts\ops\kill_switch.ps1 -ApiBaseUrl https://<api> -Action status`, then `-Action stop -Login` and later `-Action resume -Login -KeepPaymentsOff` for the cash-only pilot. It asks you to type the host name, and the token is entered hidden. *(script; UNVERIFIED against the live server)*
+`scripts\ops\kill_switch.ps1 -ApiBaseUrl https://<api> -Action status`, then `-Action stop -Login` and later `-Action resume -Login` (it does not turn online payments on; check with `-Action status`). It asks you to type the host name, and the token is entered hidden. *(script; UNVERIFIED against the live server)*
 
 | Problem | Switch | Then |
 |---|---|---|
