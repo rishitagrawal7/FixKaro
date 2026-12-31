@@ -28,7 +28,7 @@ class MockAdminAppConfigRepo extends AdminAppConfigRepository {
               'placement': 'home_top',
               'audience': 'all',
               'startDate': '2026-11-01',
-              'endDate': '2026-12-31',
+              'endDate': '2099-12-31',
               'order': 1,
               'active': true,
               'softDeleted': false,
