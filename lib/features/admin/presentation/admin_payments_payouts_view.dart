@@ -82,12 +82,21 @@ class _AdminPaymentsPayoutsViewState extends State<AdminPaymentsPayoutsView> wit
   Future<void> _loadReconciliation(DateTime date) async {
     setState(() => _reconciliationLoading = true);
     final dateStr = '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-    final recon = await _repository.fetchDailyReconciliation(date: dateStr);
-    if (!mounted) return;
-    setState(() {
-      _reconciliationLoading = false;
-      _reconciliationData = recon;
-    });
+    try {
+      final recon = await _repository.fetchDailyReconciliation(date: dateStr);
+      if (!mounted) return;
+      setState(() {
+        _reconciliationLoading = false;
+        _reconciliationData = recon;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      // The error screen has the Retry; the old date's figures must not sit under the new date
+      setState(() {
+        _reconciliationLoading = false;
+        _errorMessage = 'Failed to load financial records.';
+      });
+    }
   }
 
   Future<void> _handleRefund(String paymentId, int amountPaise) async {

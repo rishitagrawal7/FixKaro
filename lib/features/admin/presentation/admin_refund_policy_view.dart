@@ -338,7 +338,7 @@ class _AdminRefundPolicyViewState extends State<AdminRefundPolicyView> with Sing
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
               : _errorMessage != null
-                  ? Center(child: Text(_errorMessage!, style: const TextStyle(color: Colors.white)))
+                  ? FixKaroErrorState(message: _errorMessage!, onRetry: _loadAll)
                   : TabBarView(
                       controller: _tabController,
                       children: [

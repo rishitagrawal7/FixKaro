@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:fixkaro_app/features/admin/data/admin_repository.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_ops_command_view.dart';
 import 'package:fixkaro_app/features/admin/presentation/admin_live_dispatch_board_view.dart';
@@ -68,7 +70,8 @@ void main() {
 
     test('4. AdminRepository financial adjustments list and creation', () async {
       final repo = AdminRepository.instance;
-      final adjList = await repo.fetchFinancialAdjustments();
+      final adjList = await http.runWithClient(
+          repo.fetchFinancialAdjustments, () => MockClient((_) async => http.Response('{"success":true,"data":[]}', 200)));
       expect(adjList, isA<List<Map<String, dynamic>>>());
 
       final res = await repo.createFinancialAdjustment(

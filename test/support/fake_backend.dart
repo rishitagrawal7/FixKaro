@@ -61,7 +61,25 @@ class FakeBackend {
 
   int _next = 0; // never reused, so what one test kept on the phone cannot match the next
 
+  /// Every request that had a body, in order.
+  final List<({String path, Map<String, dynamic> body})> sent = [];
+
+  /// Paths the server acts on but whose reply never arrives (the client times out).
+  final Set<String> lostReply = {};
+
+  /// What an admin cancel refunds, when it is less than what was paid.
+  int? refundPaise;
+
+  /// The financial adjustment log, and whether reading it is refused.
+  final List<Map<String, dynamic>> adjustments = [];
+  bool adjustmentsUnreadable = false;
+
   void reset() {
+    adjustments.clear();
+    adjustmentsUnreadable = false;
+    sent.clear();
+    lostReply.clear();
+    refundPaise = null;
     bookings.clear();
     addresses.clear();
     tickets.clear();
@@ -118,7 +136,9 @@ class FakeBackend {
       return http.Response(jsonEncode([{'Status': 'Success', 'PostOffice': [{'Name': 'City Centre', 'District': 'Gwalior', 'State': 'Madhya Pradesh', 'Pincode': s.last}]}]), 200);
     }
     if (method == 'GET' && s.length == 2 && s.first == 'service-areas') return _ok({'isServiceable': true, 'cityName': 'Gwalior'});
+    if (req.body.isNotEmpty) sent.add((path: path, body: body));
     final res = _customer(method, path, s, body) ?? _worker(method, path, s, body) ?? _admin(method, path, s, body);
+    if (lostReply.any(path.endsWith)) throw TimeoutException('No reply');
     if (res != null) return res;
     unknown.add('$method $path');
     return _no(404, 'NOT_FOUND', 'Route not found');
@@ -587,11 +607,15 @@ class FakeBackend {
       if (s.length == 4 && s[3] == 'cancel' && b != null) {
         // bookings-command-center.controller.ts:766-890: the compensation is only logged
         if (const {'COMPLETED', 'CANCELLED'}.contains(b.status)) return _no(400, 'TERMINAL_STATE', 'Cannot cancel a ${b.status} booking');
-        final refunded = b.paymentStatus == 'Paid' && body['refundChoice'] != 'NONE' && !refundFails ? b.totalPaise : 0;
+        final refunded = b.paymentStatus == 'Paid' && body['refundChoice'] != 'NONE' && !refundFails ? refundPaise ?? b.totalPaise : 0;
         b.status = 'CANCELLED';
         return _ok({..._adminBooking(b), 'refundAmountPaise': refunded, 'workerCompensationPaise': body['workerCompensationPaise']});
       }
       return null;
+    }
+    // admin.controller.ts:4890-4925
+    if (path == '/admin/financial-adjustments' && method == 'GET') {
+      return adjustmentsUnreadable ? _no(403, 'FORBIDDEN', 'Finance only') : _ok(adjustments);
     }
     if (path == '/admin/financial-adjustments' && method == 'POST') {
       // admin.controller.ts:4925-5390
@@ -606,6 +630,9 @@ class FakeBackend {
       workerCreditPaise += paise;
       return _ok({'id': 'adj-1', ...body}, 201);
     }
+    if (path == '/admin/money-hub/refunds' && method == 'GET') return _ok(<Object>[]);
+    // money-hub.controller.ts:340-430
+    if (path == '/admin/money-hub/refunds/request' && method == 'POST') return _ok({'id': 'refund-1', ...body}, 201);
     // admin.routes.ts:1404-1580
     if (path == '/admin/approvals/requests') return _ok(approvals);
     if (s.length == 5 && s[1] == 'approvals' && s[4] == 'process') {

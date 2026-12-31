@@ -81,6 +81,10 @@ class AdminBookingsCenterRepository extends AdminBaseRepository {
     }
   }
 
+  /// Cancels that got no answer, by booking id, with the refund each one expected. Kept here, not in
+  /// the dialog, so that a retry can finish the job even after the dialog or screen was closed.
+  final Map<String, int> unansweredCancels = {};
+
   Future<Map<String, dynamic>> cancelBooking(String id, Map<String, dynamic> data) async {
     try {
       final url = '${ApiConfig.baseUrl}/api/v1/admin/bookings-center/$id/cancel';
@@ -106,6 +110,8 @@ class AdminBookingsCenterRepository extends AdminBaseRepository {
       'type': 'WORKER_EARNING_ADJUSTMENT',
       'amountPaise': amountPaise,
       'reason': reason,
+      // One cancellation pays one compensation
+      'idempotencyKey': 'comp:$bookingId',
     });
     return unwrapItem(res);
   }

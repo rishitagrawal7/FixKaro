@@ -46,6 +46,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
   bool _loading = false;
   String? _error;
 
+  /// Parts that did not load: their tabs show an error, never an empty list.
+  final Set<String> _failed = {};
+
   // Tab 1: Overview
   String _selectedRange = '30d';
   Map<String, dynamic>? _overviewData;
@@ -105,21 +108,22 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     setState(() {
       _loading = true;
       _error = null;
+      _failed.clear();
     });
 
     try {
       final overviewF = _hubRepo.fetchOverview(range: _selectedRange);
-      final commsF = _hubRepo.fetchCommissions().catchError((_) => <Map<String, dynamic>>[]);
-      final payoutsF = _hubRepo.fetchPayoutBatches().catchError((_) => <Map<String, dynamic>>[]);
-      final refundsF = _hubRepo.fetchRefunds().catchError((_) => <Map<String, dynamic>>[]);
-      final reconF = _hubRepo.fetchReconciliation().catchError((_) => <String, dynamic>{});
-      final pnlF = _hubRepo.fetchPnl().catchError((_) => <String, dynamic>{});
-      final ledgerF = _hubRepo.fetchLedger().catchError((_) => <String, dynamic>{});
-      final paymentsF = _hubRepo.fetchPayments().catchError((_) => <Map<String, dynamic>>[]);
-      final adjustmentsF = _hubRepo.fetchAdjustments().catchError((_) => <Map<String, dynamic>>[]);
-      final invoicesF = _hubRepo.fetchInvoices().catchError((_) => <Map<String, dynamic>>[]);
-      final settingsF = _hubRepo.fetchSettings().catchError((_) => <String, dynamic>{});
-      final couponsF = _adminRepo.fetchAdminCoupons().catchError((_) => <Map<String, dynamic>>[]);
+      final commsF = _part('commissions', _hubRepo.fetchCommissions());
+      final payoutsF = _part('payout batches', _hubRepo.fetchPayoutBatches());
+      final refundsF = _part('refunds', _hubRepo.fetchRefunds());
+      final reconF = _part('reconciliation', _hubRepo.fetchReconciliation());
+      final pnlF = _part('reports', _hubRepo.fetchPnl());
+      final ledgerF = _part('ledger', _hubRepo.fetchLedger());
+      final paymentsF = _part('payments', _hubRepo.fetchPayments());
+      final adjustmentsF = _part('adjustments', _hubRepo.fetchAdjustments());
+      final invoicesF = _part('invoices', _hubRepo.fetchInvoices());
+      final settingsF = _part('settings', _hubRepo.fetchSettings());
+      final couponsF = _part('coupons', _adminRepo.fetchAdminCoupons());
 
       final results = await Future.wait([
         overviewF,
@@ -160,6 +164,39 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
           _error = e.toString();
         });
       }
+    }
+  }
+
+  Future<T?> _part<T>(String name, Future<T> load) => load.then<T?>((value) => value, onError: (Object e) {
+        _failed.add(name);
+        return null;
+      });
+
+  Widget _loadError(String name) => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Could not load $name.', textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            ElevatedButton(onPressed: _loadAll, child: const Text('Retry')),
+          ],
+        ),
+      );
+
+  Widget _tab(String name, Widget Function() build) => _failed.contains(name) ? _loadError(name) : build();
+
+  /// A new search or status filter. A failure keeps the rows that are on screen.
+  Future<void> _reloadPayments({String? search, String? status}) async {
+    try {
+      final res = await _hubRepo.fetchPayments(search: search, status: status);
+      if (mounted) {
+        setState(() {
+          _payments = res;
+          _failed.remove('payments');
+        });
+      }
+    } catch (e) {
+      _showError('Payments not reloaded', e);
     }
   }
 
@@ -237,15 +274,15 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                     _buildOverviewTab(),
                     _buildPaymentsLedgerTab(),
                     _buildRefundsTab(),
-                    _buildWorkerPayoutsTab(),
+                    _tab('payout batches', _buildWorkerPayoutsTab),
                     _buildCashCollectionTab(),
-                    _buildPenaltiesBonusesTab(),
-                    _buildCommissionFeesTab(),
-                    _buildCouponsPromosTab(),
-                    _buildReconciliationTab(),
-                    _buildReportsTab(),
-                    _buildInvoicesTab(),
-                    _buildSettingsTab(),
+                    _tab('adjustments', _buildPenaltiesBonusesTab),
+                    _tab('commissions', _buildCommissionFeesTab),
+                    _tab('coupons', _buildCouponsPromosTab),
+                    _tab('reconciliation', _buildReconciliationTab),
+                    _tab('reports', _buildReportsTab),
+                    _tab('invoices', _buildInvoicesTab),
+                    _tab('settings', _buildSettingsTab),
                   ],
                 ),
     );
@@ -475,9 +512,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                     ),
                     onChanged: (val) {
                       _paymentSearch = val;
-                      _hubRepo.fetchPayments(search: val, status: _paymentStatusFilter).then((res) {
-                        if (mounted) setState(() => _payments = res);
-                      });
+                      _reloadPayments(search: val, status: _paymentStatusFilter);
                     },
                   ),
                 ),
@@ -495,9 +530,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
                   ],
                   onChanged: (v) {
                     setState(() => _paymentStatusFilter = v);
-                    _hubRepo.fetchPayments(search: _paymentSearch, status: v).then((res) {
-                      if (mounted) setState(() => _payments = res);
-                    });
+                    _reloadPayments(search: _paymentSearch, status: v);
                   },
                 ),
               ],
@@ -506,7 +539,7 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         ),
 
         // Invariant Balance Banner for Double-Entry Ledger
-        if (_showLedgerView)
+        if (_showLedgerView && !_failed.contains('ledger'))
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             margin: const EdgeInsets.symmetric(horizontal: 12),
@@ -532,7 +565,9 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
         const SizedBox(height: 8),
 
         Expanded(
-          child: _showLedgerView
+          child: _failed.contains(_showLedgerView ? 'ledger' : 'payments')
+              ? _loadError(_showLedgerView ? 'ledger' : 'payments')
+              : _showLedgerView
               ? (ledgerEntries.isEmpty
                   ? const Center(child: Text('No ledger entries recorded'))
                   : ListView.separated(
@@ -649,7 +684,12 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     final status = _refundStatusFilter == 'ALL' ? null : _refundStatusFilter;
     try {
       final res = await _hubRepo.fetchRefunds(status: status);
-      if (mounted) setState(() => _refunds = res);
+      if (mounted) {
+        setState(() {
+          _refunds = res;
+          _failed.remove('refunds');
+        });
+      }
     } catch (e) {
       // Keep the rows: an emptied list would read as "nothing there"
       _showError('Refunds not reloaded', e);
@@ -769,7 +809,8 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
           ),
         ),
         Expanded(
-          child: filtered.isEmpty
+          // Requesting, cash refunds and UPI above stay usable when only this list failed
+          child: _failed.contains('refunds') ? _loadError('refunds') : filtered.isEmpty
               ? const Center(child: Text('No refund records found'))
               : ListView.separated(
                   padding: const EdgeInsets.all(12),
@@ -1920,51 +1961,81 @@ class _AdminMoneyHubViewState extends State<AdminMoneyHubView> with SingleTicker
     final bIdCtrl = TextEditingController();
     final amtCtrl = TextEditingController();
     final reasonCtrl = TextEditingController();
+    // One key per booking and amount while this dialog is open, so a retry cannot ask twice
+    final keys = <String, String>{};
+    var saving = false;
+    String? err;
 
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Request Customer Refund'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: bIdCtrl, decoration: const InputDecoration(labelText: 'Booking Reference / ID')),
-            const SizedBox(height: 8),
-            TextField(controller: amtCtrl, decoration: const InputDecoration(labelText: 'Amount (Rs)'), keyboardType: TextInputType.number),
-            const SizedBox(height: 8),
-            TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason'), maxLines: 2),
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Request Customer Refund'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (err != null) Text(err!, style: const TextStyle(color: Colors.red)),
+              TextField(controller: bIdCtrl, decoration: const InputDecoration(labelText: 'Booking Reference / ID')),
+              const SizedBox(height: 8),
+              TextField(controller: amtCtrl, decoration: const InputDecoration(labelText: 'Amount (Rs)'), keyboardType: TextInputType.number),
+              const SizedBox(height: 8),
+              TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'Reason'), maxLines: 2),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (saving) return; // a second tap before the button redraws
+                        final booking = bIdCtrl.text.trim();
+                        final rs = double.tryParse(amtCtrl.text.trim()) ?? 0;
+                        final problem = booking.isEmpty
+                            ? 'Booking is required'
+                            : rs <= 0
+                                ? 'Enter an amount above 0'
+                                : reasonCtrl.text.trim().length < 5
+                                    ? 'Reason: at least 5 characters'
+                                    : null;
+                        ScaffoldMessenger.of(context).clearSnackBars();
+                        if (problem != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(problem)));
+                          return;
+                        }
+                        final paise = (rs * 100).round();
+                        final key = keys.putIfAbsent('$booking|$paise', () => 'refreq_${DateTime.now().microsecondsSinceEpoch}_${booking}_$paise');
+                        setD(() {
+                          saving = true;
+                          err = null;
+                        });
+                        try {
+                          await _hubRepo.requestRefund({
+                            'bookingId': booking,
+                            'amountPaise': paise,
+                            'reason': reasonCtrl.text.trim(),
+                            'idempotencyKey': key,
+                          });
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                        } catch (e) {
+                          // No answer is not a refusal; NO_INTERNET means the request never left
+                          final what = isResultUnknown(e) && !(e is ApiException && e.code == 'NO_INTERNET')
+                              ? 'Refund request status unknown, check the list before retrying'
+                              : 'Refund not requested';
+                          if (!ctx.mounted) return _showError(what, e);
+                          setD(() {
+                            saving = false;
+                            err = '$what: ${adminErrorText(e)}';
+                          });
+                        }
+                      },
+                child: const Text('Submit Request')),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          ElevatedButton(
-              onPressed: () => _popIfValid(
-                  context,
-                  bIdCtrl.text.trim().isEmpty
-                      ? 'Booking is required'
-                      : (double.tryParse(amtCtrl.text.trim()) ?? 0) <= 0
-                          ? 'Enter an amount above 0'
-                          : reasonCtrl.text.trim().length < 5
-                              ? 'Reason: at least 5 characters'
-                              : null),
-              child: const Text('Submit Request')),
-        ],
       ),
     );
 
-    if (ok == true && mounted) {
-      try {
-        final rs = double.tryParse(amtCtrl.text.trim()) ?? 0;
-        await _hubRepo.requestRefund({
-          'bookingId': bIdCtrl.text.trim(),
-          'amountPaise': (rs * 100).round(),
-          'reason': reasonCtrl.text.trim(),
-        });
-        _loadAll();
-      } catch (e) {
-        _showError('Refund not requested', e);
-      }
-    }
+    if (ok == true && mounted) _loadAll();
   }
 
   void _decideRefund(String id, String decision) async {

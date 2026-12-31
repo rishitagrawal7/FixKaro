@@ -733,6 +733,7 @@ class AdminRepository {
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchPayments failed: $e');
+      rethrow; // an empty result would read as "nothing there"
     }
     return [];
   }
@@ -762,6 +763,7 @@ class AdminRepository {
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchPayouts failed: $e');
+      rethrow; // an empty result would read as "nothing there"
     }
     return [];
   }
@@ -792,6 +794,7 @@ class AdminRepository {
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchDailyReconciliation failed: $e');
+      rethrow; // an empty result would read as "nothing there"
     }
     return null;
   }
@@ -8772,8 +8775,9 @@ class AdminRepository {
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchFinancialAdjustments failed: $e');
+      rethrow; // an empty result would read as "nothing there"
     }
-    return [];
+    throw Exception('The server did not send the adjustment log');
   }
 
   /// Why the last adjustment was refused, in the server's words.
@@ -8841,8 +8845,8 @@ class AdminRepository {
       }
     } catch (e) {
       debugPrint('AdminRepository: fetchAdminCoupons failed: ');
+      rethrow; // an empty result would read as "nothing there"
     }
-    return [];
   }
 
   Future<Map<String, dynamic>?> createAdminCoupon(Map<String, dynamic> body) async {

@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/save_text_file.dart';
 import '../../../core/utils/money_text.dart';
 import '../data/admin_bookings_center_repository.dart';
+import '../data/admin_repository.dart';
 import 'admin_action_dialog.dart';
 
 class AdminBookingsCenterView extends StatefulWidget {
@@ -430,6 +431,8 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
     return refunded ? 'Online payment refunded' : 'No online payment received';
   }
 
+  static const _refundUnknown = 'Refund status unknown, check before retrying';
+
   Future<void> _showCancelDialog(Map<String, dynamic> booking) async {
     final reasonCtrl = TextEditingController();
     final feeCtrl = TextEditingController(text: '99');
@@ -522,6 +525,7 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                 onPressed: saving
                     ? null
                     : () async {
+                        if (saving) return; // a second tap before the button redraws
                         if (reasonCtrl.text.trim().length < 2) {
                           setD(() => err = 'Reason is mandatory');
                           return;
@@ -539,35 +543,59 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
                           return;
                         }
                         // Money taken online that should go back with this cancellation
-                        final expectsRefund = booking['payments'] is List && estRefund > 0;
+                        final expectedPaise = booking['payments'] is List ? (estRefund * 100).round() : 0;
+                        final bookingId = booking['id'].toString();
                         setD(() {
                           saving = true;
                           err = null;
                         });
                         try {
-                          final result = await _repository.cancelBooking(booking['id'].toString(), {
-                            'applyCancellationFee': applyFee,
-                            'cancellationFeePaise': ((double.tryParse(feeCtrl.text) ?? 99) * 100).round(),
-                            'refundChoice': refundChoice,
-                            'workerCompensationPaise': compPaise,
-                            'reason': reasonCtrl.text.trim(),
-                          });
+                          var expected = expectedPaise;
+                          var recovered = false;
+                          Map<String, dynamic> result;
+                          try {
+                            result = await _repository.cancelBooking(bookingId, {
+                              'applyCancellationFee': applyFee,
+                              'cancellationFeePaise': ((double.tryParse(feeCtrl.text) ?? 99) * 100).round(),
+                              'refundChoice': refundChoice,
+                              'workerCompensationPaise': compPaise,
+                              'reason': reasonCtrl.text.trim(),
+                            });
+                          } catch (e) {
+                            // Refused because an earlier, unanswered tap did cancel it: finish the rest
+                            final lost = _repository.unansweredCancels[bookingId];
+                            final refused = e is ApiException && (e.statusCode == 400 || e.statusCode == 409);
+                            if (lost == null || !refused || (await _repository.fetchBookingDetails(bookingId))['status'] != 'CANCELLED') rethrow;
+                            expected = lost;
+                            recovered = true;
+                            result = const {};
+                          }
+                          _repository.unansweredCancels.remove(bookingId);
                           if (ctx.mounted) Navigator.pop(ctx);
-                          final noRefund = expectsRefund && result['refundAmountPaise'] == 0;
-                          final warning = noRefund ? 'No refund was sent: check Refunds. ' : '';
-                          if (compPaise > 0) {
+                          final refunded = result['refundAmountPaise'];
+                          // Short or missing is not "nothing was sent": the gateway may still have paid it
+                          final unconfirmed = expected > 0 && (refunded is! num || refunded < expected);
+                          final warning = unconfirmed ? '$_refundUnknown. ' : '';
+                          // The server does not yet honour our key, so look before paying on a recovered cancel
+                          final held = recovered && compPaise > 0 ? await _whyNotCredit(bookingId) : null;
+                          if (held != null) {
+                            _toast('Booking cancelled. $warning$held', isError: true);
+                          } else if (compPaise > 0) {
                             // The cancel route only logs the amount; this is what puts it in the worker's balance
-                            await _creditCompensation(booking['id'].toString(), workerId, compPaise, reasonCtrl.text.trim(), warning);
-                          } else if (noRefund) {
+                            await _creditCompensation(bookingId, workerId, compPaise, reasonCtrl.text.trim(), warning);
+                          } else if (unconfirmed) {
                             _toast('Booking cancelled. $warning'.trim(), isError: true);
                           } else {
                             _toast('Booking cancelled');
                           }
                           _loadBookings();
                         } catch (e) {
+                          // NO_INTERNET means the request never left; any other silence may have cancelled it
+                          final unanswered = isResultUnknown(e) && !(e is ApiException && e.code == 'NO_INTERNET');
+                          if (unanswered) _repository.unansweredCancels.putIfAbsent(bookingId, () => expectedPaise);
                           setD(() {
                             saving = false;
-                            err = adminErrorText(e);
+                            err = unanswered ? '$_refundUnknown. ${adminErrorText(e)}' : adminErrorText(e);
                           });
                         }
                       },
@@ -578,6 +606,19 @@ class _AdminBookingsCenterViewState extends State<AdminBookingsCenterView> {
         },
       ),
     );
+  }
+
+  /// Null when the adjustment log shows no compensation for [bookingId] yet. An unread log is not "none".
+  Future<String?> _whyNotCredit(String bookingId) async {
+    try {
+      final rows = await AdminRepository.instance.fetchFinancialAdjustments();
+      // One still waiting for the founder names the booking as entityId
+      return rows.any((r) => (r['bookingId'] ?? r['entityId']) == bookingId && r['type'] == 'WORKER_EARNING_ADJUSTMENT')
+          ? "A compensation is already recorded for it, so none was added: check the worker's balance."
+          : null;
+    } catch (_) {
+      return "Could not check for an earlier compensation, so none was added: check the worker's balance.";
+    }
   }
 
   /// Credits a cancelled job's compensation to the worker. They are paid it through the usual
