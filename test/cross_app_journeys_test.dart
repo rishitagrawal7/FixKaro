@@ -339,6 +339,9 @@ void main() {
     expect(backend.customerTickets, hasLength(1));
     await show(tester, const Scaffold(body: AdminSupportInboxView()));
     expect(tester.takeException(), isNull, reason: 'a real 36 character ticket id fits');
+    await tester.tap(find.textContaining(backend.customerTickets.single['subject'] as String).first);
+    await settle(tester);
+    expect(find.textContaining('Write internal note'), findsNothing, reason: 'the box under "Reply to customer" does not call itself internal');
     await resolveDialog(tester, 'We will visit tomorrow');
     expect(inDialog(find.textContaining('they will see it')), findsOneWidget, reason: 'the admin is told who reads it');
     await tapOn(tester, inDialog(find.text('Resolve')));

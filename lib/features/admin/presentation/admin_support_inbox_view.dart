@@ -577,12 +577,12 @@ class _TicketDetailState extends State<_TicketDetail> {
             child: TextField(
               controller: _noteCtrl,
               style: const TextStyle(color: Colors.white, fontSize: 13),
-              decoration: const InputDecoration(
-                hintText: 'Write internal note or paste canned reply…',
-                hintStyle: TextStyle(color: Color(0xFF6B7280)),
+              decoration: InputDecoration(
+                hintText: t['loggedById'] != null ? 'Write internal note or paste canned reply…' : 'To answer the customer, use Resolve. Notes here are not saved yet.',
+                hintStyle: const TextStyle(color: Color(0xFF6B7280)),
                 filled: true,
                 fillColor: Color(0xFF111827),
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
                 isDense: true,
               ),
               maxLines: 2,

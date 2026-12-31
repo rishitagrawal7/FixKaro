@@ -26,7 +26,7 @@ Owner: A1 = Agent 1 (admin and core), CX = Codex (worker).
 
 ## Real restart (the tests cannot kill a process)
 
-- **OPEN-device-only:** retry keys for payouts (`worker_repository.dart:1401`) and worker cash (`:443`) live in memory. See `REAL_PHONE_DEVICE_ONLY.md`.
+- **OPEN-device-only:** retry keys for payouts (`worker_repository.dart:1518`) and worker cash (`:464`) live in memory. See `REAL_PHONE_DEVICE_ONLY.md`.
 - The server effect of a lost key is B2 and B3 below.
 
 ## Backend (not changed)
